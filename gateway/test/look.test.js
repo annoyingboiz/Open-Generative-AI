@@ -19,10 +19,10 @@ test('look: each model gets it in its place', () => {
   assert.match(veo, /A woman walks through a market\. Lighting: warm low golden-hour/);
   // Block mode (docs/ux/43 §3, 44 §C): the user's text stays, the look below in labelled blocks.
   const seed = renderLook('Subject: a woman\nCamera: medium shot', look, { kind: 'video', memo: memos.seedance, ratio: '16:9' });
-  assert.match(seed, /^Subject: a woman\nCamera: medium shot\. Slow dolly-in toward the subject\.$/m, 'the user\'s Camera: block gets the move');
+  assert.match(seed, /^Subject: a woman\nCamera: medium shot\. Frame the shot exactly as the prompt describes: the same camera angle, camera height and shot size for the whole clip\. Slow dolly-in toward the subject\.$/m, 'the user\'s Camera: block gets the frame lock and the move');
   assert.match(seed, /^FOCUS Subject critically sharp\./m);
-  assert.match(seed, /^STYLE Soft highlight roll-off.*Oval out-of-focus highlights, horizontal blue streak flares\. Warm low golden-hour.*1970s period/m);
-  assert.match(seed, /^TECH Shot on 35mm motion-picture colour negative film\. The picture fills the whole 16:9 frame edge to edge, no black bars, no border, square corners\.$/m);
+  assert.match(seed, /^STYLE Soft highlight roll-off.*Oval out-of-focus highlights in the background, a faint thin horizontal flare only from small bright lights, never across a face\. Warm low golden-hour.*1970s period/m);
+  assert.match(seed, /^TECH Shot on 35mm motion-picture colour negative film\. The picture fills the whole 16:9 frame edge to edge, no black bars, no border, no pillarbox or letterbox, square corners\.$/m);
   const kling = renderLook('A woman walks.', look, { kind: 'video', memo: memos.kling });
   // FRAMING on for Kling and Seedance (docs/ux/46 §6.1, §8; approved by Denis), target wording.
   assert.match(kling, /^A woman walks\.\n\nFRAMING Waist-up shot\. Top edge of the frame just above the head, bottom edge at the waist\./);
@@ -40,7 +40,7 @@ test('look: each model gets it in its place', () => {
   assert.match(json.camera, /35mm motion-picture/);
   const sj = JSON.parse(renderLook('{"subject":"woman","camera":"medium shot"}', look, { kind: 'video', memo: memos.seedance }));
   // Block mode with a JSON prompt: the blocks as keys, added to the user's own; no "lens", no mm.
-  assert.match(sj.camera, /^medium shot; Slow dolly-in toward the subject\.$/);
+  assert.match(sj.camera, /^medium shot; Frame the shot exactly as the prompt describes.*Slow dolly-in toward the subject\.$/);
   assert.match(sj.style, /Oval out-of-focus highlights.*Warm low golden-hour.*1970s period/);
   assert.match(sj.tech, /^Shot on 35mm motion-picture colour negative film\./);
   assert.doesNotMatch(JSON.stringify(sj), /\blens\b|50\s?mm/i);
@@ -215,8 +215,19 @@ test('block mode (docs/ux/43 §3, 44 §C): FRAMING from shot size or focal, user
   assert.match(k('Focus on her eyes.', { on: true, aperture: 'f/11' }), /^Focus on her eyes\.\n\nFOCUS Deep focus\./);
   // Lens choice → its effect in STYLE, never the word "lens".
   const an = k('A.', { on: true, lens: 'vintage-anamorphic', focal: 50 });
-  assert.match(an, /^STYLE Warm amber streak flares/m);
+  assert.match(an, /^STYLE Lower contrast across the whole frame/m);
   assert.doesNotMatch(an, /\blens\b|50\s?mm/i);
+  // Seedance: four focus steps (optics round 1, 4.12); Kling keeps three.
+  const sd = (look) => renderLook('A.', cleanLook(look), { kind: 'video', memo: memos.seedance, ratio: '16:9' });
+  assert.match(sd({ on: true, aperture: 'f/1.4' }), /^FOCUS Very shallow depth of field, wide open/m);
+  assert.match(sd({ on: true, aperture: 'f/2.8' }), /^FOCUS Subject critically sharp\./m);
+  assert.match(sd({ on: true, aperture: 'f/4' }), /^FOCUS Natural depth of field/m);
+  assert.match(sd({ on: true, aperture: 'f/11' }), /^FOCUS Deep focus\./m);
+  assert.match(sd({ on: true, camera: 'super-8' }), /^TECH Super 8 film look, filmed in widescreen\./m);
+  assert.match(sd({ on: true, camera: 'modern', aperture: 'f/4' }), /^CAMERA Frame the shot exactly as the prompt describes/m);
+  assert.equal(sd({ on: true, camera: 'modern' }), 'A.', 'Modern alone still adds nothing');
+  assert.doesNotMatch(k('A.', { on: true, camera: 'super-8' }), /widescreen/, 'the Seedance shot words stay on Seedance');
+  assert.doesNotMatch(k('A.', { on: true, aperture: 'f/4' }), /Frame the shot exactly/);
   // Wan and others: unchanged.
   assert.doesNotMatch(renderLook('A.', cleanLook({ on: true, focal: 85 }), { kind: 'video', memo: memos.wan }), /FRAMING/);
   // The panel line "85 mm → head and shoulders".

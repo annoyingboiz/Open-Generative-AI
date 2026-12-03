@@ -30,11 +30,15 @@ export const CAMERAS = [
     reshoot: { camera: 'on 16mm colour film', look: 'Soft lower-resolution detail, slightly lifted milky blacks, warm slightly faded colours, a gentle dark vignette in the corners' } },
   { id: 'super-8', label: '8mm Film', note: 'Home movie: warm cast, heavy grain, flicker', texture: '8mm', sensor: 'small', toneOnly: true,
     shot: 'A Super 8 home movie',
-    look: 'soft blurry detail, strong warm yellow-red colour cast, faded blacks, heavy dark vignette in the corners',
+    // Seedance: "A Super 8 home movie" drew a 4:3 picture with black side bars with references (optics round 1, 4.12).
+    seedanceShot: 'Super 8 film look, filmed in widescreen',
+    look: 'soft blurry detail, strong warm yellow-red colour cast, faded blacks, a heavy round dark vignette that fades the corners',
     keep: 'No rounded corners, no sprocket holes',
     reshoot: { camera: 'as a frame of a Super 8 home movie', look: 'Soft blurry detail, strong warm yellow-red colour cast, faded blacks, heavy dark vignette in the corners. No rounded corners, no sprocket holes' } },
   { id: 'dv', label: 'DV Camcorder', note: 'Home video from 2000', texture: 'dv', sensor: 'small',
     shot: 'Amateur home video from the year 2000 recorded on MiniDV tape with a consumer camcorder',
+    // Seedance: the 4:3 tape format pulled black side bars (optics round 1, 4.12): the look, in widescreen.
+    seedanceShot: 'Early-2000s consumer MiniDV camcorder look, recorded in widescreen 16:9 mode',
     look: 'standard-definition video, over-sharpened edges, everything in focus, windows and lights blown out to flat white, muddy shadows, dull video colours with a slight green-magenta cast',
     keep: 'No text, no date stamp',
     reshoot: { camera: 'as a still frame of amateur home video from the year 2000 recorded on MiniDV tape with a consumer camcorder', look: 'Standard-definition video frame, over-sharpened edges, everything in focus, windows and lights blown out to flat white, muddy shadows, dull video colours with a slight green-magenta cast. No text, no date stamp' } },
@@ -70,9 +74,9 @@ export const KEEP_FRAME = 'Keep the lens, focus, colour and image texture of the
 // focal: the range this kind of lens is made in; aperture: the widest f-number where its effect shows.
 export const LENSES = [
   { id: 'clean', label: 'Clean Prime', note: 'Sharp, neutral, modern', text: 'modern spherical prime lens, clinically sharp, neutral rendering' },
-  { id: 'vintage-prime', effect: 'soft contrast, warm gentle flares', label: 'Vintage Prime', note: 'Soft contrast, warm flare', text: 'vintage cinema prime lens, soft contrast, warm gentle flares', focal: [16, 135] },
-  { id: 'anamorphic', effect: 'oval out-of-focus highlights, horizontal blue streak flares', label: 'Anamorphic', note: 'Oval bokeh, streak flares, widescreen', text: 'anamorphic lens, oval bokeh, horizontal blue streak flares, 2.39:1 widescreen feel', focal: [24, 135], wide: true },
-  { id: 'vintage-anamorphic', effect: 'warm amber streak flares, soft edges, oval out-of-focus highlights', label: 'Vintage Anamorphic', note: 'Warm streaks, soft edges', text: 'vintage anamorphic lens, warm amber streak flares, soft edges, oval bokeh', focal: [35, 135], wide: true },
+  { id: 'vintage-prime', effect: 'soft diffused warm picture, highlights bloom slightly, skin rendered gently, lower contrast', label: 'Vintage Prime', note: 'Soft contrast, warm flare', text: 'vintage cinema prime lens, soft contrast, warm gentle flares', focal: [16, 135] },
+  { id: 'anamorphic', effect: 'oval out-of-focus highlights in the background, a faint thin horizontal flare only from small bright lights, never across a face', label: 'Anamorphic', note: 'Oval bokeh, streak flares, widescreen', text: 'anamorphic lens, oval bokeh, horizontal blue streak flares, 2.39:1 widescreen feel', focal: [24, 135], wide: true },
+  { id: 'vintage-anamorphic', effect: 'lower contrast across the whole frame, a light haze, slight colour fringing on high-contrast edges, oval out-of-focus highlights, a faint warm amber flare only from small bright lights', label: 'Vintage Anamorphic', note: 'Warm streaks, soft edges', text: 'vintage anamorphic lens, warm amber streak flares, soft edges, oval bokeh', focal: [35, 135], wide: true },
   { id: 'petzval', effect: 'swirling out-of-focus background, sharp centre falling off to the edges', label: 'Petzval Swirl', note: 'Swirling bokeh portrait lens', text: 'Petzval portrait lens, swirling bokeh, sharp center falling off to the edges', focal: [50, 85], maxAperture: 2 },
   { id: 'macro', effect: 'extreme close-up detail', label: 'Macro', note: 'Extreme close detail', text: 'macro lens, extreme close-up detail', focal: [50, 135] },
   { id: 'fisheye', effect: 'strong barrel distortion, curved horizon', label: 'Fisheye', note: 'Strong curved distortion', text: 'fisheye lens, strong barrel distortion, curved horizon', focal: [8, 16] },
@@ -81,7 +85,9 @@ export const LENSES = [
 ];
 
 export const FILTERS = [
-  { id: 'diffusion', label: 'Diffusion / Halation', note: 'Glowing highlights, softer skin', text: 'Black Pro-Mist diffusion filter, glowing halation around highlights' },
+  { id: 'diffusion', label: 'Diffusion / Halation', note: 'Glowing highlights, softer skin', text: 'Black Pro-Mist diffusion filter, glowing halation around highlights',
+    // Block mode (Kling, Seedance): the visible result, no filter name (optics round 1 vs Higgsfield, 4.12).
+    effect: 'a soft red-orange glow around every bright light and highlight, highlights bloom, slightly lower contrast, softer skin' },
 ];
 
 export const FOCALS = [
@@ -117,6 +123,7 @@ export const SHOTS = [
   { id: 'head-shoulders', label: 'head and shoulders', framing: 'Head-and-shoulders shot. Top edge of the frame just above the head, bottom edge at mid-chest.' },
   { id: 'face', label: 'face', framing: 'Face close-up. Top edge of the frame at the hairline, bottom edge just below the chin. The face fills the frame.' },
 ];
+export const HOLD_PROMPT_FRAME = 'Frame the shot exactly as the prompt describes: the same camera angle, camera height and shot size for the whole clip.';
 export const HOLD_CLOSE = 'The camera never moves back and never zooms out. The framing is identical from the first frame to the last.';
 // Focal length → default shot size (doc 42, answer 3). A shot size set elsewhere wins.
 export const FOCAL_SHOT = { 12: 'full', 16: 'full', 24: 'full', 35: 'knees', 50: 'waist', 85: 'head-shoulders', 135: 'face', 200: 'face' };
@@ -145,6 +152,15 @@ const FOCUS_STEPS = [
   // FOCUS block, lifted Seedance's background sharpness 2.3× (to Kling's level). The tested line named the
   // scene's own objects; this is the same wording without them.
   { max: Infinity, text: 'Deep focus. Everything in the frame is equally sharp, from the subject to the far background. The background is not blurred at all.' },
+];
+// Seedance (optics round 1 vs Higgsfield, 4.12): four steps. f/1.4–f/2 in the doc form "keep <subject>
+// sharp while the background becomes soft circular bokeh" (L63), stronger and with the near foreground
+// blurred too; f/4–f/5.6 in the doc's three-layer "natural depth of field" form (BP46). f/2.8 and f/8+ as tested.
+const SEEDANCE_FOCUS_STEPS = [
+  { max: 2, text: 'Very shallow depth of field, wide open: only the subject is in sharp focus. Everything behind the subject melts into smooth creamy blur; bright lights become large soft round discs of light; no shape, sign or text behind the subject can be read. The nearest foreground is softly blurred too.' },
+  FOCUS_STEPS[0],
+  { max: 5.6, text: 'Natural depth of field: the subject is sharp; the background is softly out of focus, its shapes still recognizable; the near foreground slightly soft.' },
+  FOCUS_STEPS[2],
 ];
 
 export const ERAS = [
@@ -346,7 +362,7 @@ function words(look, kind, { framed = false, family = null } = {}) {
 //   lines     "Label: text" lines (Kling Visual style / Camera tone, Wan Style);
 //   header    Seedance's "[Overall style] …" block;
 //   sentence  any other model: one sentence where its camera words go.
-const fillLine = (ratio, corners) => `The picture fills the whole ${/^\d+(\.\d+)?:\d+(\.\d+)?$/.test(String(ratio || '')) ? `${ratio} ` : ''}frame edge to edge, no black bars, no border${corners ? ', square corners' : ''}.`;
+const fillLine = (ratio, corners) => `The picture fills the whole ${/^\d+(\.\d+)?:\d+(\.\d+)?$/.test(String(ratio || '')) ? `${ratio} ` : ''}frame edge to edge, no black bars, no border${corners ? ', no pillarbox or letterbox, square corners' : ''}.`;
 const dot = (t) => (t ? `${cap(t.replace(/[.\s]+$/, ''))}.` : '');
 export function cameraLines(look, { kind = 'video', family = null, ratio = null } = {}) {
   const c = look && look.on !== false ? cameraOf(look.camera) : null;
@@ -359,7 +375,7 @@ export function cameraLines(look, { kind = 'video', family = null, ratio = null 
     if (c.toneOnly) return { lines: [['Camera tone', dot(c.look)]] };
     return { lines: [['Visual style', dot(c.shot)], ['Camera tone', [dot(c.look), keep].filter(Boolean).join(' ')]] };
   }
-  if (kind === 'video' && family === 'seedance') return { header: ['[Overall style]', [dot(c.shot), dot(c.look), extra, keep, fillLine(ratio, true)].filter(Boolean).join(' ')] };
+  if (kind === 'video' && family === 'seedance') return { header: ['[Overall style]', [dot(c.seedanceShot || c.shot), dot(c.look), extra, keep, fillLine(ratio, true)].filter(Boolean).join(' ')] };
   if (kind === 'video' && family === 'wan') return { lead: dot(c.shot), lines: [['Style', [dot(c.look), extra, keep, fillLine(ratio, false)].filter(Boolean).join(' ')]] };
   return { sentence: [dot(`${c.shot}: ${c.look}`), extra, keep].filter(Boolean).join(' ') };
 }
@@ -571,21 +587,24 @@ export function lookBlocks(look, { family = null, framing = false, framed = fals
     const close = shot === 'face' || shot === 'head-shoulders' || CLOSE_OBJECT.has(objShot);
     if (framing && close && (!look.move || look.move === 'static')) b.CAMERA.push(HOLD_CLOSE);
     const ap = on ? APERTURES.find((a) => a.f === look.aperture) : null;
-    if (ap) b.FOCUS.push(FOCUS_STEPS.find((s) => ap.n <= s.max).text);
+    if (ap) b.FOCUS.push((family === 'seedance' ? SEEDANCE_FOCUS_STEPS : FOCUS_STEPS).find((s) => ap.n <= s.max).text);
+    // Seedance drifts in angle and shot size between runs where Higgsfield holds the frame the prompt
+    // asks for (optics round 1, 4.12): the frame the prompt gives stays, whatever the look adds.
+    if (family === 'seedance' && on) b.CAMERA.push(HOLD_PROMPT_FRAME);
     b.CAMERA.push(w?.move);
     if (cam?.behaviour) b.CAMERA.push(cam.behaviour);
     if (cam?.shot) {
       if (family === 'kling' && cam.kling) b.TECH.push(cam.kling.replace('{orient}', String(ratio) === '16:9' ? 'horizontal ' : ''), cam.klingOnly);
       else if (family === 'kling' && cam.toneOnly) b.STYLE.push(cam.look);
       else {
-        b.TECH.push(cam.shot);
+        b.TECH.push(family === 'seedance' ? cam.seedanceShot || cam.shot : cam.shot);
         b.STYLE.push(cam.look, cam.keep);
       }
       if (family === 'seedance') b.TECH.push(fillLine(ratio, true));
     }
     const lens = on ? byId(LENSES, look.lens) : null;
     const filter = byId(FILTERS, look.filter);
-    b.STYLE.push(lens?.effect, filter?.text, w?.light, w?.palette, w?.genre, w?.era);
+    b.STYLE.push(lens?.effect, filter?.effect || filter?.text, w?.light, w?.palette, w?.genre, w?.era);
   }
   return Object.fromEntries(Object.entries(b).map(([k, xs]) => [k, noLens(join(...xs.filter(Boolean)))]).filter(([, t]) => t));
 }

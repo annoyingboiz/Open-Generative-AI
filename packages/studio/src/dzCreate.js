@@ -207,6 +207,12 @@ export function elementMedia(entry, elements = [], attached = {}) {
   const ref = slot("reference");
   if (ref) {
     let room = Math.max(0, ref.max - (attached.reference || []).length);
+    // Seedance 2.5: frames and pictures share one limit on the references endpoint (review x77).
+    const shared = Math.max(0, ...(entry?.variants || []).map((v) => Number(v.model?.dzPictureMax) || 0));
+    if (shared) {
+      const frames = ["first", "middle", "last"].reduce((n, r) => n + (attached[r] || []).length, 0);
+      room = Math.min(room, Math.max(0, shared - frames - (attached.reference || []).length));
+    }
     const withPics = elements.filter((e) => (e.images || []).length);
     const take = new Map(withPics.map((e) => [e.id, 0]));
     for (const e of withPics) { if (room > 0) { take.set(e.id, 1); room -= 1; } else dropped.push(e.name); }

@@ -122,3 +122,12 @@ test('review x76: elements after frames, one shared picture limit, frames line s
   const other = buildAtlasVariant({ model: 'vendor/some-video/text-to-video', type: 'Video', categories: ['TEXT-TO-VIDEO'], displayName: 'X' }, atlasSchema);
   assert.ok(seedance25Extras([other])[0].model.inputs.draft, 'draft kept outside Seedance 2.5');
 });
+
+test('review x77: element pictures fit the shared limit after the frames', async () => {
+  const { mergeElements } = await import('../../packages/studio/src/dzCreate.js');
+  const variant = { model: { dzFramesAsRefs: true, dzPictureMax: 3, inputs: {} }, media: { first: { max: 1 }, last: { max: 1 }, reference: { max: 3 } } };
+  const entry = { familyName: 'Seedance 2.5', variants: [variant], slots: [{ role: 'first', max: 1 }, { role: 'last', max: 1 }, { role: 'reference', max: 3 }] };
+  const m = mergeElements(entry, { first: [{ url: 's' }], last: [{ url: 'e' }], reference: [{ url: 'r' }] }, [{ id: 'e1', name: 'Anna', images: ['a.jpg'] }]);
+  assert.equal((m.attached.reference || []).length, 1, 'no room left: the element is not added');
+  assert.deepEqual(m.trimmed.dropped, ['Anna']);
+});

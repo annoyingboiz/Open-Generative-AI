@@ -31,14 +31,14 @@ export const CAMERAS = [
   { id: 'super-8', label: '8mm Film', note: 'Home movie: warm cast, heavy grain, flicker', texture: '8mm', sensor: 'small', toneOnly: true,
     shot: 'A Super 8 home movie',
     // Seedance: "A Super 8 home movie" drew a 4:3 picture with black side bars with references (optics round 1, 4.12).
-    seedanceShot: 'Super 8 film look, filmed in widescreen',
+    seedanceShot: 'Super 8 film look{wide}',
     look: 'soft blurry detail, strong warm yellow-red colour cast, faded blacks, a heavy round dark vignette that fades the corners',
     keep: 'No rounded corners, no sprocket holes',
     reshoot: { camera: 'as a frame of a Super 8 home movie', look: 'Soft blurry detail, strong warm yellow-red colour cast, faded blacks, heavy dark vignette in the corners. No rounded corners, no sprocket holes' } },
   { id: 'dv', label: 'DV Camcorder', note: 'Home video from 2000', texture: 'dv', sensor: 'small',
     shot: 'Amateur home video from the year 2000 recorded on MiniDV tape with a consumer camcorder',
     // Seedance: the 4:3 tape format pulled black side bars (optics round 1, 4.12): the look, in widescreen.
-    seedanceShot: 'Early-2000s consumer MiniDV camcorder look, recorded in widescreen 16:9 mode',
+    seedanceShot: 'Early-2000s consumer MiniDV camcorder look{wide}',
     look: 'standard-definition video, over-sharpened edges, everything in focus, windows and lights blown out to flat white, muddy shadows, dull video colours with a slight green-magenta cast',
     keep: 'No text, no date stamp',
     reshoot: { camera: 'as a still frame of amateur home video from the year 2000 recorded on MiniDV tape with a consumer camcorder', look: 'Standard-definition video frame, over-sharpened edges, everything in focus, windows and lights blown out to flat white, muddy shadows, dull video colours with a slight green-magenta cast. No text, no date stamp' } },
@@ -123,7 +123,8 @@ export const SHOTS = [
   { id: 'head-shoulders', label: 'head and shoulders', framing: 'Head-and-shoulders shot. Top edge of the frame just above the head, bottom edge at mid-chest.' },
   { id: 'face', label: 'face', framing: 'Face close-up. Top edge of the frame at the hairline, bottom edge just below the chin. The face fills the frame.' },
 ];
-export const HOLD_PROMPT_FRAME = 'Frame the shot exactly as the prompt describes: the same camera angle, camera height and shot size for the whole clip.';
+export const HOLD_PROMPT_FRAME = 'Frame the shot exactly as the prompt describes: keep its camera angle, camera height and shot size for the whole clip, unless the prompt asks for a camera move.';
+export const HOLD_PROMPT_START = 'Start from exactly the camera angle, camera height and shot size the prompt describes.';
 export const HOLD_CLOSE = 'The camera never moves back and never zooms out. The framing is identical from the first frame to the last.';
 // Focal length → default shot size (doc 42, answer 3). A shot size set elsewhere wins.
 export const FOCAL_SHOT = { 12: 'full', 16: 'full', 24: 'full', 35: 'knees', 50: 'waist', 85: 'head-shoulders', 135: 'face', 200: 'face' };
@@ -362,6 +363,12 @@ function words(look, kind, { framed = false, family = null } = {}) {
 //   lines     "Label: text" lines (Kling Visual style / Camera tone, Wan Style);
 //   header    Seedance's "[Overall style] …" block;
 //   sentence  any other model: one sentence where its camera words go.
+// Seedance camera words (optics round 1): "widescreen" only for a landscape ratio (Codex x78).
+const seedShot = (c, ratio) => {
+  if (!c.seedanceShot) return c.shot;
+  const [w, h] = String(ratio || '16:9').split(':').map(Number);
+  return c.seedanceShot.replace('{wide}', w > h ? ', filmed in widescreen' : '');
+};
 const fillLine = (ratio, corners) => `The picture fills the whole ${/^\d+(\.\d+)?:\d+(\.\d+)?$/.test(String(ratio || '')) ? `${ratio} ` : ''}frame edge to edge, no black bars, no border${corners ? ', no pillarbox or letterbox, square corners' : ''}.`;
 const dot = (t) => (t ? `${cap(t.replace(/[.\s]+$/, ''))}.` : '');
 export function cameraLines(look, { kind = 'video', family = null, ratio = null } = {}) {
@@ -375,7 +382,7 @@ export function cameraLines(look, { kind = 'video', family = null, ratio = null 
     if (c.toneOnly) return { lines: [['Camera tone', dot(c.look)]] };
     return { lines: [['Visual style', dot(c.shot)], ['Camera tone', [dot(c.look), keep].filter(Boolean).join(' ')]] };
   }
-  if (kind === 'video' && family === 'seedance') return { header: ['[Overall style]', [dot(c.seedanceShot || c.shot), dot(c.look), extra, keep, fillLine(ratio, true)].filter(Boolean).join(' ')] };
+  if (kind === 'video' && family === 'seedance') return { header: ['[Overall style]', [dot(seedShot(c, ratio)), dot(c.look), extra, keep, fillLine(ratio, true)].filter(Boolean).join(' ')] };
   if (kind === 'video' && family === 'wan') return { lead: dot(c.shot), lines: [['Style', [dot(c.look), extra, keep, fillLine(ratio, false)].filter(Boolean).join(' ')]] };
   return { sentence: [dot(`${c.shot}: ${c.look}`), extra, keep].filter(Boolean).join(' ') };
 }
@@ -590,14 +597,16 @@ export function lookBlocks(look, { family = null, framing = false, framed = fals
     if (ap) b.FOCUS.push((family === 'seedance' ? SEEDANCE_FOCUS_STEPS : FOCUS_STEPS).find((s) => ap.n <= s.max).text);
     // Seedance drifts in angle and shot size between runs where Higgsfield holds the frame the prompt
     // asks for (optics round 1, 4.12): the frame the prompt gives stays, whatever the look adds.
-    if (family === 'seedance' && on) b.CAMERA.push(HOLD_PROMPT_FRAME);
+    // With a camera move the move changes the frame: only the start frame is held. Added below, only
+    // when the look adds something else (Codex x78).
+    const hold = family === 'seedance' && on ? (look.move && look.move !== 'static' ? HOLD_PROMPT_START : HOLD_PROMPT_FRAME) : null;
     b.CAMERA.push(w?.move);
     if (cam?.behaviour) b.CAMERA.push(cam.behaviour);
     if (cam?.shot) {
       if (family === 'kling' && cam.kling) b.TECH.push(cam.kling.replace('{orient}', String(ratio) === '16:9' ? 'horizontal ' : ''), cam.klingOnly);
       else if (family === 'kling' && cam.toneOnly) b.STYLE.push(cam.look);
       else {
-        b.TECH.push(family === 'seedance' ? cam.seedanceShot || cam.shot : cam.shot);
+        b.TECH.push(family === 'seedance' ? seedShot(cam, ratio) : cam.shot);
         b.STYLE.push(cam.look, cam.keep);
       }
       if (family === 'seedance') b.TECH.push(fillLine(ratio, true));
@@ -605,6 +614,7 @@ export function lookBlocks(look, { family = null, framing = false, framed = fals
     const lens = on ? byId(LENSES, look.lens) : null;
     const filter = byId(FILTERS, look.filter);
     b.STYLE.push(lens?.effect, filter?.effect || filter?.text, w?.light, w?.palette, w?.genre, w?.era);
+    if (hold && Object.values(b).some((xs) => xs.some(Boolean))) b.CAMERA.unshift(hold);
   }
   return Object.fromEntries(Object.entries(b).map(([k, xs]) => [k, noLens(join(...xs.filter(Boolean)))]).filter(([, t]) => t));
 }

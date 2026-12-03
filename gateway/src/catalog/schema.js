@@ -7,8 +7,6 @@ export const HIDDEN_FIELDS = new Set([
   'model', 'enable_base64_output', 'enable_sync_mode', 'webhook', 'webhook_secret', 'webhook_url',
   'storage_mode', 'enable_safety_checker', 'moderation', 'moderation_mode', 'safety_tolerance',
   'messages', 'metadata', 'from_task', 'callback_url', 'nsfw_check', 'return_last_frame',
-  // Seedance 2.5 drafts need a second "complete" step the studio does not have yet (handoff 22).
-  'draft', 'draft_id',
 ]);
 
 // Fields our UI cannot fill; a model that *requires* one of them is skipped.

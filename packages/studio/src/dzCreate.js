@@ -323,7 +323,7 @@ export function promptTags({ attached = {}, all = null, syntax = null, elements 
   const firstVideo = new Map();
   walk(attached, (f, role, k) => {
     if (f.element) {
-      if (role === "reference" && !firstImage.has(f.element)) firstImage.set(f.element, k.n);
+      if (role === "reference" && !firstImage.has(f.element)) firstImage.set(f.element, framesSent + k.n);
       if ((role === "video" || role === "source") && !firstVideo.has(f.element)) firstVideo.set(f.element, k.v);
       return;
     }
@@ -589,6 +589,14 @@ function pickEndpoint(entry, attached, roles, touched) {
       sent[role] = attached[role].slice(0, m.max);
       count += sent[role].length;
     }
+    // Seedance 2.5 frames inside the references: frames and pictures share one limit,
+    // frames first (gateway catalog/seedance.js). Pictures past it are not sent.
+    const shared = Number(v.model?.dzPictureMax);
+    if (shared && sent.reference) {
+      const frames = ["first", "middle", "last"].reduce((n, r) => n + (sent[r] || []).length, 0);
+      const keep = Math.max(0, shared - frames);
+      if (sent.reference.length > keep) { count -= sent.reference.length - keep; sent.reference = sent.reference.slice(0, keep); }
+    }
     return { v, sent, count };
   });
   // 1. Roles the user touched, the last touched first. 2. An endpoint that can run with
@@ -618,7 +626,9 @@ export function planAttachments(entry, attached = {}, { touched = [], explain = 
     const list = attached[role];
     const m = best.v.media[role];
     if (m) {
-      list.slice(m.max).forEach((f, i) => off.push({ ...f, role: roleOf(f, role), index: m.max + i, why: "limit", max: m.max, canTurnOn: true }));
+      // Usually its own limit; less when frames share it (Seedance 2.5 references endpoint).
+      const cap = (best.sent[role] || []).length;
+      list.slice(cap).forEach((f, i) => off.push({ ...f, role: roleOf(f, role), index: cap + i, why: "limit", max: cap, canTurnOn: true }));
       continue;
     }
     const why = takes(role) ? "together" : "kind";
@@ -662,6 +672,8 @@ export function offReason(entry, x, { onRoles = [], turnsOff = [], variant = nul
   const name = entry?.familyName || "This model";
   const role = x.role;
   if (x.why === "limit") {
+    const shared = Number(variant?.model?.dzPictureMax);
+    if (shared && role === "reference") return { text: `${name} takes ${shared} pictures in all, frames included.`, action: "Click to choose which ones are sent" };
     return { text: `${name} takes ${x.max} ${nounOf(role, x.max)}.`, action: "Click to choose which ones are sent" };
   }
   if (x.why === "kind") {

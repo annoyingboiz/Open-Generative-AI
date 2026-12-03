@@ -41,7 +41,7 @@ function withKeyframes(v, refsField) {
   const allowed = v.server.allowed ? [...v.server.allowed, ...Object.values(FRAME_FIELDS)] : v.server.allowed;
   return {
     ...v,
-    model: { ...v.model, inputs, dzFramesAsRefs: true },
+    model: { ...v.model, inputs, dzFramesAsRefs: true, dzPictureMax: max },
     server: { ...v.server, allowed, framesAsRefs: { refsField, max } },
   };
 }
@@ -80,6 +80,7 @@ function atlasVideoEndpoint(r2v) {
       required: ['source_video'],
       promptRequired: true,
       dzFramesAsRefs: undefined,
+      dzPictureMax: undefined,
     },
     server: {
       ...r2v.server,
@@ -90,9 +91,18 @@ function atlasVideoEndpoint(r2v) {
   };
 }
 
-export function seedance25Extras(variants) {
+// Draft (480p preview) needs a second "complete" step the studio does not have yet: off on
+// every Seedance 2.5 endpoint at Atlas (the draft-complete model itself is never built: no media).
+const ATLAS_25 = /^bytedance\/seedance-2\.5(-flash|-us)?\//i;
+function noDraft(v) {
+  if (v.provider !== 'atlas' || !ATLAS_25.test(v.providerModel || '') || !v.model.inputs?.draft) return v;
+  const { draft: _d, ...inputs } = v.model.inputs;
+  return { ...v, model: { ...v.model, inputs }, server: { ...v.server, allowed: v.server.allowed?.filter((k) => k !== 'draft') } };
+}
+
+export function seedance25Extras(list) {
   const out = [];
-  for (const v of variants) {
+  for (const v of list.map(noDraft)) {
     if (isApimart(v) && /\?m=reference$/.test(v.key)) out.push(withKeyframes(v, 'image_urls'));
     else if (isApimart(v) && /\?m=v2v$/.test(v.key)) out.push(apimartVideoTask(v));
     else if (isAtlasR2v(v)) {

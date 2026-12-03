@@ -91,3 +91,34 @@ test('studio: frames are images 1…k, references follow, and the first line nam
   assert.deepEqual(Object.keys(JSON.parse(withLead('{"subject":"woman"}', 'LEAD'))), ['frames', 'subject']);
   assert.equal(withLead('{broken', 'LEAD'), '{broken');
 });
+
+test('review x76: elements after frames, one shared picture limit, frames line stays first, draft only off for Seedance', async () => {
+  const { promptTags, planAttachments } = await import('../../packages/studio/src/dzCreate.js');
+  const { renderLook, cleanLook } = await import('../src/look.js');
+  const { loadMemos } = await import('../src/prompt-adapter.js');
+  const syntax = { image: (n) => `@Image${n}`, video: (n) => `@Video${n}`, audio: (n) => `@Audio${n}` };
+  const variant = { model: { dzFramesAsRefs: true, dzPictureMax: 3, required: [], inputs: {} }, media: { first: { max: 1 }, middle: { max: 1 }, last: { max: 1 }, reference: { max: 3 } } };
+  // An element's picture travels with the references: after the frames too.
+  const el = { id: 'e1', name: 'Anna', images: ['anna.jpg'] };
+  const tags = promptTags({ attached: { first: [{ url: 's' }], reference: [{ url: 'anna.jpg', element: 'e1' }, { url: 'r' }] }, syntax, elements: [el], variant });
+  assert.equal(tags.find((t) => t.kind === 'element').to, '@Image2');
+  assert.equal(tags.find((t) => t.kind === 'file' && t.role === 'reference').to, '@Image3');
+  // Shared limit: start + end leave one picture; the second is off, with the shared reason.
+  const entry = { familyName: 'Seedance 2.5', variants: [variant] };
+  const plan = planAttachments(entry, { first: [{ url: 's' }], last: [{ url: 'e' }], reference: [{ url: 'r1' }, { url: 'r2' }] });
+  assert.deepEqual(plan.sent.reference.map((f) => f.url), ['r1']);
+  assert.equal(plan.off.length, 1); assert.equal(plan.off[0].url, 'r2');
+  assert.match(plan.off[0].reason.text, /3 pictures in all, frames included/);
+  // Phone from a start frame moves CAMERA up, but never above the frames line.
+  const memos = Object.fromEntries(loadMemos().map((m) => [m.id, m]));
+  const look = cleanLook({ on: true, camera: 'phone' });
+  const text = renderLook('@Image1 is the first frame. It defines the opening composition.\nShe smiles.', look, { kind: 'video', memo: memos.seedance, framed: true, keepFirstLine: true });
+  assert.match(text, /^@Image1 is the first frame\..*\n\nCAMERA Handheld\./);
+  const json = JSON.parse(renderLook('{"frames":"@Image1 is the first frame.","action":"She smiles."}', look, { kind: 'video', memo: memos.seedance, framed: true, keepFirstLine: true }));
+  assert.deepEqual(Object.keys(json).slice(0, 2), ['frames', 'camera']);
+  // Without the flag the old order holds.
+  assert.match(renderLook('She smiles.', look, { kind: 'video', memo: memos.seedance, framed: true }), /^CAMERA Handheld\./);
+  // Draft stays on any other Atlas model.
+  const other = buildAtlasVariant({ model: 'vendor/some-video/text-to-video', type: 'Video', categories: ['TEXT-TO-VIDEO'], displayName: 'X' }, atlasSchema);
+  assert.ok(seedance25Extras([other])[0].model.inputs.draft, 'draft kept outside Seedance 2.5');
+});

@@ -920,7 +920,9 @@ export async function buildApp(config, { logger = true } = {}) {
     fixFreeRatio(variant, body, look);
     const memo = adapter.memoFor(variant.family, variant.kind === 'image' ? 'image' : 'video');
     const framed = hasStartFrame(variant, body);
-    return { prompt: renderLook(prompt, look, { kind: variant.kind, memo, framed, ratio: body.aspect_ratio || body.ratio || null }), look, memo, framed };
+    // Seedance 2.5 frames inside the references: the studio's first line names the frames (L42-L45) and stays first.
+    const keepFirstLine = Boolean(framed && variant.model?.dzFramesAsRefs);
+    return { prompt: renderLook(prompt, look, { kind: variant.kind, memo, framed, keepFirstLine, ratio: body.aspect_ratio || body.ratio || null }), look, memo, framed };
   }
 
   function providerBodyFor(resolved, providerId, modelId, body) {
@@ -982,7 +984,7 @@ export async function buildApp(config, { logger = true } = {}) {
     if (providerId === 'local') return { usd: 0, exact: true, source: 'quote' };
     // "duration: -1" = as long as the video to edit (APIMart video edit): priced by that video's length.
     if (Number(providerBody?.duration) < 0) {
-      const src = [providerBody.video_url, ...[].concat(providerBody.video_urls || [])].find((u) => typeof u === 'string' && u);
+      const src = [providerBody.video_url, ...[].concat(providerBody.video_urls || []), ...[].concat(providerBody.reference_videos || [])].find((u) => typeof u === 'string' && u);
       const file = src ? generations.mediaFileForUrl(user, src) : null;
       const info = file?.path ? await videoInfo(file.path).catch(() => null) : null;
       if (!info?.duration) return null; // unknown length: no price rather than a negative one

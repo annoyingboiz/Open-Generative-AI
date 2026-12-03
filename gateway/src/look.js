@@ -414,7 +414,7 @@ export function reshootPrompt(look, { ratio = null, ref = '@img1', subject = nul
 
 // opts.framed: a video made from a start frame (§4): no camera, lens or aperture
 // words; KEEP_FRAME instead. opts.ratio: the ratio sent (for the fill-frame line).
-export function renderLook(prompt, look, { kind = 'video', memo = null, framed = false, ratio = null } = {}) {
+export function renderLook(prompt, look, { kind = 'video', memo = null, framed = false, ratio = null, keepFirstLine = false } = {}) {
   const raw = String(prompt ?? '');
   if (!look) return raw;
   const family = memo?.id || null;
@@ -462,6 +462,8 @@ export function renderLook(prompt, look, { kind = 'video', memo = null, framed =
         const camKey = Object.keys(out).find((x) => x.toLowerCase() === 'camera');
         if (fromFrame && blocks.CAMERA?.startsWith('Handheld.') && camKey && !Object.keys(value).some((x) => x.toLowerCase() === 'camera')) {
           const { [camKey]: cam, ...rest } = out;
+          // The frames key the studio wrote (Seedance 2.5 frames inside the references) stays first.
+          if (keepFirstLine && typeof rest.frames === 'string') { const { frames, ...others } = rest; return JSON.stringify({ frames, [camKey]: cam, ...others }, null, 2); }
           return JSON.stringify({ [camKey]: cam, ...rest }, null, 2);
         }
         return JSON.stringify(out, null, 2);
@@ -477,7 +479,7 @@ export function renderLook(prompt, look, { kind = 'video', memo = null, framed =
   }
 
   // Block mode (Kling, Seedance): the user's text as it is, the look in labelled blocks below.
-  if (rule.place === 'labeled' && kind === 'video') return labeledLook(text, look, { family, framing: rule.framing, framed: fromFrame, ratio, words: w, motionLine });
+  if (rule.place === 'labeled' && kind === 'video') return labeledLook(text, look, { family, framing: rule.framing, framed: fromFrame, ratio, words: w, motionLine, keepFirstLine });
 
   let out = camText ? placeCamera(text, camText) : text;
   // Any other model: the camera's sentence goes where its camera words go, before the lens and move.
@@ -601,7 +603,10 @@ function labeledLook(text, look, opts) {
   if (blocks.CAMERA && intoLabeledBlock(out, 'CAMERA', '') !== null) blocks.CAMERA = blocks.CAMERA.replace(HOLD_CLOSE, '').replace(/\s{2,}/g, ' ').trim();
   // From a start frame with Phone: CAMERA goes first (before the user's text) unless the user has one.
   if (opts.framed && blocks.CAMERA?.startsWith('Handheld.') && intoLabeledBlock(out, 'CAMERA', '') === null) {
-    out = `CAMERA ${blocks.CAMERA}${out ? `\n\n${out}` : ''}`;
+    // The frames line the studio wrote (Seedance 2.5 frames inside the references) stays first.
+    const nl = out.indexOf('\n');
+    const [lead, rest] = opts.keepFirstLine ? (nl < 0 ? [out, ''] : [out.slice(0, nl), out.slice(nl + 1).replace(/^\s+/, '')]) : ['', out];
+    out = `${lead ? `${lead}\n\n` : ''}CAMERA ${blocks.CAMERA}${rest ? `\n\n${rest}` : ''}`;
     delete blocks.CAMERA;
   }
   for (const label of BLOCK_ORDER) {

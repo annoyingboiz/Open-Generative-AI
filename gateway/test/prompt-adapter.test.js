@@ -89,7 +89,7 @@ test('a dropped @tag is asked for again; JSON stays JSON; junk is refused', asyn
   a = createPromptAdapter({ llm });
   r = await a.adapt({ id: 1 }, { prompt: '{"subject":"a red fox in deep snow at dawn","style":"ink wash painting, soft grey paper"}', model: { family: 'dz-seedance-2.5', kind: 'video' } });
   assert.deepEqual(Object.keys(JSON.parse(r.prompt)), ['references', 'subject', 'action', 'scene', 'style', 'camera', 'sound']);
-  assert.deepEqual(r.memo.blocks, ['References', 'Subject', 'Action', 'Scene', 'Style', 'Camera', 'Sound']);
+  assert.deepEqual(r.memo.blocks, ['References', 'Subject', 'Action', 'Scene', 'Style', 'Camera', 'Sound', 'Keep']);
   await assert.rejects(a.adapt({ id: 1 }, { prompt: '   ', model: { kind: 'image' } }), /Write a prompt/);
   // Unknown family: the general notes for its kind.
   llm = fakeLlm(['plain text answer without json']);

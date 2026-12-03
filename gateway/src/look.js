@@ -624,7 +624,7 @@ function labeledLook(text, look, opts) {
 // the next capitalised label), or returns null when the prompt has no such block.
 // Block names the memos and Adapt write ("Camera:", "[Overall style]"…): a line starting with
 // one ends the block before it. Other "Word:" lines ("Note: she smiles") stay inside it.
-const BLOCK_NAME = /^\s*(?:\[[A-Za-z ]{3,30}\]|(?:references?|subject|action|scene|style|camera|sound|audio|beats|look|lighting|light|mood|dialogue|objects|background|focus|framing|tech|visual style|camera tone|overall style|shot \d+)\s*:)/i;
+const BLOCK_NAME = /^\s*(?:\[[A-Za-z ]{3,30}\]|(?:references?|subject|action|scene|style|camera|sound|audio|beats|look|lighting|light|mood|dialogue|objects|background|focus|framing|tech|keep|visual style|camera tone|overall style|shot \d+)\s*:)/i;
 function intoLabeledBlock(text, label, t) {
   const lines = text.split('\n');
   const head = new RegExp(`^\\s*(?:${label}\\b(?!-)|${label}\\s*:)`, 'i');

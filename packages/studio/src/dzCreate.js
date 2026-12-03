@@ -291,6 +291,10 @@ export function promptTags({ attached = {}, all = null, syntax = null, elements 
   const out = [];
   const tagOf = elementTags(elements);
   const hasRefInput = variant ? Boolean(variant.media?.reference) : Boolean((attached.reference || []).length);
+  // Seedance 2.5 references endpoint (gateway catalog/seedance.js): frames go first in the picture
+  // list, so they are image 1…k and the references come after them.
+  const framesAsRefs = Boolean(variant?.model?.dzFramesAsRefs);
+  const framesSent = framesAsRefs ? ["first", "middle", "last"].reduce((n, r) => n + (attached[r] || []).length, 0) : 0;
   // Two passes: what is sent decides each file's number at the model (`to`); the
   // whole attachment list decides its tag, so a tag does not change when a
   // model can't take some files (redesign 02, §2.1). Files the model does not
@@ -325,8 +329,9 @@ export function promptTags({ attached = {}, all = null, syntax = null, elements 
     }
     if (k.edit) return;
     let to;
-    if (k.frameN) to = !hasRefInput && syntax ? syntax.image(k.frameN) : role === "middle" && k.mids > 1 ? `${FRAME_WORDS.middle} ${k.i + 1}` : FRAME_WORDS[role];
-    else if (role === "reference") to = syntax ? syntax.image(k.n) : `image ${k.n}`;
+    if (k.frameN && framesAsRefs) to = syntax ? syntax.image(k.frameN) : `image ${k.frameN}`;
+    else if (k.frameN) to = !hasRefInput && syntax ? syntax.image(k.frameN) : role === "middle" && k.mids > 1 ? `${FRAME_WORDS.middle} ${k.i + 1}` : FRAME_WORDS[role];
+    else if (role === "reference") to = syntax ? syntax.image(framesSent + k.n) : `image ${framesSent + k.n}`;
     else if (k.v) to = syntax ? syntax.video(k.v) : `video ${k.v}`;
     else to = syntax ? syntax.audio(k.a) : `audio ${k.a}`;
     sentTo.set(`${role}|${k.own}`, to);
@@ -900,6 +905,35 @@ export function parseJsonPrompt(text) {
   } catch (e) {
     return { json: true, ok: false, error: String(e?.message || e).replace(/^JSON\.parse: /, "") };
   }
+}
+
+// Seedance 2.5 references endpoint: the first line that says which pictures are frames
+// (rules.md L42–L45, BP28). Frames are the first pictures; `tags` from promptTags.
+//   start only        "<1> is the first frame. It defines …"
+//   start (+) end     "<1> is the first frame. <k> is the last frame. Do not change …"
+//   with middle ones  "Use <1> through <k> as keyframes in this order."
+export function framesLead(tags = [], variant = null) {
+  if (!variant?.model?.dzFramesAsRefs) return "";
+  const sent = (role) => tags.filter((t) => t.kind === "file" && t.role === role && t.to);
+  const first = sent("first")[0];
+  const middle = sent("middle");
+  const last = sent("last")[0];
+  const all = [first, ...middle, last].filter(Boolean);
+  if (!all.length) return "";
+  if (middle.length) return `Use ${all[0].to} through ${all[all.length - 1].to} as keyframes in this order.`;
+  if (first && last) return `${first.to} is the first frame. ${last.to} is the last frame. Do not change the first-frame composition defined by ${first.to} or the last-frame composition defined by ${last.to}.`;
+  if (first) return `${first.to} is the first frame. It defines the opening composition, subject position, pose, prop state, scene, and camera direction.`;
+  return `${last.to} is the last frame. Do not change the last-frame composition it defines.`;
+}
+
+// The lead line first: plain text gets it as its first line, a JSON object as its first key.
+export function withLead(prompt, lead) {
+  if (!lead) return prompt;
+  const raw = String(prompt || "");
+  const parsed = parseJsonPrompt(raw.trim());
+  if (parsed.ok && !Array.isArray(parsed.value)) return JSON.stringify({ frames: lead, ...parsed.value }, null, 2);
+  if (parsed.json) return raw; // broken or a list: sent as written, the composer already warns
+  return raw.trim() ? `${lead}\n${raw.trim()}` : lead;
 }
 
 // The prompt as sent: the user's text plus Camera and the camera move.

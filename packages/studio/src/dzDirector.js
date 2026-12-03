@@ -3,7 +3,7 @@
 // built with the same engine as Create (dzCreate.js).
 import {
   chooseVariant, missingFor, buildBody, keepValues, paramsOf, refSyntaxFor, composePrompt,
-  promptTags, translateTags, mergeElements, elementsInputOf, klingElementPairs, elementTags, DEFAULT_CAMERA, normalizeCamera, lookOf,
+  promptTags, translateTags, framesLead, withLead, mergeElements, elementsInputOf, klingElementPairs, elementTags, DEFAULT_CAMERA, normalizeCamera, lookOf,
 } from "./dzCreate.js";
 
 async function call(method, url, body, { keepalive = false } = {}) {
@@ -80,7 +80,7 @@ function request(entry, kind, { prompt, values, attached, elements, look }) {
   const syntax = refSyntaxFor(variant.model);
   const tags = promptTags({ attached: merged.attached, syntax, elements, elementPairs: pairs, variant });
   // The camera look is written into the prompt by the server (`look` goes with the request).
-  const finalPrompt = composePrompt(translateTags(prompt, tags));
+  const finalPrompt = composePrompt(withLead(translateTags(prompt, tags), framesLead(tags, variant)));
   const vals = keepValues(values || {}, variant);
   const problem = missingFor(variant, merged.attached);
   if (problem) return { problem, variant };

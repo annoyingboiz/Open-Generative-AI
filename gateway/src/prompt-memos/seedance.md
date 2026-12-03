@@ -4,9 +4,11 @@ name: ByteDance Seedance (2.x)
 kind: video
 match: "^seedance"
 sources:
-  - Seedance 2.5 Prompt Guide and User Guide (ByteDance / Volcengine / BytePlus)
-  - https://kylon.io/blog/seedance-2-5-prompt-guide-2026 (summary of the official guides)
-blocks: [References, Subject, Action, Scene, Style, Camera, Sound]
+  - ByteDance Seedance 2.5 prompt guide (Lark, and the longer BytePlus release, docs.byteplus.com/docs/en/modelark/seedance-2-5-prompt-guide.md)
+  - BytePlus ModelArk Seedance 2.5 tutorial and Create-video-task API reference
+  - Higgsfield Seedance 2.5 / Cinema Studio 4.0 prompt examples (public blog)
+  - Line-by-line extraction with rule numbers: docs/research/seedance-2.5/rules.md
+blocks: [References, Subject, Action, Scene, Style, Camera, Sound, Keep]
 look: labeled
 look_framing: true
 look_camera: Camera
@@ -14,19 +16,46 @@ look_style: Style
 ---
 # Seedance 2.x — prompt notes
 
-**Formula (official):** Subject + action/event + scene & environment + visual style + camera (shot size, angle, movement, cut) + sound. Skip parts you don't need; write them as separate short layers, not one dense paragraph.
+**Formula (official, L1 / T11):** subject + action/event, then scene, visual style, camera (shot size, angle, movement, cuts), sound. Only subject and action are required; skip a part you don't need. Write each part as its own short labelled line, not one dense paragraph. Generation settings (ratio, duration, resolution) never go into the prompt.
 
-- **References:** map every upload explicitly: "@img1 is the mug — use its shape and glaze, do not use its background", "@vid1 gives only the camera movement", "@aud1 is the narrator's voice". Say what each reference must NOT bring in.
-- Multi-angle product shots: say all views are the same single object, only one instance appears.
-- **Continuity:** name what must hold — identity, number of characters, clothing, who holds which prop, direction of travel, product shape, logo. "Keep it consistent" alone is too vague.
-- **Longer stories (up to ~30 s):** consecutive stages; each has a start state, one main event, a visible end state. Later stages begin "Continue from the previous stage:" + facts that must not change. Timestamps only for critical beats (entrances, cuts).
-- **Sound syntax:** (music) · <sound effect> · {dialogue}. State the dialogue language and delivery before the line.
-- With a start image: spend the words on motion and camera, not on re-describing the image.
-- Exact wordmarks, UI labels or legal copy are unreliable — keep on-screen text short or leave it for editing.
-- Camera and timing instructions separate from the subject description.
-- 60–120 words for a single shot works well.
+**Length:** at most about 1,000 English words (API3); a single shot is clear in 60–150 words. Long prompts scatter: the model keeps the key points and drops details. Put the important things first, concrete words instead of abstract ones (VT1).
 
-**Framing (docs/ux/48–51; measured in REPORT-shot-size, stages 13–22).** The app adds a FRAMING block from the focal length when the prompt has none. When the shot is waist up or tighter and a picture of the place is attached, write a `FRAMING` line yourself so the shot does not come out wider:
+**Positive wording first (BP10).** Negatives are reliable only for subtitles and audio ("no subtitles", "no BGM"). Use the Keep line for what must not change.
+
+## References
+- One line per reference, in the order the subjects **first appear on screen** (BP34): what it defines and what NOT to take from it (L10, L12): "@img1 defines the ceramic artist's face, hairstyle and green apron; do not use the image background." A picture of a place: "controls the place, materials and light only, not the camera angle" (Higgsfield form).
+- Never group references in one sentence ("@img1 to @img4 are four characters"): one subject, one line (L18).
+- Several pictures of one object: say they are the same object and only one appears (L13).
+- A reference video that already shows the motion: say only what to take from it ("@vid1 gives only the camera movement; do not use its people or place") and don't describe the motion again — that conflicts with the video (L14, BP14).
+- A blockout / 3D clay video: it gives camera, rhythm, shot sizes and blocking only; still describe subjects, scene, action and style (L15, BP49).
+- A picture used only for colour or light: "use only its colour palette and light, nothing else" (BP13).
+- Audio reference: say whose voice or what sound it is (L11).
+
+## Frames
+- When the app sends frames inside the references it writes the first line itself ("@img… is the first frame", or "Use … as keyframes in this order"). Keep that line first and unchanged. Then, for keyframes, one short line per keyframe with its visible state (L45); do not describe the frame pictures again.
+- With a start frame (no references): spend the words on motion and camera, not on re-describing the picture.
+
+## Action and time
+- Long clips (up to 30 s): consecutive stages, one main change per stage, each with a visible end state (L22). Later stages start "Continue from the previous stage:" with the facts that must not change (L23).
+- Multi-shot: "Shot 1 (0–3 s): <shot size, camera>, <action>." … one line per shot; integer seconds, consecutive, not overlapping (L24, L25, BP29). End a shot with "Hard cut." where a cut belongs (Higgsfield form). A one-take clip: "One continuous shot, no cuts" (T6). Seedance 2.0 follows shot numbers, not timestamps (BP29).
+- A time range is a budget, not a frame-exact cut; never ask for frequencies ("three moves in one second") (L25).
+- Emotion: neutral words ("amazed", "worried") rather than extreme ones ("fanatical", "extremely shocked") — extreme emotion can make eyes glow (BP33).
+- Exact on-screen text is unreliable: short words spelled letter by letter ("the letters "D", "I", "H"… appear one by one") (BP35); longer text belongs in a reference picture or editing (L70).
+
+## Camera
+- Shot sizes: extreme wide, wide, medium, medium close-up, close-up, extreme close-up (L57, BP18). Angles: low angle, overhead, eye level, first-person view (L59, BP20). Moves: push in, pull out, pan, lateral move / track, follow, orbit, dive, tilt up, handheld shake (L58, BP19); one-take, dolly zoom, aerial, FPV, bullet time, speed ramp (BP21).
+- A rare or precise move also needs: which subject, how the picture changes, the visible result (L60). Dolly zoom: the subject stays the same size while the background moves closer or farther. Aerial / FPV: height, direction and path. Handheld: who is followed and how much shake. Orbit: around whom, from where to where (L61).
+- Optics as visible results, not numbers (L62, L67): "the face sharp, the lights behind her turn into soft round discs" rather than an f-number; "warm flare sweeps across the frame" rather than a lens name. Never write a mm value or the word "lens" — on Seedance "wide-angle lens" gives a fisheye (our tests, docs/ux/39).
+- Camera and timing stay separate from the subject description.
+
+## Sound
+- `()` music, `<>` sound effects, `{}` dialogue, `【】` on-screen subtitles (L16, T13). Name the dialogue language (and accent, delivery) before a non-Chinese line (L17).
+- One delivery per line: `Granny's line (in disbelief): {…}` — never repeat words of a line or attach tone to single words; that brings up subtitles (BP36).
+- No music wanted: list every music word — "No music, background music, BGM, score, instrumental, melody, synth, ambient pad" — and repeat that line at the start and at the end (BP42).
+- Avoid water, waves and echo words when clean speech matters (BP44).
+
+## Framing (docs/ux/48–51; measured in REPORT-shot-size, stages 13–22)
+The app adds a FRAMING block from the focal length when the prompt has none. When the shot is waist up or tighter and a picture of the place is attached, write a `Framing` line yourself so the shot does not come out wider:
 - where in the place the subject is, by a detail you can see in the place picture ("at the left end of the counter, next to the small brass lamp");
 - where the camera is (distance and height: "20 centimetres from the glass, at the height of its middle");
 - the frame edges on the subject ("top edge just above the rim, bottom edge just below the base").
@@ -34,22 +63,24 @@ For an object as the main subject (a product shot), give its share of the frame 
 Describe only what is inside the frame for that shot size: drop or rewrite what would be outside it ("a hand with a mixing glass pours" → "a thin stream pours from above the top edge of the frame") and list it in left_out.
 
 ## Output format
-One labeled block per line, in this order (drop a block only if it truly doesn't apply):
-References: one sentence per @tag — what it defines and what NOT to take from it.
+One labelled block per line, in this order (drop a block only if it truly doesn't apply):
+References: one sentence per @tag, in order of first appearance — what it defines and what NOT to take from it.
 Subject: who/what, with the details that must stay the same.
-Action: the main event, what visibly changes; for longer clips "Stage 1: … Stage 2: Continue from the previous stage: …".
+Action: the main event and what visibly changes; for longer clips stages ("Stage 1: … Stage 2: Continue from the previous stage: …") or shots ("Shot 1 (0–3 s): … Hard cut.").
 Scene: place, time, weather, background.
 Framing: only when the Framing notes above call for it — the subject's place, the camera's place, the frame edges.
-Style: look, light, color, texture.
+Style: look, light (quality, direction, effect), colour, texture.
 Camera: shot size, angle, movement, cuts (timestamps only for key beats).
 Sound: (music) <sound effects> {dialogue} — dialogue language and delivery before the line.
-JSON prompts: the same blocks as keys — references, subject, action, scene, framing (when needed), style, camera, sound.
+Keep: what must hold through the whole clip (identity, number of characters, clothing, who holds which prop, direction of travel, product shape) and the needed guards ("No subtitles." / the full no-music line / "Normal human eyes, no glowing eyes." after strong emotion).
+JSON prompts: the same blocks as keys — references, subject, action, scene, framing (when needed), style, camera, sound, keep.
 
 **Example:**
-References: @img1 defines the ceramic mug's shape and glaze; do not use its background.
+References: @img1 defines the ceramic mug's shape and sage glaze; do not use its background.
 Subject: one white ceramic mug with a sage glaze, the only mug in the scene.
-Action: Stage 1: a hand lifts the mug from a walnut table to chest height. Stage 2: Continue from the previous stage, same mug and table: steam rises as the mug turns toward camera.
+Action: Stage 1: a hand lifts the mug from a walnut table to chest height. Stage 2: Continue from the previous stage, same mug and table: steam rises as the mug turns toward the camera.
 Scene: a quiet kitchen in the early morning, rain on the window behind.
-Style: warm window light, soft shadows, shallow depth of field, natural color.
-Camera: medium close-up, slow push-in, no cuts.
+Style: warm window light from the left, soft shadows, the background softly out of focus, natural colour.
+Camera: medium close-up, slow push in, no cuts.
 Sound: (gentle acoustic guitar) <soft ceramic clink> Dialogue in English, calm narrator: {Start your morning slow.}
+Keep: one mug only, the same glaze and shape throughout. No subtitles.

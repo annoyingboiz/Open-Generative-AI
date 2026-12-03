@@ -5,6 +5,7 @@
 //   DATA_DIR/catalog/apimart-prices.json      APIMart prices per model
 import { lookForClient } from '../look.js';
 import { loadMemos } from '../prompt-adapter.js';
+import { seedance25Extras } from './seedance.js';
 // Some model's FRAMING switched on in its memo (block mode); a read error counts as off, never a 500.
 const framingOn = () => { try { return loadMemos().some((m) => m.look?.framing); } catch { return false; } };
 import fs from 'node:fs';
@@ -88,7 +89,7 @@ export function createCatalog({ dataDir, providers, log, getRecommended = () => 
   }
 
   function rebuild() {
-    const variants = [];
+    let variants = [];
     const enabled = (id) => providers.resolve(id).enabled && Boolean(providers.resolve(id).apiKey);
     if (raw.atlas && enabled('atlas')) {
       for (const entry of raw.atlas.list) {
@@ -120,6 +121,7 @@ export function createCatalog({ dataDir, providers, log, getRecommended = () => 
     }
     // This server's models (admins only: the lists for everyone else leave them out).
     if (localEnabled()) variants.push(...buildLocalVariants());
+    variants = seedance25Extras(variants);
     const lists = buildStudioLists(variants, { recommended: getRecommended() || [] });
     const publicLists = Object.fromEntries(Object.entries(lists).map(([mode, list]) => [mode, list.filter((m) => !ADMIN_ONLY.has(m.dzProvider))]));
     built = {

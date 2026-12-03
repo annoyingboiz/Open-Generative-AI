@@ -540,6 +540,7 @@ export function buildStudioLists(variants, { recommended = [] } = {}) {
 // Translates the studio's request into the provider's request.
 export function toProviderBody(variant, body) {
   const { rename = {}, allowed, fixed = {}, drop = [] } = variant.server;
+  if (variant.server.framesAsRefs) body = framesIntoRefs(body, variant.server.framesAsRefs);
   const out = {};
   for (const [key, value] of Object.entries(body || {})) {
     if (value === undefined || value === null || value === '' || key === 'onRequestId' || key === '_modelId') continue;
@@ -559,6 +560,7 @@ export function toProviderBody(variant, body) {
   if (fixed.omni_reference_task_type === 'edit' && ![].concat(out.video_urls || out.video_url || []).filter(Boolean).length) {
     throw new BodyError('This endpoint edits a video: add the video to edit, or remove it from the request.');
   }
+  if (variant.server.videoTask) applyVideoTask(out, variant.server.videoTask);
   for (const list of variant.server.typedLists || []) {
     const items = list.types.flatMap((t) => {
       const v = out[`${list.field}__${t}`];
@@ -577,6 +579,42 @@ export function toProviderBody(variant, body) {
 
 // An error the user can act on (the request is not sent).
 export class BodyError extends Error {}
+
+// Seedance 2.5 (catalog/seedance.js): start, middle and end frames go first in the picture
+// list of a references endpoint; the studio names them in the prompt's first line.
+const listOf = (v) => [].concat(v ?? []).filter(Boolean);
+function framesIntoRefs(body, { refsField, max }) {
+  const { first_frame: first, middle_frames: middle, last_frame: last, ...rest } = body || {};
+  const frames = [...listOf(first).slice(0, 1), ...listOf(middle), ...listOf(last).slice(0, 1)];
+  if (!frames.length) return rest;
+  const all = [...frames, ...listOf(rest[refsField])];
+  if (max && all.length > max) throw new BodyError(`This model takes up to ${max} pictures in total, frames included. Remove ${all.length - max}.`);
+  return { ...rest, [refsField]: all };
+}
+
+// Seedance 2.5 video endpoint: edit or extend one video (T1, T4, API9). Both keep the video's
+// ratio ("adaptive"); edit also keeps its length (duration -1). Atlas takes the video as its
+// one reference video (`from` → `videoField`).
+function applyVideoTask(out, { ratioField, videoField, from }) {
+  if (from) {
+    if (out[from]) out[videoField] = listOf(out[from]);
+    delete out[from];
+  }
+  const task = out.omni_reference_task_type || 'edit';
+  if (!['edit', 'extend'].includes(task)) throw new BodyError('Task must be Edit or Extend.');
+  const videos = listOf(out[videoField]);
+  if (videos.length !== 1) throw new BodyError(task === 'edit' ? 'Add the video to edit.' : 'Add the video to extend.');
+  out[videoField] = videos;
+  out.omni_reference_task_type = task;
+  out[ratioField] = 'adaptive';
+  if (ratioField !== 'aspect_ratio') delete out.aspect_ratio;
+  if (task === 'edit') out.duration = -1;
+  else {
+    const d = Number(out.duration ?? 5);
+    if (!Number.isInteger(d) || d < 4 || d > 30) throw new BodyError('Extend takes 4 to 30 seconds.');
+    out.duration = d;
+  }
+}
 
 // Limits the docs state across fields (before renaming / serializing).
 function checkCounts(out, c) {

@@ -22,7 +22,7 @@ import DzSentPanel, { useDzPromptPreview, DzHints } from "./DzSentPanel.jsx";
 import { Viewer } from "./DzLibrary.jsx";
 import {
   createEntries, chooseVariant, planAttachments, bothAtOther, withEditFirst, splitEdit, missingFor, buildBody, keepValues, paramsOf, refSyntaxFor, composePrompt,
-  parseJsonPrompt, promptTags, translateTags, unsentMentions, elementTags, elementFits, TAG_RE, mergeElements, elementsInputOf, entryTakesElements, klingElementPairs,
+  parseJsonPrompt, promptTags, translateTags, framesLead, withLead, unsentMentions, elementTags, elementFits, TAG_RE, mergeElements, elementsInputOf, entryTakesElements, klingElementPairs,
   ROLE_INFO, ROLE_ORDER, DEFAULT_CAMERA, lookData, normalizeCamera, lookOf, lookSubject, adaptPictures, placeHintNeeded, lookLabel, migrateTags, resolveInsertTags,
 } from "../dzCreate.js";
 import {
@@ -565,7 +565,7 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
   // Native elements beyond what the chosen endpoint takes are left out — say so.
   const nativeDropped = elementSpec ? activeElements.filter((e) => !elementPairs.some((p) => p.element.id === e.id)).map((e) => e.name) : [];
   const trimmed = merged.trimmed || (nativeDropped.length ? { dropped: nativeDropped, cut: 0 } : null);
-  const finalPrompt = composePrompt(translateTags(prompt, tags));
+  const finalPrompt = composePrompt(withLead(translateTags(prompt, tags), framesLead(tags, variant)));
   // Tags of files this model does not get that the prompt never says what they are: left out of
   // the sent text, so the composer warns before sending (acceptance of handoff 17, defect 1).
   const unsent = unsentMentions(prompt, tags);

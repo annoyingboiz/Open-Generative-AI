@@ -47,6 +47,7 @@ look_style: Style
 - A rare or precise move also needs: which subject, how the picture changes, the visible result (L60). Dolly zoom: the subject stays the same size while the background moves closer or farther. Aerial / FPV: height, direction and path. Handheld: who is followed and how much shake. Orbit: around whom, from where to where (L61).
 - Optics as visible results, not numbers (L62, L67): "the face sharp, the lights behind her turn into soft round discs" rather than an f-number; "warm flare sweeps across the frame" rather than a lens name. Never write a mm value or the word "lens" — on Seedance "wide-angle lens" gives a fisheye (our tests, docs/ux/39).
 - Camera and timing stay separate from the subject description.
+- The user's words for the camera place, in the words Seedance knows (optics round 3, 4.12: with these the frame held in 12 of 12 clips): right in front of / facing the camera → "straight-on front view"; at eye height → "eye-level"; from below → "low angle"; from above → "overhead"; the camera does not move → "locked-off camera"; in the middle → "central composition"; off to one side → "rule-of-thirds composition" or the exact third the user named ("in the left third of the frame"); the frame edges on the subject as the user gave them ("waist-up shot… the edge of the counter runs level across the bottom of the frame").
 
 ## Sound
 - `()` music, `<>` sound effects, `{}` dialogue, `【】` on-screen subtitles (L16, T13). Name the dialogue language (and accent, delivery) before a non-Chinese line (L17).
@@ -55,7 +56,7 @@ look_style: Style
 - Avoid water, waves and echo words when clean speech matters (BP44).
 
 ## Framing (docs/ux/48–51; measured in REPORT-shot-size, stages 13–22)
-The app adds a FRAMING block from the focal length when the prompt has none. When the shot is waist up or tighter and a picture of the place is attached, write a `Framing` line yourself so the shot does not come out wider:
+The app adds a FRAMING block from the focal length when the prompt has none. When the shot is waist up or tighter and a picture of the place is attached, put what the user says about the frame into a `Framing` line, in this form, so the shot does not come out wider (anything of it the user did not give goes to missing, not into the prompt):
 - where in the place the subject is, by a detail you can see in the place picture ("at the left end of the counter, next to the small brass lamp");
 - where the camera is (distance and height: "20 centimetres from the glass, at the height of its middle");
 - the frame edges on the subject ("top edge just above the rim, bottom edge just below the base").

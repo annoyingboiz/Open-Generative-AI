@@ -26,7 +26,7 @@ look_style: Camera
 - Only two negatives are worth adding: "No subtitles." and "No background music." when not wanted (the model may add both).
 - Keyframes: describe the motion between frames; keep big changes (day → night) for separate clips.
 
-**Framing (docs/ux/48–51; measured in REPORT-shot-size, stages 13–22).** The app adds a FRAMING block from the focal length when the prompt has none. When the shot is waist up or tighter and a picture of the place is attached, write a `FRAMING` line yourself so the shot does not come out wider:
+**Framing (docs/ux/48–51; measured in REPORT-shot-size, stages 13–22).** The app adds a FRAMING block from the focal length when the prompt has none. When the shot is waist up or tighter and a picture of the place is attached, put what the user says about the frame into a `FRAMING` line, in this form, so the shot does not come out wider (anything of it the user did not give goes to missing, not into the prompt):
 - where in the place the subject is, by a detail you can see in the place picture ("at the left end of the counter, next to the small brass lamp");
 - where the camera is (distance and height: "20 centimetres from the glass, at the height of its middle");
 - the frame edges on the subject ("top edge just above the rim, bottom edge just below the base").

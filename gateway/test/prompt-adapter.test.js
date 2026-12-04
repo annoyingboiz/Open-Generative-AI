@@ -132,7 +132,7 @@ test('JSON adapt puts only the object into the prompt: fenced answers and traili
 });
 
 test('reference pictures go to a text model that sees them; "left out for this shot size" comes back (docs/ux/48 §1, 51 §2)', async () => {
-  const answer = JSON.stringify({ prompt: 'FRAMING The @img1 glass on the left end of the @img2 counter. A thin stream pours from above the top edge of the frame.', changes: ['Anchor'], left_out: ["the bartender's hand", 'the stools'] });
+  const answer = JSON.stringify({ prompt: 'FRAMING The @img1 glass on the left end of the @img2 counter. A thin stream pours from above the top edge of the frame.', changes: ['Anchor'], left_out: ["the bartender's hand", 'the stools'], missing: ['camera height', 'light'] });
   const models = [{ id: 'apimart:vision-1', vision: true }, { id: 'local:text-only', vision: false }];
   const mk = (extra = {}) => Object.assign(fakeLlm([answer]), { cachedList: () => ({ default: 'apimart:vision-1', models }) }, extra);
   const body = (llmId) => ({ prompt: 'A bartender pours into @img1 at the counter of @img2.', model: { family: 'dz-kling-4', kind: 'video' }, llm: llmId,
@@ -144,6 +144,8 @@ test('reference pictures go to a text model that sees them; "left out for this s
   assert.match(llm.calls[0].prompt, /"reference_images"/);
   assert.equal(r.imagesSeen, 2);
   assert.deepEqual(r.leftOut, ["the bartender's hand", 'the stools']);
+  assert.deepEqual(r.missing, ['camera height', 'light'], 'what the user did not describe comes back, not filled in');
+  assert.match(llm.calls[0].system, /Do not invent shot details/);
   // A text model without vision: names only, said in one line.
   llm = mk();
   r = await createPromptAdapter({ llm }).adapt({ id: 1 }, body('local:text-only'));

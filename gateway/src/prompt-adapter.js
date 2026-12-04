@@ -119,6 +119,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       '',
       `--- Prompting notes: ${memo.name} ---`,
       memo.body,
+      '',
+      '--- Final check (this overrides the notes above) ---',
+      'Only what the user wrote goes into the prompt. No camera described by the user (and no camera_added_by_app) → no Camera block. No sound described → no Sound block (or the guard alone). No light, colour, time of day, weather, steam, background people or small actions of your own. Shot names: waist up = medium shot; chest up = medium close-up; face = close-up.',
     ].join('\n');
   }
 

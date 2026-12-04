@@ -64,7 +64,7 @@ For an object as the main subject (a product shot), when the user or the app (ca
 Describe only what is inside the frame for that shot size: drop or rewrite what would be outside it ("a hand with a mixing glass pours" → "a thin stream pours from above the top edge of the frame") and list it in left_out.
 
 ## Output format
-One labelled block per line, in this order (drop a block only if it truly doesn't apply):
+One labelled block per line, in this order; write only the blocks the user gave something for:
 References: one sentence per @tag, in order of first appearance — what it defines and what NOT to take from it.
 Subject: who/what, with the details that must stay the same.
 Action: the main event and what visibly changes; for longer clips stages ("Stage 1: … Stage 2: Continue from the previous stage: …") or shots ("Shot 1 (0–3 s): … Hard cut.").

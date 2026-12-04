@@ -215,7 +215,7 @@ test('block mode (docs/ux/43 §3, 44 §C): FRAMING from shot size or focal, user
   assert.match(k('Focus on her eyes.', { on: true, aperture: 'f/11' }), /^Focus on her eyes\.\n\nFOCUS Deep focus\./);
   // Lens choice → its effect in STYLE, never the word "lens".
   const an = k('A.', { on: true, lens: 'vintage-anamorphic', focal: 50 });
-  assert.match(an, /^STYLE Low-contrast, hazy picture: a soft milky veil/m);
+  assert.match(an, /^STYLE Slightly hazy, lower-contrast picture: deep blacks lifted into a milky filmic floor/m);
   assert.doesNotMatch(an, /\blens\b|50\s?mm/i);
   // Seedance: four focus steps (optics round 1, 4.12); Kling keeps three.
   const sd = (look) => renderLook('A.', cleanLook(look), { kind: 'video', memo: memos.seedance, ratio: '16:9' });

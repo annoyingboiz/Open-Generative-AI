@@ -29,7 +29,7 @@ test('every memo parses, has a body and sources; one generic per kind', () => {
 });
 
 test('picks the family notes, builds the instruction with tags and settings, returns the rewrite', async () => {
-  const llm = fakeLlm([JSON.stringify({ prompt: '@image1 is the jacket; keep its stitching. Slow orbit around a model. 0–5s: she turns. No subtitles.', changes: ['Gave @image1 a role', 'Added timed beat'] })]);
+  const llm = fakeLlm([JSON.stringify({ prompt: '@image1 is the jacket; keep its stitching. A woman in the jacket turns around.', changes: ['Gave @image1 a role', 'Translated'], missing: ['camera position', 'light'] })]);
   const a = createPromptAdapter({ llm, familyName: (k) => (k === 'dz-kling-4' ? 'Kling 4' : null) });
   const r = await a.adapt({ id: 1 }, {
     prompt: 'девушка в куртке @image1 поворачивается, пиши на me@example.com',
@@ -51,6 +51,8 @@ test('picks the family notes, builds the instruction with tags and settings, ret
   assert.match(sent.prompt, /"duration_seconds": 5/);
   assert.match(sent.prompt, /"tags_in_prompt": \[\s*"@image1"\s*\]/, 'an e-mail is not a tag');
   assert.match(sent.system, /Keep every @tag/);
+  assert.deepEqual(r.missing, ['camera position', 'light']);
+  assert.match(sent.prompt, /a setting, not a description/, 'sound on is not a reason to write sound');
 });
 
 test('a dropped @tag is asked for again; JSON stays JSON; junk is refused', async () => {
@@ -70,7 +72,8 @@ test('a dropped @tag is asked for again; JSON stays JSON; junk is refused', asyn
 
   llm = fakeLlm(['```json\n{"prompt": {"scene": "night market", "camera": "slow push-in"}, "changes": ["camera"]}\n```']);
   a = createPromptAdapter({ llm });
-  r = await a.adapt({ id: 1 }, { prompt: '{"scene":"night market"}', model: { family: 'nano-banana-2', kind: 'image' } });
+  r = await a.adapt({ id: 1 }, { prompt: '{"scene":"night market","camera":"push in slowly"}', model: { family: 'nano-banana-2', kind: 'image' } });
+  assert.equal(r.missing, null, 'no "missing" in the answer: unknown, not "all described"');
   assert.deepEqual(JSON.parse(r.prompt), { scene: 'night market', camera: 'slow push-in' });
   assert.match(llm.calls[0].system, /JSON prompts/);
   assert.equal(r.memo.id, 'nano-banana');

@@ -18,7 +18,7 @@ look_style: Light
 - Image-to-video: keep the prompt about motion and camera ("make the water crash down and slowly pan out"); state what must stay unchanged (face, product, text).
 - Reference-to-video: references guide what appears without forcing the first frame — say what each reference contributes.
 - Editing a video: one instruction about what to change ("give the woman a silver necklace"); the rest of the scene is preserved.
-- Short, direct prompts work; add lighting and lens only when it matters.
+- Short, direct prompts work; keep lighting and lens words when the user gave them.
 
 
 ## Output format

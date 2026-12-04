@@ -30,7 +30,7 @@ look_style: Camera
 - where in the place the subject is, by a detail you can see in the place picture ("at the left end of the counter, next to the small brass lamp");
 - where the camera is (distance and height: "20 centimetres from the glass, at the height of its middle");
 - the frame edges on the subject ("top edge just above the rim, bottom edge just below the base").
-For an object as the main subject (a product shot), give its share of the frame height: about one third (35 mm), about half (50 mm, tested), three quarters (85 mm, tested), a detail fills the frame (135 mm), small in the scene (24 mm). 24, 35 and 135 are untested.
+For an object as the main subject (a product shot), when the user or the app (camera_added_by_app) gives its size, write it as its share of the frame height: about one third (35 mm), about half (50 mm, tested), three quarters (85 mm, tested), a detail fills the frame (135 mm), small in the scene (24 mm). 24, 35 and 135 are untested.
 Describe only what is inside the frame for that shot size: drop or rewrite what would be outside it ("a hand with a mixing glass pours" → "a thin stream pours from above the top edge of the frame") and list it in left_out.
 
 ## Output format

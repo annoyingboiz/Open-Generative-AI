@@ -25,7 +25,8 @@ export async function post(url, body) {
 // attached files and elements by tag), the text model and the format. The camera
 // look is not sent (the server adds it on every send), so it is not part of it.
 // The scope is the composer: a tool tab (Image, Video, Studio) or one shot / group.
-const RESULTS_KEY = "dz_adapt_results_v3";
+// v4: Adapt no longer adds shot details and lists what is missing (4.12): old results are not reused.
+const RESULTS_KEY = "dz_adapt_results_v4";
 const MAX_RECORDS = 100; // over every composer, the oldest go first
 function hash(str) { // cyrb53: a short, stable key for a long input
   let h1 = 0xdeadbeef;

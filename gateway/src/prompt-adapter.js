@@ -80,7 +80,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     if (ctx.mode) out.mode = clean(ctx.mode, 80);
     if (ctx.duration != null && Number.isFinite(Number(ctx.duration))) out.duration_seconds = Number(ctx.duration);
     if (ctx.aspect) out.aspect_ratio = clean(ctx.aspect, 20);
-    if (typeof ctx.audio === 'boolean') out.sound = ctx.audio ? 'the model generates sound' : 'sound is off — write no audio';
+    if (typeof ctx.audio === 'boolean') out.sound = ctx.audio ? 'on: the model can make sound (a setting, not a description; write sound only from what the user gave)' : 'sound is off — write no audio';
     if (ctx.camera) out.camera_added_by_app = clean(ctx.camera, 300);
     const refTags = (Array.isArray(ctx.tags) ? ctx.tags : []).filter((t) => /^[a-z][a-z0-9_]*$/i.test(String(t?.tag || ''))).slice(0, 40);
     if (refTags.length) out.references = refTags.map((t) => ({ tag: `@${t.tag}`, is: clean(t.label, 80) }));
@@ -103,14 +103,16 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       json
         ? '4. Structure: answer with a JSON object (the prompt may be JSON or plain text) whose keys are the blocks listed under "JSON prompts" in the Output format section (if the notes list none, use the blocks of the Output format as lowercase keys). Move every piece of the user\'s information into the right key; drop nothing (keep a user key that fits no block as it is). The "prompt" field of your answer is this JSON object as a string.'
         : '4. Structure: write the answer exactly in the Output format section of the notes — its blocks, order and labels (or prose, if it says so). Plain text, no markdown.',
-      '5. Numeric settings (duration, resolution, aspect-ratio numbers) are set by the app: don\'t write them into the prompt; words about format and composition are fine. If camera_added_by_app is given, don\'t contradict it.',
+      '5. Numeric settings (duration, resolution, aspect-ratio numbers) are set by the app: don\'t write them into the prompt; keep the words about format and composition the user wrote. If camera_added_by_app is given, don\'t contradict it.',
       '6. Follow the length guidance in the notes.',
       '',
-      '7. If pictures are attached to this message, they are the user\'s reference images (a place, an object…), in the order of reference_images in the context. Use what you see in them to name real details (where in the place the subject is), never to invent new subjects.',
+      '7. If pictures are attached to this message, they are the user\'s reference images (a place, an object…), in the order of reference_images in the context. Use what you see in them to name the real details the user refers to (which counter, which lamp), never to invent new subjects or to choose where the subject is.',
       '8. If the chosen shot size leaves something the user wrote outside the frame, drop it or rewrite it as seen from inside the frame (a hand pouring from above becomes "a thin stream pours from above the top edge of the frame"), and list each such thing in "left_out" in a few words.',
       '9. List in "missing" each of these the user did not describe, in a few words: where the camera sees the subject from, camera height and angle, shot size, where the subject is in the frame, light (sources and direction), camera movement. Something camera_added_by_app gives counts as described. Do not fill them in yourself; the user decides.',
       '',
       'Answer ONLY with a JSON object: {"prompt": "<the rewritten prompt>", "changes": ["short note", "..."], "left_out": ["the bartender\'s hand", "..."], "missing": ["camera height", "..."]} — 1 to 4 very short notes in English about what you changed; "left_out" is empty when nothing was dropped or rewritten for the shot size; "missing" is empty when the user described all of rule 9.',
+      '',
+      'Where the notes below say to give, add or describe a shot size, angle, camera, lens look, light, texture or sound, that means: say what the user gave in those words. Nothing the user did not give is added (rule 1); it goes to "missing" (rule 9).',
       '',
       `--- Prompting notes: ${memo.name} ---`,
       memo.body,
@@ -126,9 +128,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     if (obj && (typeof obj.prompt === 'string' || (obj.prompt && typeof obj.prompt === 'object'))) {
       return { prompt: typeof obj.prompt === 'string' ? obj.prompt : JSON.stringify(obj.prompt, null, 2), changes: Array.isArray(obj.changes) ? obj.changes.map(String).slice(0, 4) : [],
         leftOut: Array.isArray(obj.left_out) ? obj.left_out.map((x) => clean(x, 60)).filter(Boolean).slice(0, 6) : [],
-        missing: Array.isArray(obj.missing) ? obj.missing.map((x) => clean(x, 60)).filter(Boolean).slice(0, 6) : [] };
+        // null = the text model did not say (an old-style answer), not "everything was described".
+        missing: Array.isArray(obj.missing) ? obj.missing.map((x) => clean(x, 60)).filter(Boolean).slice(0, 6) : null };
     }
-    return t ? { prompt: t, changes: [], leftOut: [], missing: [] } : null;
+    return t ? { prompt: t, changes: [], leftOut: [], missing: null } : null;
   }
 
   // The one JSON object in a text: as is, inside a ```json fence, or with words before / after it.
@@ -232,7 +235,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       changes: out.changes,
       lostTags: lost.map((t) => `@${t}`),
       leftOut: out.leftOut || [],
-      missing: out.missing || [],
+      missing: Array.isArray(out.missing) ? out.missing : null,
       imagesSeen: images.length,
       ...(imagesNote ? { imagesNote } : {}),
       format: json ? 'json' : 'text',

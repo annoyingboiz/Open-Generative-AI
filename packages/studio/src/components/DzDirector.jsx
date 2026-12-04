@@ -536,17 +536,22 @@ export default function DzDirector({ apiKey, onGenerationStart, onGenerationEnd,
     draft.shots.forEach((s) => {
       if (s.frame_prompt?.trim()) jobs.push({ shot: s.id, key: "frame_prompt", prompt: s.frame_prompt, model: { family: imageEntry.family, name: imageEntry.familyName, kind: "image" } });
       if (s.motion_prompt?.trim()) jobs.push({ shot: s.id, key: "motion_prompt", prompt: s.motion_prompt, model: { family: videoEntry.family, name: videoEntry.familyName, kind: "video" } });
+      // The shot's own settings count as described for Adapt (it does not invent shot details, 4.12).
+      const camera = [s.size && `${s.size} shot`, s.angle, s.move && s.move !== "static" ? `camera move: ${s.move}` : s.move === "static" ? "static camera" : null, s.light && `light: ${s.light}`].filter(Boolean).join(", ");
+      jobs.forEach((j) => { if (j.shot === s.id && camera) j.camera = camera; });
     });
     if (!jobs.length) return;
     if (!window.confirm(`Rewrite ${jobs.length} prompt${jobs.length === 1 ? "" : "s"} for ${imageEntry.familyName} and ${videoEntry.familyName} with your text model? Each is a small text-model call.`)) return;
     setRewriting({ done: 0, total: jobs.length });
     let failed = 0;
+    const notDescribed = new Set();
+    let withMissing = 0;
     const work = [...jobs];
     const worker = async () => {
       for (let job = work.shift(); job && currentRef.current === id; job = work.shift()) {
         try {
           const send = () => fetch("/dz/api/prompt/adapt", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ prompt: job.prompt, model: job.model, llm: llmChosen || undefined, context: { mode: job.model.kind === "image" ? "start frame (still image)" : "image-to-video (start frame attached)" } }) });
+            body: JSON.stringify({ prompt: job.prompt, model: job.model, llm: llmChosen || undefined, context: { mode: job.model.kind === "image" ? "start frame (still image)" : "image-to-video (start frame attached)", ...(job.camera ? { camera: job.camera } : {}) } }) });
           let res = await send();
           // The server allows 20 rewrites a minute: wait and go on.
           for (let tries = 0; res.status === 429 && tries < 8; tries += 1) { await new Promise((r) => setTimeout(r, 8000)); res = await send(); }
@@ -554,6 +559,7 @@ export default function DzDirector({ apiKey, onGenerationStart, onGenerationEnd,
           if (!res.ok || !data.prompt) throw new Error(data.error || `HTTP ${res.status}`);
           if (currentRef.current !== id) return;
           edit((d) => ({ ...d, shots: d.shots.map((x) => (x.id === job.shot && x[job.key] === job.prompt ? { ...x, [job.key]: data.prompt } : x)) }));
+          if (Array.isArray(data.missing) && data.missing.length) { withMissing += 1; data.missing.forEach((m) => notDescribed.add(m)); }
         } catch { failed += 1; }
         setRewriting((r) => (r ? { ...r, done: r.done + 1 } : r));
       }
@@ -561,6 +567,7 @@ export default function DzDirector({ apiKey, onGenerationStart, onGenerationEnd,
     await Promise.all([worker(), worker()]);
     setRewriting(null);
     if (failed) onGenerationError?.(`${failed} prompt${failed === 1 ? "" : "s"} could not be rewritten — try again.`);
+    else if (withMissing) onGenerationError?.(`Rewritten. ${withMissing} prompt${withMissing === 1 ? " does" : "s do"} not describe: ${[...notDescribed].slice(0, 6).join(", ")}.`);
   };
 
   const addFrame = async (shotId, url) => {

@@ -13,7 +13,7 @@ look: end
 
 - Describe motion, not a still. Say what moves, how fast ("slowly", "suddenly"), and how the shot ends.
 - Concrete over abstract: name materials, light sources, weather, wear — not "premium", "cinematic", "beautiful".
-- One camera behavior per shot: locked/fixed, push in, pull out, pan, tilt, tracking, orbit, handheld. Add shot size (wide, medium, close-up) and angle (eye-level, low, top-down).
+- One camera behavior per shot: locked/fixed, push in, pull out, pan, tilt, tracking, orbit, handheld. Name the shot size (wide, medium, close-up) and angle (eye-level, low, top-down) the user describes, in these words.
 - With a start image: don't re-describe what the image already shows; write the motion, camera and what must stay the same.
 - Several shots: number them or mark "Cut to", one action per shot, repeat the key identity words (same name, same clothes) in each.
 - Sound (if the model makes audio): ambience first, then effects, then music; dialogue in quotes with who speaks and how. Say "no music" / "no subtitles" if they are not wanted.

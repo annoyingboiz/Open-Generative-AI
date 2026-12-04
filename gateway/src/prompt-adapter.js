@@ -193,7 +193,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       else if (model) imagesNote = 'This text model cannot see pictures: the place and objects are described by their names only.';
       else imagesNote = 'The pictures were not sent (the list of text models is still loading): the place and objects are described by their names only.';
     }
-    const chat = (extra, imgs) => llm.chat(user, { model: body.llm || undefined, system, prompt: userMsg(extra), purpose: 'adapt-prompt', maxTokens: 2500, temperature: 0.3, ...(imgs.length ? { images: imgs } : {}) });
+    const chat = (extra, imgs) => llm.chat(user, { model: body.llm || undefined, system, prompt: userMsg(extra), purpose: 'adapt-prompt', maxTokens: 6000, temperature: 0.3, ...(imgs.length ? { images: imgs } : {}) });
     // A picture that can't be read: once more by names only. Only when it failed before anything was sent
     // (Codex x68: a retry after a provider error could charge twice).
     const ask = async (extra = '') => {

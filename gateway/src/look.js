@@ -76,7 +76,7 @@ export const LENSES = [
   { id: 'clean', label: 'Clean Prime', note: 'Sharp, neutral, modern', text: 'modern spherical prime lens, clinically sharp, neutral rendering' },
   { id: 'vintage-prime', effect: 'soft diffused warm picture, highlights bloom slightly, skin rendered gently, lower contrast', label: 'Vintage Prime', note: 'Soft contrast, warm flare', text: 'vintage cinema prime lens, soft contrast, warm gentle flares', focal: [16, 135] },
   { id: 'anamorphic', effect: 'oval out-of-focus highlights in the background, a faint thin horizontal flare only from small bright lights, never across a face', label: 'Anamorphic', note: 'Oval bokeh, streak flares, widescreen', text: 'anamorphic lens, oval bokeh, horizontal blue streak flares, 2.39:1 widescreen feel', focal: [24, 135], wide: true },
-  { id: 'vintage-anamorphic', effect: 'lower contrast across the whole frame, a light haze, slight colour fringing on high-contrast edges, oval out-of-focus highlights, a faint warm amber flare only from small bright lights', label: 'Vintage Anamorphic', note: 'Warm streaks, soft edges', text: 'vintage anamorphic lens, warm amber streak flares, soft edges, oval bokeh', focal: [35, 135], wide: true },
+  { id: 'vintage-anamorphic', effect: 'low-contrast, hazy picture: a soft milky veil over the whole image, washed-out blacks, light from bright sources blooms into the dark areas, oval bokeh', label: 'Vintage Anamorphic', note: 'Warm streaks, soft edges', text: 'vintage anamorphic lens, warm amber streak flares, soft edges, oval bokeh', focal: [35, 135], wide: true },
   { id: 'petzval', effect: 'swirling out-of-focus background, sharp centre falling off to the edges', label: 'Petzval Swirl', note: 'Swirling bokeh portrait lens', text: 'Petzval portrait lens, swirling bokeh, sharp center falling off to the edges', focal: [50, 85], maxAperture: 2 },
   { id: 'macro', effect: 'extreme close-up detail', label: 'Macro', note: 'Extreme close detail', text: 'macro lens, extreme close-up detail', focal: [50, 135] },
   { id: 'fisheye', effect: 'strong barrel distortion, curved horizon', label: 'Fisheye', note: 'Strong curved distortion', text: 'fisheye lens, strong barrel distortion, curved horizon', focal: [8, 16] },
@@ -87,7 +87,7 @@ export const LENSES = [
 export const FILTERS = [
   { id: 'diffusion', label: 'Diffusion / Halation', note: 'Glowing highlights, softer skin', text: 'Black Pro-Mist diffusion filter, glowing halation around highlights',
     // Block mode (Kling, Seedance): the visible result, no filter name (optics round 1 vs Higgsfield, 4.12).
-    effect: 'a soft red-orange glow around every bright light and highlight, highlights bloom, slightly lower contrast, softer skin' },
+    effect: 'strong film halation: every bright light and highlight has a glowing red-orange halo bleeding into the dark around it' },
 ];
 
 export const FOCALS = [
@@ -154,11 +154,11 @@ const FOCUS_STEPS = [
   // scene's own objects; this is the same wording without them.
   { max: Infinity, text: 'Deep focus. Everything in the frame is equally sharp, from the subject to the far background. The background is not blurred at all.' },
 ];
-// Seedance (optics round 1 vs Higgsfield, 4.12): four steps. f/1.4–f/2 in the doc form "keep <subject>
-// sharp while the background becomes soft circular bokeh" (L63), stronger and with the near foreground
-// blurred too; f/4–f/5.6 in the doc's three-layer "natural depth of field" form (BP46). f/2.8 and f/8+ as tested.
+// Seedance (optics rounds 1–3 vs Higgsfield, 4.12): four steps. f/1.4–f/2 in the doc wording (BP45, L63);
+// f/4–f/5.6 in the doc's three-layer "natural depth of field" form (BP46). f/2.8 and f/8+ as tested.
 const SEEDANCE_FOCUS_STEPS = [
-  { max: 2, text: 'Very shallow depth of field, wide open: only the subject is in sharp focus. Everything behind the subject melts into smooth creamy blur; bright lights become large soft round discs of light; no shape, sign or text behind the subject can be read. The nearest foreground is softly blurred too.' },
+  // Optics round 3 (4.12): the doc wording (BP45 + L63) matched Higgsfield f/1.4 on a fully described scene.
+  { max: 2, text: 'Shallow depth of field, wide aperture: the subject stays sharp while everything behind the subject, lights included, becomes soft, circular bokeh.' },
   FOCUS_STEPS[0],
   { max: 5.6, text: 'Natural depth of field: the subject is sharp; the background is softly out of focus, its shapes still recognizable; the near foreground slightly soft.' },
   FOCUS_STEPS[2],

@@ -47,6 +47,7 @@ look_style: Style
 - A rare or precise move also needs: which subject, how the picture changes, the visible result (L60). Dolly zoom: the subject stays the same size while the background moves closer or farther. Aerial / FPV: height, direction and path. Handheld: who is followed and how much shake. Orbit: around whom, from where to where (L61).
 - Optics as visible results, not numbers (L62, L67): "the face sharp, the lights behind her turn into soft round discs" rather than an f-number; "warm flare sweeps across the frame" rather than a lens name. Never write a mm value or the word "lens" — on Seedance "wide-angle lens" gives a fisheye (our tests, docs/ux/39).
 - Camera and timing stay separate from the subject description.
+- ByteDance's own prompt skill (sd25-pe 0.1.1, docs/research/seedance-2.5/sources/07-…): basic shot words and popular moves can be written directly; a specialised term keeps its name and is expanded into the visible result (shallow depth of field: what stays sharp and how the background blurs; vignette: the four corners gradually darken while the centre keeps normal brightness); numbers (focal length, aperture, shutter) may only supplement the visible result, never replace it. Our tests (4.12): a bare "close-up" or "rule-of-thirds" barely changed the frame; the same word with the frame edges or the subject's place worked. Do not add quality packs, "No subtitles" or other generic negatives the user did not ask for (sd25-pe principle 8).
 - The user's words for the camera place, in the words Seedance knows (optics round 3, 4.12: with these the frame held in 12 of 12 clips): right in front of / facing the camera → "straight-on front view"; at eye height → "eye-level"; from below → "low angle"; from above → "overhead"; the camera does not move → "locked-off camera"; in the middle → "central composition"; off to one side → "rule-of-thirds composition" or the exact third the user named ("in the left third of the frame"); the frame edges on the subject as the user gave them ("waist-up shot… the edge of the counter runs level across the bottom of the frame").
 
 ## Sound
@@ -73,7 +74,7 @@ Framing: only when the Framing notes above call for it — the subject's place, 
 Style: look, light (quality, direction, effect), colour, texture.
 Camera: shot size, angle, movement, cuts (timestamps only for key beats).
 Sound: (music) <sound effects> {dialogue} — dialogue language and delivery before the line.
-Keep: what must hold through the whole clip (identity, number of characters, clothing, who holds which prop, direction of travel, product shape) and the needed guards ("No subtitles." / the full no-music line / "Normal human eyes, no glowing eyes." after strong emotion).
+Keep: what must hold through the whole clip (identity, number of characters, clothing, who holds which prop, direction of travel, product shape) and only the guards the user asked for (the full no-music line when the user wants no music; "Normal human eyes, no glowing eyes." after strong emotion).
 JSON prompts: the same blocks as keys — references, subject, action, scene, framing (when needed), style, camera, sound, keep.
 
 **Example:**
@@ -84,4 +85,4 @@ Scene: a quiet kitchen in the early morning, rain on the window behind.
 Style: warm window light from the left, soft shadows, the background softly out of focus, natural colour.
 Camera: medium close-up, slow push in, no cuts.
 Sound: (gentle acoustic guitar) <soft ceramic clink> Dialogue in English, calm narrator: {Start your morning slow.}
-Keep: one mug only, the same glaze and shape throughout. No subtitles.
+Keep: one mug only, the same glaze and shape throughout.

@@ -21,7 +21,7 @@ test('look: each model gets it in its place', () => {
   const seed = renderLook('Subject: a woman\nCamera: medium shot', look, { kind: 'video', memo: memos.seedance, ratio: '16:9' });
   assert.match(seed, /^Subject: a woman\nCamera: medium shot\. Start from exactly the camera angle, camera height and shot size the prompt describes\. Slow dolly-in toward the subject\.$/m, 'the user\'s Camera: block gets the frame lock and the move');
   assert.match(seed, /^FOCUS Subject critically sharp\./m);
-  assert.match(seed, /^STYLE Soft highlight roll-off.*Oval out-of-focus highlights in the background, slight softening at the frame corners\. Warm low golden-hour.*1970s period/m);
+  assert.match(seed, /^STYLE Soft highlight roll-off.*Oval out-of-focus highlights in the background, slight softening at the frame corners, slightly muted colours\. Warm low golden-hour.*1970s period/m);
   assert.match(seed, /^TECH Shot on 35mm motion-picture colour negative film\. The picture fills the whole 16:9 frame edge to edge, no black bars, no border, no pillarbox or letterbox, square corners\.$/m);
   const kling = renderLook('A woman walks.', look, { kind: 'video', memo: memos.kling });
   // FRAMING on for Kling and Seedance (docs/ux/46 §6.1, §8; approved by Denis), target wording.

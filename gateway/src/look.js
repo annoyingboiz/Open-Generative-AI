@@ -32,7 +32,9 @@ export const CAMERAS = [
     shot: 'A Super 8 home movie',
     // Seedance: "A Super 8 home movie" drew a 4:3 picture with black side bars with references (optics round 1, 4.12).
     seedanceShot: 'Super 8 film look{wide}',
-    look: 'soft blurry detail, strong warm yellow-red colour cast, faded blacks, a heavy round dark vignette that fades the corners',
+    // Matrix 4.12 (60 combos vs Higgsfield): ours far darker in the corners (corner/centre 0.47 vs 0.85), crushed blacks and
+    // more saturated; Higgsfield's 8mm vignette is moderate and only in about half the clips.
+    look: 'soft blurry detail, a warm yellow-red colour cast, slightly faded colours, faded blacks, a soft round vignette that gently darkens the corners',
     keep: 'No rounded corners, no sprocket holes',
     reshoot: { camera: 'as a frame of a Super 8 home movie', look: 'Soft blurry detail, strong warm yellow-red colour cast, faded blacks, heavy dark vignette in the corners. No rounded corners, no sprocket holes' } },
   { id: 'dv', label: 'DV Camcorder', note: 'Home video from 2000', texture: 'dv', sensor: 'small',
@@ -75,8 +77,8 @@ export const KEEP_FRAME = 'Keep the lens, focus, colour and image texture of the
 export const LENSES = [
   { id: 'clean', label: 'Clean Prime', note: 'Sharp, neutral, modern', text: 'modern spherical prime lens, clinically sharp, neutral rendering' },
   { id: 'vintage-prime', effect: 'soft diffused warm picture, highlights bloom slightly, skin rendered gently, lower contrast', label: 'Vintage Prime', note: 'Soft contrast, warm flare', text: 'vintage cinema prime lens, soft contrast, warm gentle flares', focal: [16, 135] },
-  { id: 'anamorphic', effect: 'oval out-of-focus highlights in the background, slight softening at the frame corners', label: 'Anamorphic', note: 'Oval bokeh, streak flares, widescreen', text: 'anamorphic lens, oval bokeh, horizontal blue streak flares, 2.39:1 widescreen feel', focal: [24, 135], wide: true },
-  { id: 'vintage-anamorphic', effect: 'slightly hazy, lower-contrast picture: deep blacks lifted into a milky filmic floor, a soft glow around bright lights, oval bokeh', label: 'Vintage Anamorphic', note: 'Warm streaks, soft edges', text: 'vintage anamorphic lens, warm amber streak flares, soft edges, oval bokeh', focal: [35, 135], wide: true },
+  { id: 'anamorphic', effect: 'oval out-of-focus highlights in the background, slight softening at the frame corners, slightly muted colours', label: 'Anamorphic', note: 'Oval bokeh, streak flares, widescreen', text: 'anamorphic lens, oval bokeh, horizontal blue streak flares, 2.39:1 widescreen feel', focal: [24, 135], wide: true },
+  { id: 'vintage-anamorphic', effect: 'slightly hazy, lower-contrast picture: deep blacks lifted into a milky filmic floor, slightly desaturated colours, a soft glow around bright lights, oval bokeh', label: 'Vintage Anamorphic', note: 'Warm streaks, soft edges', text: 'vintage anamorphic lens, warm amber streak flares, soft edges, oval bokeh', focal: [35, 135], wide: true },
   { id: 'petzval', effect: 'swirling out-of-focus background, sharp centre falling off to the edges', label: 'Petzval Swirl', note: 'Swirling bokeh portrait lens', text: 'Petzval portrait lens, swirling bokeh, sharp center falling off to the edges', focal: [50, 85], maxAperture: 2 },
   { id: 'macro', effect: 'extreme close-up detail', label: 'Macro', note: 'Extreme close detail', text: 'macro lens, extreme close-up detail', focal: [50, 135] },
   { id: 'fisheye', effect: 'strong barrel distortion, curved horizon', label: 'Fisheye', note: 'Strong curved distortion', text: 'fisheye lens, strong barrel distortion, curved horizon', focal: [8, 16] },
@@ -87,7 +89,8 @@ export const LENSES = [
 export const FILTERS = [
   { id: 'diffusion', label: 'Diffusion / Halation', note: 'Glowing highlights, softer skin', text: 'Black Pro-Mist diffusion filter, glowing halation around highlights',
     // Block mode (Kling, Seedance): the visible result, no filter name (optics round 1 vs Higgsfield, 4.12).
-    effect: 'strong film halation: every bright light and highlight has a glowing red-orange halo bleeding into the dark around it' },
+    // Matrix 4.12: Higgsfield's Halation is brighter, with lifted blacks and lower saturation; ours came out darker and more saturated.
+    effect: 'strong film halation: every bright light and highlight has a glowing red-orange halo bleeding into the dark around it; slightly lifted blacks, softer contrast, slightly desaturated colours' },
 ];
 
 export const FOCALS = [

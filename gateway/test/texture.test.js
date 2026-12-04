@@ -34,3 +34,44 @@ test('texture: every preset renders a playable video with the sound kept', async
     assert.ok(Math.abs(i.fps - 24) < 0.5, `${preset}: frame rate kept`);
   }
 });
+
+test('texture profiles: grain follows the frame size and the stock, video has none, one vignette, streaks on film only', async () => {
+  const { textureProfile } = await import('../src/texture.js');
+  const g = (p, mods) => textureProfile(p, 60, mods).grain;
+  assert.ok(g('35mm').size < g('16mm').size && g('16mm').size < g('8mm').size, 'clumps grow as the frame shrinks');
+  assert.ok(g('35mm').amp < g('16mm').amp && g('16mm').amp < g('8mm').amp);
+  assert.ok(g('35mm', { stock: 'night' }).amp > g('35mm').amp && g('35mm', { stock: 'day' }).amp < g('35mm').amp, 'fast stock coarser, daylight finer');
+  for (const v of ['dv', 'vhs']) {
+    const p = textureProfile(v, 60, { lens: 'anamorphic', glow: 'diffusion' });
+    assert.equal(p.grain, null, `${v}: tape noise, no film grain`);
+    assert.equal(p.halation, null, `${v}: no film halation`);
+    assert.equal(p.streak, null, `${v}: anamorphic on a camcorder is an adapter, no cinema streak`);
+    assert.ok(p.mist, `${v}: a diffusion filter still glows`);
+  }
+  assert.ok(textureProfile('35mm', 60, { glow: 'diffusion' }).halation.opacity > textureProfile('35mm', 60).halation.opacity, 'the filter halo is stronger');
+  assert.equal(textureProfile('35mm', 60).mist, null);
+  assert.equal(textureProfile('35mm', 60, { lens: 'anamorphic' }).streak.tint, 'blue');
+  assert.equal(textureProfile('35mm', 60, { lens: 'vintage-anamorphic' }).streak.tint, 'amber');
+  assert.equal(textureProfile('8mm', 60).vignette, 0.4, 'camera vignette, milder than before (the prompt asks for one too)');
+  assert.equal(textureProfile('8mm', 60, { lens: 'vintage-anamorphic' }).vignette, 0.42, 'the stronger of camera and lens, not both');
+  assert.equal(textureProfile('35mm', 60).vignette, 0);
+  assert.equal(textureProfile('35mm', 60, { lens: 'fisheye', glow: 'x', stock: 'y' }).streak, null, 'unknown parts ignored');
+});
+
+test('texture: profiles with look parts render', async () => {
+  const src = path.join(tmp, 'src.mp4');
+  if (!fs.existsSync(src)) execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24:duration=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', src]);
+  for (const [preset, mods] of [['35mm', { lens: 'anamorphic', glow: 'diffusion', stock: 'night' }], ['16mm', { lens: 'vintage-prime', stock: 'day' }], ['8mm', { lens: 'vintage-anamorphic' }], ['dv', { glow: 'diffusion' }], ['vhs', { lens: 'anamorphic' }]]) {
+    const dst = path.join(tmp, `${preset}-mods.mp4`);
+    await applyTexture(src, dst, preset, 60, info, { mods });
+    const i = await videoInfo(dst);
+    assert.equal(i.width, 640, preset);
+    assert.ok(Math.abs(i.fps - 24) < 0.5, `${preset}: frame rate kept`);
+  }
+});
+
+test('texture: grain is strongest in the mid-tones', () => {
+  const g = textureGraph('35mm', 60, info).graph;
+  assert.match(g, /lut2=c0='clip\(x\+\(y-126\)\*0\.6\*\(0\.3\+2\.8\*/);
+  assert.match(g, /color=c=0x808080/);
+});

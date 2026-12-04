@@ -34,7 +34,7 @@ import { createElements, ElementError } from './elements.js';
 import { createLlm, LlmError } from './llm.js';
 import { createChatGpt } from './chatgpt.js';
 import { createPromptAdapter, AdaptError } from './prompt-adapter.js';
-import { cleanLook, renderLook, lookHints, lookAdvice, cameraOf, textureOf, reshootPrompt, isCanvasCamera, CANVAS_SCALE } from './look.js';
+import { cleanLook, renderLook, lookHints, lookAdvice, cameraOf, textureOf, textureModsOf, reshootPrompt, isCanvasCamera, CANVAS_SCALE } from './look.js';
 import { makeCanvas, uprightPng, centreSsim, compositeBack, DRIFT_SSIM } from './canvas.js';
 import { applyTexture, TEXTURE_DEFAULT } from './texture.js';
 import { measureColorShift, applyColorShift, sourceUrlOf, shiftWords, matchedExt, COLOR_ALGO, COLOR_MIN_SHIFT } from './color-match.js';
@@ -146,7 +146,7 @@ export async function buildApp(config, { logger = true } = {}) {
     const preset = textureOf(meta?.look);
     if (!preset) return null;
     const t = meta?.texture || {};
-    return { preset, on: t.on !== false, strength: Number.isFinite(Number(t.strength)) ? Math.max(0, Math.min(100, Math.round(Number(t.strength)))) : TEXTURE_DEFAULT };
+    return { preset, mods: textureModsOf(meta?.look), on: t.on !== false, strength: Number.isFinite(Number(t.strength)) ? Math.max(0, Math.min(100, Math.round(Number(t.strength)))) : TEXTURE_DEFAULT };
   };
   // Phone (§5.1): the canvas the model fills and an upright copy of the source for the check,
   // both job files (hidden from the library). Removed as soon as the response is sent unless
@@ -176,13 +176,13 @@ export async function buildApp(config, { logger = true } = {}) {
       // Into a temporary file first: a failed render leaves nothing behind.
       const tmp = clean.replace(/(\.[a-z0-9]+)$/i, `-t${v}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp$1`);
       try {
-        await applyTexture(clean, tmp, want.preset, want.strength, { width: info?.width, height: info?.height, fps: info?.fps });
+        await applyTexture(clean, tmp, want.preset, want.strength, { width: info?.width, height: info?.height, fps: info?.fps }, { mods: want.mods || null });
         fs.renameSync(tmp, dst);
       } finally { fs.rmSync(tmp, { force: true }); }
       file = dst;
     }
     const old = out.path !== clean ? out.path : null;
-    Object.assign(out, { path: file, clean, bytes: fs.statSync(file).size, tex: { preset: want.preset, on: want.on && want.strength > 0, strength: want.strength, v } });
+    Object.assign(out, { path: file, clean, bytes: fs.statSync(file).size, tex: { preset: want.preset, ...(want.mods ? { mods: want.mods } : {}), on: want.on && want.strength > 0, strength: want.strength, v } });
     return old;
   }
   generations.setAfterDownload({
@@ -1243,7 +1243,8 @@ export async function buildApp(config, { logger = true } = {}) {
       if (!out?.tex) return reply.code(409).send({ detail: 'This video was made without a film or video camera.' });
       if (textureBusy.has(row.id)) return reply.code(409).send({ detail: 'The texture is still being applied.' });
       const st = Number(req.body?.strength);
-      const want = { preset: out.tex.preset, on: req.body?.on !== false, strength: Number.isFinite(st) ? Math.max(0, Math.min(100, Math.round(st))) : out.tex.strength };
+      // The look parts the video was made with (stored with the texture; none on videos from before 4.12).
+      const want = { preset: out.tex.preset, mods: out.tex.mods || null, on: req.body?.on !== false, strength: Number.isFinite(st) ? Math.max(0, Math.min(100, Math.round(st))) : out.tex.strength };
       textureBusy.add(row.id);
       let old = null;
       try { old = await texturize(out, want, (Number(out.tex.v) || 1) + 1); } finally { textureBusy.delete(row.id); }

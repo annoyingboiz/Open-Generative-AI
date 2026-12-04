@@ -70,6 +70,19 @@ export const CAMERAS = [
 export const cameraOf = (id) => { const c = CAMERAS.find((x) => x.id === id) || null; return c?.as ? CAMERAS.find((x) => x.id === c.as) : c; };
 // The texture filter preset for a look (§6): film and video cameras only.
 export const textureOf = (look) => (look && look.on !== false ? cameraOf(look.camera)?.texture || null : null);
+// What else of the look changes the server texture (docs/research/server-look/02-profile-spec.md): the lens
+// (vignette, anamorphic streaks, vintage glow), the Diffusion / Halation filter (wide red halo, soft glow) and the
+// light, which picks the film stock: night and lamp-lit scenes are shot on fast tungsten stock (coarser grain),
+// daylight scenes on slow daylight stock (finer). Only with a film or video camera (textureOf).
+const NIGHT_LIGHTS = ['neon', 'moonlight', 'low-key', 'practical', 'blue-hour'];
+const DAY_LIGHTS = ['natural', 'golden-hour', 'overcast', 'hard-sun', 'high-key', 'studio'];
+export const textureModsOf = (look) => {
+  if (!textureOf(look)) return null;
+  const lens = ['anamorphic', 'vintage-anamorphic', 'vintage-prime'].includes(look.lens) ? look.lens : null;
+  const glow = look.filter === 'diffusion' ? 'diffusion' : null;
+  const stock = NIGHT_LIGHTS.includes(look.light) ? 'night' : DAY_LIGHTS.includes(look.light) ? 'day' : null;
+  return lens || glow || stock ? { lens, glow, stock } : null;
+};
 // With a start frame (§4, rule 1): no camera, lens or aperture words, only this line.
 export const KEEP_FRAME = 'Keep the lens, focus, colour and image texture of the first frame unchanged for the whole clip.';
 

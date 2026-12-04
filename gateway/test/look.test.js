@@ -135,6 +135,11 @@ test('camera pipeline (handoff 17): start frame, old cameras, per-model words, n
   assert.equal(textureOf(old), null);
   assert.equal(textureOf(cleanLook({ on: true, camera: 'vhs' })), 'vhs');
   assert.equal(textureOf(cleanLook({ on: true, camera: 'phone' })), null);
+  const { textureModsOf } = await import('../src/look.js');
+  assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'film-35', lens: 'anamorphic', filter: 'diffusion', light: 'neon' })), { lens: 'anamorphic', glow: 'diffusion', stock: 'night' });
+  assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'super-8', light: 'golden-hour' })), { lens: null, glow: null, stock: 'day' });
+  assert.equal(textureModsOf(cleanLook({ on: true, camera: 'film-35', lens: 'clean' })), null, 'nothing that changes the texture');
+  assert.equal(textureModsOf(cleanLook({ on: true, camera: 'modern', lens: 'anamorphic', filter: 'diffusion' })), null, 'no film or video camera, no server pass');
   // Kling: VHS and 8mm get colour and tone only, never the medium (it draws a 4:3 picture).
   for (const camera of ['vhs', 'super-8']) {
     const k = renderLook('A woman walks.', cleanLook({ on: true, camera }), { kind: 'video', memo: memos.kling });

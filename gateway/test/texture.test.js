@@ -75,3 +75,10 @@ test('texture: grain is strongest in the mid-tones', () => {
   assert.match(g, /lut2=c0='clip\(x\+\(y-126\)\*0\.6\*\(0\.3\+2\.8\*/);
   assert.match(g, /color=c=0x808080/);
 });
+
+test('texture: 8mm returns to an NTSC rate exactly; the anamorphic point mask works on a small copy', () => {
+  assert.match(textureGraph('8mm', 60, { width: 1280, height: 720, fps: 23.98 }).graph, /fps=24000\/1001\[out\]/);
+  const g = textureGraph('35mm', 60, { width: 3840, height: 2160, fps: 24 }, { lens: 'anamorphic' }).graph;
+  assert.match(g, /scale=640:360:flags=area,lut=y=/);
+  assert.equal((g.match(/erosion/g) || []).length, 6, 'a fixed number of passes, whatever the size');
+});

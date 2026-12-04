@@ -51,6 +51,9 @@ const soften = (share, w, h) => (share >= 0.98 ? [] : [`scale=${even(w * share)}
 // the pixels, which on these small frames repeats as a visible grid of specks.
 const HASH = 'abs(mod(sin(X*12.9898+Y*78.233+N*37.719)*43758.5453,1))';
 
+// Back to the source rate after 18 fps: NTSC rates exactly (videoInfo rounds 24000/1001 to 23.98).
+const rational = (fps) => ({ 23.98: '24000/1001', 29.97: '30000/1001', 59.94: '60000/1001' }[Math.round(fps * 100) / 100] || String(fps));
+
 const clean = (mods) => ({
   lens: TEXTURE_LENSES.includes(mods?.lens) ? mods.lens : null,
   glow: mods?.glow === 'diffusion' ? 'diffusion' : null,
@@ -121,15 +124,19 @@ export function textureGraph(preset, strength, info, mods = null) {
   if (p.streak) {
     // Only small bright points streak (bulbs, spots): a large bright area (a window, a lantern) would smear a band
     // across the frame. Small points = the bright parts minus their opening (erode, then dilate back): what is
-    // narrower than about 24 px on a 720-line picture survives. The blur spreads a point over a long thin line;
-    // the tint gains it back up so the streak reads.
-    const it = Math.max(2, Math.round(11 * k));
+    // narrower than about 24 px on a 720-line picture survives. The point mask is found on a 360-line copy (the
+    // opening costs a pass per pixel step, so a 4K frame would take dozens of full passes), then scaled back.
+    // The blur spreads a point over a long thin line; the tint gains it back up so the streak reads.
+    const mh = Math.min(h, 360);
+    const mw = even(w * (mh / h));
+    const it = Math.max(2, Math.round(11 * (mh / 720)));
+    const t = Math.round(p.streak.threshold * 255);
     const [a, b, t1, t2, op, st, o] = [label(), label(), label(), label(), label(), label(), label()];
     const [tr, tg, tb] = p.streak.tint === 'blue' ? [0.5, 1.1, 2.6] : [2.4, 1.5, 0.4];
     chains.push(`[${cur}]split[${a}][${b}]`);
-    chains.push(`[${b}]format=gray,curves=all='0/0 ${r2(p.streak.threshold)}/0 1/1',split[${t1}][${t2}]`);
+    chains.push(`[${b}]format=gray,scale=${mw}:${mh}:flags=area,lut=y='if(gte(val,${t}),(val-${t})*255/${255 - t},0)',split[${t1}][${t2}]`);
     chains.push(`[${t2}]${Array(it).fill('erosion').join(',')},${Array(it).fill('dilation').join(',')}[${op}]`);
-    chains.push(`[${t1}][${op}]blend=all_mode=subtract,gblur=sigma=${r2(45 * k)}:sigmaV=${r2(0.7 * k)},format=gbrp,lutrgb=r='min(255,val*${tr})':g='min(255,val*${tg})':b='min(255,val*${tb})'[${st}]`);
+    chains.push(`[${t1}][${op}]blend=all_mode=subtract,scale=${w}:${h}:flags=bilinear,gblur=sigma=${r2(45 * k)}:sigmaV=${r2(0.7 * k)},format=gbrp,lutrgb=r='min(255,val*${tr})':g='min(255,val*${tg})':b='min(255,val*${tb})'[${st}]`);
     chains.push(`[${a}][${st}]blend=all_mode=screen:all_opacity=${r2(Math.min(0.9, p.streak.opacity * s))}[${o}]`);
     cur = o;
   }
@@ -173,7 +180,7 @@ export function textureGraph(preset, strength, info, mods = null) {
     // Scaling up averages the noise down by about the clump size; make it back up so the strength holds.
     const amp = r2(p.grain.amp * s * Math.min(3, Math.sqrt(size)) * 1.35);
     const [gn, g] = [label(), label()];
-    // Colour grain (dye clouds) rides the same clumps, far weaker than the brightness grain.
+    // Colour grain (dye clouds): its own noise at the same clump size and timing, far weaker than the brightness grain.
     const chroma = Math.round(Math.min(40, amp * 0.5));
     chains.push(`color=c=0x808080:s=${gw}x${gh}:r=${rate},format=yuv420p,noise=c0s=${Math.min(100, Math.round(amp * 1.7))}:c0f=t:c1s=${chroma}:c1f=t:c2s=${chroma}:c2f=t,scale=${w}:${h}:flags=bicubic${size < 1.3 ? `,gblur=sigma=${r2(0.45 * k)}` : ''}[${gn}]`);
     // x: the picture, y: the grain (brightness mean 126, colour 128). T: the picture's brightness 0–1 on a TV-range scale.
@@ -192,7 +199,7 @@ export function textureGraph(preset, strength, info, mods = null) {
     chains.push(`color=c=black:s=${w}x1:r=18,format=gray,geq=lum='if(lt(${HASH},${(0.0009 * s).toFixed(5)}),${Math.round(Math.min(255, 120 * s))},0)',scale=${w}:${h}:flags=neighbor,gblur=sigma=0.7[scr]`);
     chains.push('[dust][scr]blend=all_mode=lighten:shortest=1,format=yuv420p[dirt]');
     // Brightness only: the colour planes keep the picture (opacity 0 there).
-    chains.push(`[${pw}][dirt]blend=all_mode=screen:shortest=1:c0_opacity=${r2(Math.min(1, 0.85 * s))}:c1_opacity=0:c2_opacity=0,fps=${fps}[out]`);
+    chains.push(`[${pw}][dirt]blend=all_mode=screen:shortest=1:c0_opacity=${r2(Math.min(1, 0.85 * s))}:c1_opacity=0:c2_opacity=0,fps=${rational(fps)}[out]`);
     return { graph: chains.join(';'), out: '[out]' };
   }
   if (preset === '16mm') {

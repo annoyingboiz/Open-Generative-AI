@@ -81,7 +81,8 @@ export const LENSES = [
   { id: 'vintage-anamorphic', effect: 'slightly hazy, lower-contrast picture: deep blacks lifted into a milky filmic floor, slightly desaturated colours, a soft glow around bright lights, oval bokeh', label: 'Vintage Anamorphic', note: 'Warm streaks, soft edges', text: 'vintage anamorphic lens, warm amber streak flares, soft edges, oval bokeh', focal: [35, 135], wide: true },
   { id: 'petzval', effect: 'swirling out-of-focus background, sharp centre falling off to the edges', label: 'Petzval Swirl', note: 'Swirling bokeh portrait lens', text: 'Petzval portrait lens, swirling bokeh, sharp center falling off to the edges', focal: [50, 85], maxAperture: 2 },
   { id: 'macro', effect: 'extreme close-up detail', label: 'Macro', note: 'Extreme close detail', text: 'macro lens, extreme close-up detail', focal: [50, 135] },
-  { id: 'fisheye', effect: 'strong barrel distortion, curved horizon', label: 'Fisheye', note: 'Strong curved distortion', text: 'fisheye lens, strong barrel distortion, curved horizon', focal: [8, 16] },
+  // Controls 4.12: the strong wording gave a round black-bordered fisheye picture; faces need the guard (Dreamina wide-angle skill).
+  { id: 'fisheye', effect: 'strong barrel distortion, curved horizon, a face in the centre keeps natural proportions', label: 'Fisheye', note: 'Strong curved distortion', text: 'fisheye lens, strong barrel distortion, curved horizon', focal: [8, 16] },
   { id: 'tilt-shift', effect: 'miniature effect, narrow tilted plane of focus', label: 'Tilt-Shift', note: 'Miniature effect', text: 'tilt-shift lens, miniature effect, narrow tilted plane of focus', focal: [16, 85] },
   { id: 'vintage-zoom', effect: '1970s look, soft, slight focus breathing', label: 'Vintage Zoom', note: '70s zoom look', text: '1970s cinema zoom lens look, soft, slight focus breathing' },
 ];
@@ -92,6 +93,22 @@ export const FILTERS = [
     // Matrix 4.12: Higgsfield's Halation is brighter, with lifted blacks and lower saturation; ours came out darker and more saturated.
     effect: 'strong film halation: every bright light and highlight has a glowing red-orange halo bleeding into the dark around it; slightly lifted blacks, softer contrast, slightly desaturated colours' },
 ];
+
+// Seedance (controls 4.12): "shot on a 24mm / 85mm lens" changed nothing; the perspective in words did
+// (strong for wide, weaker for long). No mm and no "lens" in these lines. 35 and 50 add nothing.
+// The wide line is the tested one without the scene's objects, plus the face guard (untested);
+// the long line is the tested one without "softly out of focus" (that is the aperture's job).
+export const SEEDANCE_PERSPECTIVE = {
+  wide: 'Wide-angle perspective: the camera is close to the subject, so nearby objects look large in the foreground and the space recedes far behind; a wide slice of the surroundings is visible. Faces and hands keep natural proportions.',
+  long: 'Telephoto perspective: the camera is far from the subject, so the background looks compressed and close behind them; only a narrow slice of it is visible.',
+};
+export const perspectiveOf = (mm) => (mm == null ? null : mm <= 24 ? 'wide' : mm >= 85 ? 'long' : null);
+// Seedance (controls 4.12, vs Higgsfield DV + anamorphic): the slight wording bowed the counter edge like
+// Higgsfield's; the strong one gave a round fisheye. Only a camcorder with an anamorphic lens.
+export const SEEDANCE_BARREL = 'slight barrel distortion: straight lines near the frame edges bow gently outward while the centre stays natural';
+const BARREL_PAIRS = { dv: ['anamorphic', 'vintage-anamorphic'] };
+// Face close-ups: keep the eyes the focus target (Dreamina / BytePlus creators' wording; untested alone).
+export const EYES_SHARP = 'Both eyes stay sharp.';
 
 export const FOCALS = [
   { mm: 12, text: 'ultra-wide, strong perspective distortion' },
@@ -162,7 +179,9 @@ const FOCUS_STEPS = [
 const SEEDANCE_FOCUS_STEPS = [
   // Optics round 3 (4.12): the doc wording (BP45 + L63) matched Higgsfield f/1.4 on a fully described scene.
   { max: 2, text: 'Shallow depth of field, wide aperture: the subject stays sharp while everything behind the subject, lights included, becomes soft, circular bokeh.' },
-  FOCUS_STEPS[0],
+  // f/2.8 (Codex x80): the old step here ("fully defocused … unreadable") blurred more than f/1.4's.
+  // Now between f/2 and f/4. Untested.
+  { max: 2.8, text: 'Shallow depth of field: the subject is sharp; the background is clearly soft, its larger shapes still recognizable, small lights become soft discs.' },
   { max: 5.6, text: 'Natural depth of field: the subject is sharp; the background is softly out of focus, its shapes still recognizable; the near foreground slightly soft.' },
   FOCUS_STEPS[2],
 ];
@@ -229,10 +248,13 @@ export const MOVES = [
   { id: 'crane-up', label: 'Crane up', text: 'crane shot rising up and over the scene' },
   { id: 'crane-down', label: 'Crane down', text: 'crane shot descending toward the subject' },
   { id: 'tracking', label: 'Tracking', text: 'tracking shot following the subject' },
-  { id: 'handheld', label: 'Handheld', text: 'handheld camera with subtle natural shake' },
+  // Dreamina handheld-tracking-shot (4.12): a physical source of the shake + a negative lock, or the model
+  // smooths it out; "subtle" words make the shake disappear. Medium tier. Untested on our side.
+  { id: 'handheld', label: 'Handheld', text: 'handheld camera held by an operator: the frame bobs gently with each step and breath and briefly lags behind when the subject moves; no orbit, no zoom, no gimbal smoothness' },
   { id: 'drone', label: 'Drone / FPV', text: 'aerial drone shot flying over the scene' },
   { id: 'zoom-in', label: 'Zoom in', text: 'slow optical zoom in' },
-  { id: 'dolly-zoom', label: 'Dolly zoom', text: 'dolly zoom (vertigo effect) on the subject' },
+  // Two operations at once (Dreamina hitchcock-dolly-zoom, Codex x80); the name alone is not enough. Untested.
+  { id: 'dolly-zoom', label: 'Dolly zoom', text: 'dolly zoom (vertigo effect): the camera dollies in while zooming out, so the subject stays the same size while the background visibly stretches away behind them' },
 ];
 
 export const DEFAULT_LOOK = { camera: 'modern', lens: 'clean', focal: 35, aperture: 'f/4' };
@@ -598,12 +620,15 @@ export function lookBlocks(look, { family = null, framing = false, framed = fals
     if (framing && close && (!look.move || look.move === 'static')) b.CAMERA.push(HOLD_CLOSE);
     const ap = on ? APERTURES.find((a) => a.f === look.aperture) : null;
     if (ap) b.FOCUS.push((family === 'seedance' ? SEEDANCE_FOCUS_STEPS : FOCUS_STEPS).find((s) => ap.n <= s.max).text);
+    if (family === 'seedance' && on && shot === 'face') b.FOCUS.push(EYES_SHARP);
     // Seedance drifts in angle and shot size between runs where Higgsfield holds the frame the prompt
     // asks for (optics round 1, 4.12): the frame the prompt gives stays, whatever the look adds.
     // With a camera move the move changes the frame: only the start frame is held. Added below, only
     // when the look adds something else (Codex x78).
     const hold = family === 'seedance' && on ? (look.move && look.move !== 'static' ? HOLD_PROMPT_START : HOLD_PROMPT_FRAME) : null;
     b.CAMERA.push(w?.move);
+    const persp = family === 'seedance' && on && look.focal ? SEEDANCE_PERSPECTIVE[perspectiveOf(look.focal)] : null;
+    if (persp) b.CAMERA.push(persp);
     if (cam?.behaviour) b.CAMERA.push(cam.behaviour);
     if (cam?.shot) {
       if (family === 'kling' && cam.kling) b.TECH.push(cam.kling.replace('{orient}', String(ratio) === '16:9' ? 'horizontal ' : ''), cam.klingOnly);
@@ -616,7 +641,8 @@ export function lookBlocks(look, { family = null, framing = false, framed = fals
     }
     const lens = on ? byId(LENSES, look.lens) : null;
     const filter = byId(FILTERS, look.filter);
-    b.STYLE.push(lens?.effect, filter?.effect || filter?.text, w?.light, w?.palette, w?.genre, w?.era);
+    const barrel = family === 'seedance' && cam && lens && BARREL_PAIRS[cam.id]?.includes(lens.id) ? SEEDANCE_BARREL : null;
+    b.STYLE.push(lens?.effect, barrel, filter?.effect || filter?.text, w?.light, w?.palette, w?.genre, w?.era);
     if (hold && Object.values(b).some((xs) => xs.some(Boolean))) b.CAMERA.unshift(hold);
   }
   return Object.fromEntries(Object.entries(b).map(([k, xs]) => [k, noLens(join(...xs.filter(Boolean)))]).filter(([, t]) => t));

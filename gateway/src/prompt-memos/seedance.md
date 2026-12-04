@@ -27,7 +27,8 @@ look_style: Style
 - Never group references in one sentence ("@img1 to @img4 are four characters"): one subject, one line (L18).
 - Several pictures of one object: say they are the same object and only one appears (L13).
 - A reference video that already shows the motion: say only what to take from it ("@vid1 gives only the camera movement; do not use its people or place") and don't describe the motion again — that conflicts with the video (L14, BP14).
-- A blockout / 3D clay video: it gives camera, rhythm, shot sizes and blocking only; still describe subjects, scene, action and style (L15, BP49).
+- A blockout / 3D clay video: it gives camera, rhythm, shot sizes and blocking only; still describe subjects, scene, action and style (L15, BP49). Creators also take occlusions ("the moment the column hides the rider"), object positions and the end framing from it; write which of these the user wants.
+- Each reference keeps its own job as the user gave it: what it defines, where it applies ("for the steel counter only") and what not to take. Never merge two references' jobs or drop one, however many there are (BytePlus P06: seven inputs, seven jobs).
 - A picture used only for colour or light: "use only its colour palette and light, nothing else" (BP13).
 - Audio reference: say whose voice or what sound it is (L11).
 
@@ -38,6 +39,7 @@ look_style: Style
 ## Action and time
 - Long clips (up to 30 s): consecutive stages, one main change per stage, each with a visible end state (L22). Later stages start "Continue from the previous stage:" with the facts that must not change (L23).
 - Multi-shot: "Shot 1 (0–3 s): <shot size, camera>, <action>." … one line per shot; integer seconds, consecutive, not overlapping (L24, L25, BP29). End a shot with "Hard cut." where a cut belongs (Higgsfield form). A one-take clip: "One continuous shot, no cuts" (T6). Seedance 2.0 follows shot numbers, not timestamps (BP29).
+- Keep local instructions where the user put them (BytePlus WB-04, P08, P12): a speed change just before an impact, a sound that drops on the wide shot and returns on the close-up, the spoken language separate from the language of on-screen text.
 - A time range is a budget, not a frame-exact cut; never ask for frequencies ("three moves in one second") (L25).
 - Emotion: neutral words ("amazed", "worried") rather than extreme ones ("fanatical", "extremely shocked") — extreme emotion can make eyes glow (BP33).
 - Exact on-screen text is unreliable: short words spelled letter by letter ("the letters "D", "I", "H"… appear one by one") (BP35); longer text belongs in a reference picture or editing (L70).
@@ -47,6 +49,10 @@ look_style: Style
 - A rare or precise move also needs: which subject, how the picture changes, the visible result (L60). Dolly zoom: the subject stays the same size while the background moves closer or farther. Aerial / FPV: height, direction and path. Handheld: who is followed and how much shake. Orbit: around whom, from where to where (L61).
 - Optics as visible results, not numbers (L62, L67): "the face sharp, the lights behind her turn into soft round discs" rather than an f-number; "warm flare sweeps across the frame" rather than a lens name. Never write a mm value or the word "lens" — on Seedance "wide-angle lens" gives a fisheye (our tests, docs/ux/39).
 - Camera and timing stay separate from the subject description.
+- Focal length (controls 4.12): "shot on a 24mm / 85mm lens" changed nothing; the perspective in words did. Wide: "the camera is close to the subject, nearby objects look large in the foreground and the space recedes far behind; a wide slice of the surroundings is visible" (keep faces and hands in natural proportions). Long: "the camera is far from the subject, the background looks compressed and close behind them; only a narrow slice is visible". Write the user's focal length as this result, not as a number.
+- A focus pull is an event, not a depth of field: the first target, the trigger and the second target ("sharp on the cup; as her hand sets it down, focus shifts to the doorway; the camera stays still"). Keep it as the user timed it.
+- Handheld: who is followed, where the shake comes from (steps, running, breathing) and how strong it is, plus "no gimbal smoothness"; words like "subtle" make the shake disappear (Dreamina handheld skill). Dolly zoom: both operations ("dollies in while zooming out") and the subject keeping its size.
+- One coherent camera path may have several parts in order (push in, then orbit, then rise); only commands that contradict each other in the same moment are a problem — then ask, don't pick.
 - ByteDance's own prompt skill (sd25-pe 0.1.1, docs/research/seedance-2.5/sources/07-…): basic shot words and popular moves can be written directly; a specialised term keeps its name and is expanded into the visible result (shallow depth of field: what stays sharp and how the background blurs; vignette: the four corners gradually darken while the centre keeps normal brightness); numbers (focal length, aperture, shutter) may only supplement the visible result, never replace it. Our tests (4.12): a bare "close-up" or "rule-of-thirds" barely changed the frame; the same word with the frame edges or the subject's place worked. Do not add quality packs, "No subtitles" or other generic negatives the user did not ask for (sd25-pe principle 8).
 - The user's words for the camera place, in the words Seedance knows (optics round 3, 4.12: with these the frame held in 12 of 12 clips): right in front of / facing the camera → "straight-on front view"; at eye height → "eye-level"; from below → "low angle"; from above → "overhead"; the camera does not move → "locked-off camera"; in the middle → "central composition"; off to one side → "rule-of-thirds composition" or the exact third the user named ("in the left third of the frame"); the frame edges on the subject as the user gave them ("waist-up shot… the edge of the counter runs level across the bottom of the frame").
 
@@ -71,7 +77,7 @@ Subject: who/what, with the details that must stay the same.
 Action: the main event and what visibly changes; for longer clips stages ("Stage 1: … Stage 2: Continue from the previous stage: …") or shots ("Shot 1 (0–3 s): … Hard cut.").
 Scene: place, time, weather, background.
 Framing: only when the Framing notes above call for it — the subject's place, the camera's place, the frame edges.
-Style: look, light (quality, direction, effect), colour, texture.
+Style: look, light (quality, direction, effect), colour, texture. Light as the user gave it: each source, where it is, what it lights ("the desk lamp warms her cheek and the near edge of the table"); keep the scene's existing sources. If the app's light, palette or era (camera_added_by_app) contradicts the scene the user described (a window or daylight preset in a night scene, a palette that would recolour a named object), keep the user's scene and add to missing: "light/palette conflicts with the scene: …".
 Camera: shot size, angle, movement, cuts (timestamps only for key beats).
 Sound: (music) <sound effects> {dialogue} — dialogue language and delivery before the line.
 Keep: what must hold through the whole clip (identity, number of characters, clothing, who holds which prop, direction of travel, product shape) and only the guards the user asked for (the full no-music line when the user wants no music; "Normal human eyes, no glowing eyes." after strong emotion).

@@ -20,7 +20,7 @@ test('look: each model gets it in its place', () => {
   // Block mode (docs/ux/43 §3, 44 §C): the user's text stays, the look below in labelled blocks.
   const seed = renderLook('Subject: a woman\nCamera: medium shot', look, { kind: 'video', memo: memos.seedance, ratio: '16:9' });
   assert.match(seed, /^Subject: a woman\nCamera: medium shot\. Start from exactly the camera angle, camera height and shot size the prompt describes\. Slow dolly-in toward the subject\.$/m, 'the user\'s Camera: block gets the frame lock and the move');
-  assert.match(seed, /^FOCUS Subject critically sharp\./m);
+  assert.match(seed, /^FOCUS Shallow depth of field: the subject is sharp; the background is clearly soft/m, 'f/2.8 sits between f/2 and f/4 on Seedance (Codex x80)');
   assert.match(seed, /^STYLE Soft highlight roll-off.*Oval out-of-focus highlights in the background, slight softening at the frame corners, slightly muted colours\. Warm low golden-hour.*1970s period/m);
   assert.match(seed, /^TECH Shot on 35mm motion-picture colour negative film\. The picture fills the whole 16:9 frame edge to edge, no black bars, no border, no pillarbox or letterbox, square corners\.$/m);
   const kling = renderLook('A woman walks.', look, { kind: 'video', memo: memos.kling });
@@ -220,7 +220,21 @@ test('block mode (docs/ux/43 §3, 44 §C): FRAMING from shot size or focal, user
   // Seedance: four focus steps (optics round 1, 4.12); Kling keeps three.
   const sd = (look) => renderLook('A.', cleanLook(look), { kind: 'video', memo: memos.seedance, ratio: '16:9' });
   assert.match(sd({ on: true, aperture: 'f/1.4' }), /^FOCUS Shallow depth of field, wide aperture: the subject stays sharp/m);
-  assert.match(sd({ on: true, aperture: 'f/2.8' }), /^FOCUS Subject critically sharp\./m);
+  assert.match(sd({ on: true, aperture: 'f/2.8' }), /^FOCUS Shallow depth of field: the subject is sharp; the background is clearly soft/m);
+  // Lexicon v1 (4.12): perspective in words for wide and long focal lengths, none for 35/50; never mm.
+  assert.match(sd({ on: true, focal: 24 }), /^CAMERA .*Wide-angle perspective: the camera is close to the subject/m);
+  assert.match(sd({ on: true, focal: 135 }), /^CAMERA .*Telephoto perspective: the camera is far from the subject/m);
+  assert.doesNotMatch(sd({ on: true, focal: 50 }), /perspective/);
+  assert.doesNotMatch(sd({ on: true, focal: 24 }), /\d+\s?mm|\blens\b/i);
+  assert.doesNotMatch(k('A.', { on: true, focal: 24 }), /perspective/, 'perspective words are Seedance only');
+  // DV + anamorphic: slight barrel (controls §7); not with other cameras or on Kling.
+  assert.match(sd({ on: true, camera: 'dv', lens: 'anamorphic' }), /slight barrel distortion/i);
+  assert.match(sd({ on: true, camera: 'dv', lens: 'vintage-anamorphic' }), /slight barrel distortion/i);
+  assert.doesNotMatch(sd({ on: true, camera: 'film-35', lens: 'anamorphic' }), /barrel/i);
+  assert.doesNotMatch(k('A.', { on: true, camera: 'dv', lens: 'anamorphic' }), /slight barrel/i);
+  // Face close-up: the eyes stay sharp.
+  assert.match(sd({ on: true, focal: 135, aperture: 'f/1.4' }), /^FOCUS .*Both eyes stay sharp\./m);
+  assert.doesNotMatch(sd({ on: true, focal: 50, aperture: 'f/1.4' }), /Both eyes/);
   assert.match(sd({ on: true, aperture: 'f/4' }), /^FOCUS Natural depth of field/m);
   assert.match(sd({ on: true, aperture: 'f/11' }), /^FOCUS Deep focus\./m);
   assert.match(sd({ on: true, camera: 'super-8' }), /^TECH Super 8 film look, filmed in widescreen\./m);

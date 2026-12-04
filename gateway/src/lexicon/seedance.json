@@ -1,0 +1,704 @@
+{
+ "version": "v1",
+ "date": "2026-12-04",
+ "model": "seedance-2.5",
+ "note": "Data only, not imported by the engine yet. Doc: docs/research/seedance-2.5/lexicon-v1.md. Status: ok / weak / fail / untested / server.",
+ "entries": [
+  {
+   "id": "camera.modern",
+   "area": "camera",
+   "control": "Modern",
+   "text": "",
+   "status": "ok",
+   "evidence": "matrix 4.12, optics rounds 1–6"
+  },
+  {
+   "id": "camera.film-35",
+   "area": "camera",
+   "control": "35mm Film",
+   "text": "Shot on 35mm motion-picture colour negative film with a spherical cinema lens | soft highlight roll-off with a gentle glow around light sources, rich but slightly muted colour with warm skin and cool green-teal shadows, slightly soft detail, not digitally sharp",
+   "status": "ok",
+   "evidence": "matrix 4.12, optics rounds 1–6"
+  },
+  {
+   "id": "camera.film-16",
+   "area": "camera",
+   "control": "16mm Film",
+   "text": "Shot on 16mm colour film | soft lower-resolution detail, slightly lifted milky blacks, warm slightly faded colours, a gentle dark vignette in the corners",
+   "status": "untested",
+   "evidence": "matrix 4.12, optics rounds 1–6"
+  },
+  {
+   "id": "camera.super-8",
+   "area": "camera",
+   "control": "8mm Film",
+   "text": "Super 8 film look{wide} | soft blurry detail, a warm yellow-red colour cast, slightly faded colours, faded blacks, a soft round vignette that gently darkens the corners | No rounded corners, no sprocket holes",
+   "status": "ok (fixed 8a961a4, re-shoot 4.12)",
+   "evidence": "matrix 4.12, optics rounds 1–6"
+  },
+  {
+   "id": "camera.dv",
+   "area": "camera",
+   "control": "DV Camcorder",
+   "text": "Early-2000s consumer MiniDV camcorder look{wide} | standard-definition video, over-sharpened edges, everything in focus, windows and lights blown out to flat white, muddy shadows, dull video colours with a slight green-magenta cast | No text, no date stamp",
+   "status": "ok",
+   "evidence": "matrix 4.12, optics rounds 1–6"
+  },
+  {
+   "id": "camera.vhs",
+   "area": "camera",
+   "control": "VHS",
+   "text": "A 1990s VHS home recording | very soft low-resolution picture, washed-out contrast with greyish blacks, blown-out highlights | No text, no timestamp",
+   "status": "weak (softness only; signal → server)",
+   "evidence": "matrix 4.12, optics rounds 1–6"
+  },
+  {
+   "id": "camera.phone",
+   "area": "camera",
+   "control": "Phone",
+   "text": "Casual video filmed on a modern smartphone main camera | wide-angle phone lens held close, everything in sharp focus, computational HDR with bright lifted shadows, over-sharpened crisp detail, vivid colours, clean picture with no grain, no background blur | Handheld phone video - small natural hand shake and slow drift, casual slightly off-centre framing, the exposure adjusts once, one brief autofocus breath. No phone or other device is visible in the picture",
+   "status": "untested vs HF",
+   "evidence": "matrix 4.12, optics rounds 1–6"
+  },
+  {
+   "id": "lens.clean",
+   "area": "lens",
+   "control": "Clean Prime",
+   "text": "",
+   "status": "ok",
+   "evidence": "matrix 4.12, controls 4.12"
+  },
+  {
+   "id": "lens.vintage-prime",
+   "area": "lens",
+   "control": "Vintage Prime",
+   "text": "soft diffused warm picture, highlights bloom slightly, skin rendered gently, lower contrast",
+   "status": "ok",
+   "evidence": "matrix 4.12, controls 4.12"
+  },
+  {
+   "id": "lens.anamorphic",
+   "area": "lens",
+   "control": "Anamorphic",
+   "text": "oval out-of-focus highlights in the background, slight softening at the frame corners, slightly muted colours",
+   "status": "ok",
+   "evidence": "matrix 4.12, controls 4.12"
+  },
+  {
+   "id": "lens.vintage-anamorphic",
+   "area": "lens",
+   "control": "Vintage Anamorphic",
+   "text": "slightly hazy, lower-contrast picture: deep blacks lifted into a milky filmic floor, slightly desaturated colours, a soft glow around bright lights, oval bokeh",
+   "status": "ok",
+   "evidence": "matrix 4.12, controls 4.12"
+  },
+  {
+   "id": "lens.petzval",
+   "area": "lens",
+   "control": "Petzval Swirl",
+   "text": "swirling out-of-focus background, sharp centre falling off to the edges",
+   "status": "untested",
+   "evidence": "matrix 4.12, controls 4.12"
+  },
+  {
+   "id": "lens.macro",
+   "area": "lens",
+   "control": "Macro",
+   "text": "extreme close-up detail",
+   "status": "untested",
+   "evidence": "matrix 4.12, controls 4.12"
+  },
+  {
+   "id": "lens.fisheye",
+   "area": "lens",
+   "control": "Fisheye",
+   "text": "strong barrel distortion, curved horizon, a face in the centre keeps natural proportions",
+   "status": "weak (strong wording gives a round black border)",
+   "evidence": "matrix 4.12, controls 4.12"
+  },
+  {
+   "id": "lens.tilt-shift",
+   "area": "lens",
+   "control": "Tilt-Shift",
+   "text": "miniature effect, narrow tilted plane of focus",
+   "status": "untested",
+   "evidence": "matrix 4.12, controls 4.12"
+  },
+  {
+   "id": "lens.vintage-zoom",
+   "area": "lens",
+   "control": "Vintage Zoom",
+   "text": "1970s look, soft, slight focus breathing",
+   "status": "untested",
+   "evidence": "matrix 4.12, controls 4.12"
+  },
+  {
+   "id": "filter.diffusion",
+   "area": "filter",
+   "control": "Diffusion / Halation",
+   "text": "strong film halation: every bright light and highlight has a glowing red-orange halo bleeding into the dark around it; slightly lifted blacks, softer contrast, slightly desaturated colours",
+   "status": "ok",
+   "evidence": "matrix 4.12"
+  },
+  {
+   "id": "focal.wide",
+   "area": "focal",
+   "control": "12–24",
+   "text": "Wide-angle perspective: the camera is close to the subject, so nearby objects look large in the foreground and the space recedes far behind; a wide slice of the surroundings is visible. Faces and hands keep natural proportions.",
+   "status": "ok (wide words, controls §6)",
+   "evidence": "controls 4.12"
+  },
+  {
+   "id": "focal.long",
+   "area": "focal",
+   "control": "85–200",
+   "text": "Telephoto perspective: the camera is far from the subject, so the background looks compressed and close behind them; only a narrow slice of it is visible.",
+   "status": "weak",
+   "evidence": "controls 4.12"
+  },
+  {
+   "id": "focal.mm",
+   "area": "focal",
+   "control": "mm number in the prompt",
+   "text": "",
+   "status": "fail",
+   "evidence": "controls 4.12: 24 vs 85 no difference"
+  },
+  {
+   "id": "lens.barrel.dv-anamorphic",
+   "area": "lens",
+   "control": "DV + anamorphic",
+   "text": "slight barrel distortion: straight lines near the frame edges bow gently outward while the centre stays natural",
+   "status": "ok",
+   "evidence": "controls §7"
+  },
+  {
+   "id": "aperture.f/1.4",
+   "area": "aperture",
+   "control": "f/1.4",
+   "text": "(Seedance focus step by f-number)",
+   "status": "ok (≈ Higgsfield)",
+   "evidence": "optics rounds 3–5, matrix"
+  },
+  {
+   "id": "aperture.f/2",
+   "area": "aperture",
+   "control": "f/2",
+   "text": "(Seedance focus step by f-number)",
+   "status": "untested",
+   "evidence": "optics rounds 3–5, matrix"
+  },
+  {
+   "id": "aperture.f/2.8",
+   "area": "aperture",
+   "control": "f/2.8",
+   "text": "(Seedance focus step by f-number)",
+   "status": "untested (new step 4.12)",
+   "evidence": "optics rounds 3–5, matrix"
+  },
+  {
+   "id": "aperture.f/4",
+   "area": "aperture",
+   "control": "f/4",
+   "text": "(Seedance focus step by f-number)",
+   "status": "ok (≈ Higgsfield)",
+   "evidence": "optics rounds 3–5, matrix"
+  },
+  {
+   "id": "aperture.f/5.6",
+   "area": "aperture",
+   "control": "f/5.6",
+   "text": "(Seedance focus step by f-number)",
+   "status": "untested",
+   "evidence": "optics rounds 3–5, matrix"
+  },
+  {
+   "id": "aperture.f/8",
+   "area": "aperture",
+   "control": "f/8",
+   "text": "(Seedance focus step by f-number)",
+   "status": "untested",
+   "evidence": "optics rounds 3–5, matrix"
+  },
+  {
+   "id": "aperture.f/11",
+   "area": "aperture",
+   "control": "f/11",
+   "text": "(Seedance focus step by f-number)",
+   "status": "ok (≈ Higgsfield)",
+   "evidence": "optics rounds 3–5, matrix"
+  },
+  {
+   "id": "aperture.f/16",
+   "area": "aperture",
+   "control": "f/16",
+   "text": "(Seedance focus step by f-number)",
+   "status": "untested",
+   "evidence": "optics rounds 3–5, matrix"
+  },
+  {
+   "id": "shot.full",
+   "area": "framing",
+   "control": "full body",
+   "text": "Full-body shot. Top edge of the frame just above the head, bottom edge just below the feet. The whole body from head to feet is visible, with floor under the feet.",
+   "status": "ok",
+   "evidence": "REPORT-shot-size"
+  },
+  {
+   "id": "shot.knees",
+   "area": "framing",
+   "control": "knees up",
+   "text": "Knees-up shot. Top edge of the frame just above the head, bottom edge at the knees.",
+   "status": "untested",
+   "evidence": "REPORT-shot-size"
+  },
+  {
+   "id": "shot.waist",
+   "area": "framing",
+   "control": "waist up",
+   "text": "Waist-up shot. Top edge of the frame just above the head, bottom edge at the waist. The head is in the upper third of the frame.",
+   "status": "ok",
+   "evidence": "REPORT-shot-size"
+  },
+  {
+   "id": "shot.head-shoulders",
+   "area": "framing",
+   "control": "head and shoulders",
+   "text": "Head-and-shoulders shot. Top edge of the frame just above the head, bottom edge at mid-chest.",
+   "status": "ok",
+   "evidence": "REPORT-shot-size"
+  },
+  {
+   "id": "shot.face",
+   "area": "framing",
+   "control": "face",
+   "text": "Face close-up. Top edge of the frame at the hairline, bottom edge just below the chin. The face fills the frame.",
+   "status": "ok",
+   "evidence": "REPORT-shot-size"
+  },
+  {
+   "id": "light.natural",
+   "area": "light",
+   "control": "Natural daylight",
+   "text": "soft natural daylight",
+   "status": "untested",
+   "evidence": "HF reference set 4.12 (controls/)"
+  },
+  {
+   "id": "light.golden-hour",
+   "area": "light",
+   "control": "Golden hour",
+   "text": "warm low golden-hour sunlight, long shadows, glowing rim light",
+   "status": "untested",
+   "evidence": "HF reference set 4.12 (controls/)"
+  },
+  {
+   "id": "light.blue-hour",
+   "area": "light",
+   "control": "Blue hour",
+   "text": "cool blue-hour twilight, soft ambient light",
+   "status": "untested",
+   "evidence": "HF reference set 4.12 (controls/)"
+  },
+  {
+   "id": "light.overcast",
+   "area": "light",
+   "control": "Overcast soft",
+   "text": "flat soft overcast light, gentle shadows",
+   "status": "untested",
+   "evidence": "HF reference set 4.12 (controls/)"
+  },
+  {
+   "id": "light.hard-sun",
+   "area": "light",
+   "control": "Hard midday sun",
+   "text": "hard midday sun, crisp dark shadows, high contrast",
+   "status": "untested",
+   "evidence": "HF reference set 4.12 (controls/)"
+  },
+  {
+   "id": "light.low-key",
+   "area": "light",
+   "control": "Low-key",
+   "text": "low-key chiaroscuro lighting, deep shadows, single hard key light",
+   "status": "untested",
+   "evidence": "HF reference set 4.12 (controls/)"
+  },
+  {
+   "id": "light.high-key",
+   "area": "light",
+   "control": "High-key",
+   "text": "bright high-key lighting, minimal shadows",
+   "status": "untested",
+   "evidence": "HF reference set 4.12 (controls/)"
+  },
+  {
+   "id": "light.neon",
+   "area": "light",
+   "control": "Neon night",
+   "text": "night lit by colored neon signs, magenta and cyan reflections",
+   "status": "untested",
+   "evidence": "HF reference set 4.12 (controls/)"
+  },
+  {
+   "id": "light.practical",
+   "area": "light",
+   "control": "Warm practicals",
+   "text": "warm practical light from lamps and candles, cozy pools of light",
+   "status": "untested",
+   "evidence": "HF reference set 4.12 (controls/)"
+  },
+  {
+   "id": "light.moonlight",
+   "area": "light",
+   "control": "Moonlight",
+   "text": "cool blue moonlight, dark night scene",
+   "status": "untested",
+   "evidence": "HF reference set 4.12 (controls/)"
+  },
+  {
+   "id": "light.backlit",
+   "area": "light",
+   "control": "Backlit / silhouette",
+   "text": "strong backlight, silhouette with glowing rim",
+   "status": "untested",
+   "evidence": "HF reference set 4.12 (controls/)"
+  },
+  {
+   "id": "light.studio",
+   "area": "light",
+   "control": "Studio softbox",
+   "text": "clean studio softbox key light with soft fill",
+   "status": "untested",
+   "evidence": "HF reference set 4.12 (controls/)"
+  },
+  {
+   "id": "palette.teal-orange",
+   "area": "palette",
+   "control": "Teal and orange",
+   "text": "teal-and-orange color grade, warm skin against cool shadows",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "palette.warm-film",
+   "area": "palette",
+   "control": "Warm film",
+   "text": "warm analog film color, soft amber tones, gentle grain",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "palette.noir",
+   "area": "palette",
+   "control": "Noir",
+   "text": "black-and-white noir grade, deep blacks, hard contrast",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "palette.neon-night",
+   "area": "palette",
+   "control": "Neon night",
+   "text": "saturated neon palette, magenta and cyan accents in the dark",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "palette.pastel",
+   "area": "palette",
+   "control": "Pastel",
+   "text": "soft pastel palette, light airy colors, low contrast",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "palette.bleach-bypass",
+   "area": "palette",
+   "control": "Bleach bypass",
+   "text": "bleach-bypass look, desaturated colors, silvery high contrast",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "palette.natural",
+   "area": "palette",
+   "control": "Natural",
+   "text": "natural true-to-life colors, neutral grade",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "genre.drama",
+   "area": "genre",
+   "control": "Drama",
+   "text": "grounded dramatic film tone, intimate and emotional",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "genre.thriller",
+   "area": "genre",
+   "control": "Thriller",
+   "text": "tense thriller tone, suspenseful and moody",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "genre.commercial",
+   "area": "genre",
+   "control": "Commercial",
+   "text": "polished commercial look, clean and aspirational",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "genre.documentary",
+   "area": "genre",
+   "control": "Documentary",
+   "text": "observational documentary feel, natural and unstaged",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "genre.music-video",
+   "area": "genre",
+   "control": "Music video",
+   "text": "stylized music-video look, bold and rhythmic",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "era.1920s",
+   "area": "era",
+   "control": "1920s",
+   "text": "1920s period: black-and-white silent-film look, flicker, vignetting, period costumes and sets",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "era.1940s",
+   "area": "era",
+   "control": "1940s",
+   "text": "1940s period: black-and-white film noir contrast, period costumes, cars and sets",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "era.1950s",
+   "area": "era",
+   "control": "1950s",
+   "text": "1950s period: saturated Technicolor color, period costumes, cars and production design",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "era.1960s",
+   "area": "era",
+   "control": "1960s",
+   "text": "1960s period: soft pastel film color, period fashion and production design",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "era.1970s",
+   "area": "era",
+   "control": "1970s",
+   "text": "1970s period: warm faded film color, soft grain, period costumes, cars and interiors",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "era.1980s",
+   "area": "era",
+   "control": "1980s",
+   "text": "1980s period: punchy saturated color, neon accents, period fashion and technology",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "era.1990s",
+   "area": "era",
+   "control": "1990s",
+   "text": "1990s period: slightly muted film color, period fashion, cars and technology",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "era.2000s",
+   "area": "era",
+   "control": "2000s",
+   "text": "2000s period: digital-era color, period fashion, phones and technology",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "era.today",
+   "area": "era",
+   "control": "Today",
+   "text": "present day: contemporary fashion, technology and setting",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "era.near-future",
+   "area": "era",
+   "control": "Near future",
+   "text": "near-future setting: sleek believable technology, subtle sci-fi design",
+   "status": "untested",
+   "evidence": "HF reference set 4.12"
+  },
+  {
+   "id": "move.static",
+   "area": "move",
+   "control": "Static",
+   "text": "static locked-off camera, no camera movement",
+   "status": "ok",
+   "evidence": "—"
+  },
+  {
+   "id": "move.dolly-in",
+   "area": "move",
+   "control": "Dolly in",
+   "text": "slow dolly-in toward the subject",
+   "status": "untested",
+   "evidence": "—"
+  },
+  {
+   "id": "move.dolly-out",
+   "area": "move",
+   "control": "Dolly out",
+   "text": "slow dolly-out away from the subject, revealing the surroundings",
+   "status": "untested",
+   "evidence": "—"
+  },
+  {
+   "id": "move.push-in",
+   "area": "move",
+   "control": "Push in (fast)",
+   "text": "fast push-in on the subject",
+   "status": "untested",
+   "evidence": "—"
+  },
+  {
+   "id": "move.pan-left",
+   "area": "move",
+   "control": "Pan left",
+   "text": "smooth pan to the left",
+   "status": "untested",
+   "evidence": "—"
+  },
+  {
+   "id": "move.pan-right",
+   "area": "move",
+   "control": "Pan right",
+   "text": "smooth pan to the right",
+   "status": "untested",
+   "evidence": "—"
+  },
+  {
+   "id": "move.tilt-up",
+   "area": "move",
+   "control": "Tilt up",
+   "text": "slow tilt up",
+   "status": "untested",
+   "evidence": "—"
+  },
+  {
+   "id": "move.tilt-down",
+   "area": "move",
+   "control": "Tilt down",
+   "text": "slow tilt down",
+   "status": "untested",
+   "evidence": "—"
+  },
+  {
+   "id": "move.truck-left",
+   "area": "move",
+   "control": "Truck left",
+   "text": "camera trucks left alongside the subject",
+   "status": "untested",
+   "evidence": "—"
+  },
+  {
+   "id": "move.truck-right",
+   "area": "move",
+   "control": "Truck right",
+   "text": "camera trucks right alongside the subject",
+   "status": "untested",
+   "evidence": "—"
+  },
+  {
+   "id": "move.orbit",
+   "area": "move",
+   "control": "Orbit",
+   "text": "camera orbits around the subject in a smooth arc",
+   "status": "untested",
+   "evidence": "—"
+  },
+  {
+   "id": "move.crane-up",
+   "area": "move",
+   "control": "Crane up",
+   "text": "crane shot rising up and over the scene",
+   "status": "untested",
+   "evidence": "—"
+  },
+  {
+   "id": "move.crane-down",
+   "area": "move",
+   "control": "Crane down",
+   "text": "crane shot descending toward the subject",
+   "status": "untested",
+   "evidence": "—"
+  },
+  {
+   "id": "move.tracking",
+   "area": "move",
+   "control": "Tracking",
+   "text": "tracking shot following the subject",
+   "status": "untested",
+   "evidence": "—"
+  },
+  {
+   "id": "move.handheld",
+   "area": "move",
+   "control": "Handheld",
+   "text": "handheld camera held by an operator: the frame bobs gently with each step and breath and briefly lags behind when the subject moves; no orbit, no zoom, no gimbal smoothness",
+   "status": "untested",
+   "evidence": "Dreamina skills (4.12 wording)"
+  },
+  {
+   "id": "move.drone",
+   "area": "move",
+   "control": "Drone / FPV",
+   "text": "aerial drone shot flying over the scene",
+   "status": "untested",
+   "evidence": "—"
+  },
+  {
+   "id": "move.zoom-in",
+   "area": "move",
+   "control": "Zoom in",
+   "text": "slow optical zoom in",
+   "status": "untested",
+   "evidence": "—"
+  },
+  {
+   "id": "move.dolly-zoom",
+   "area": "move",
+   "control": "Dolly zoom",
+   "text": "dolly zoom (vertigo effect): the camera dollies in while zooming out, so the subject stays the same size while the background visibly stretches away behind them",
+   "status": "untested",
+   "evidence": "Dreamina skills (4.12 wording)"
+  },
+  {
+   "id": "texture.grain",
+   "area": "server",
+   "control": "grain / VHS signal / vignette",
+   "text": "",
+   "status": "server",
+   "evidence": "optics round 6, grain test 4.12"
+  }
+ ]
+}

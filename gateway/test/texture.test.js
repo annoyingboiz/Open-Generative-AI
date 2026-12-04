@@ -39,7 +39,8 @@ test('texture profiles: grain follows the frame size and the stock, video has no
   const { textureProfile } = await import('../src/texture.js');
   const g = (p, mods) => textureProfile(p, 60, mods).grain;
   assert.ok(g('35mm').size < g('16mm').size && g('16mm').size < g('8mm').size, 'clumps grow as the frame shrinks');
-  assert.ok(g('35mm').amp < g('16mm').amp && g('16mm').amp < g('8mm').amp);
+  const seen = (x) => x.amp * Math.sqrt(x.size); // bigger clumps read stronger at the same σ
+  assert.ok(seen(g('35mm')) < seen(g('16mm')) && seen(g('16mm')) < seen(g('8mm')));
   assert.ok(g('35mm', { stock: 'night' }).amp > g('35mm').amp && g('35mm', { stock: 'day' }).amp < g('35mm').amp, 'fast stock coarser, daylight finer');
   for (const v of ['dv', 'vhs']) {
     const p = textureProfile(v, 60, { lens: 'anamorphic', glow: 'diffusion' });

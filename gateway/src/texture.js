@@ -33,10 +33,10 @@ const even = (x) => Math.max(2, Math.round(x / 2) * 2);
 const FILM = {
   '35mm': { grain: 6.5, size: 1.0 },
   '16mm': { grain: 7.5, size: 1.6 },
-  '8mm': { grain: 9, size: 2.3 },
+  '8mm': { grain: 7, size: 2.3 },
 };
 // Night / tungsten scenes are shot on fast stock (500T): coarser; daylight scenes on 50D/250D: finer.
-const STOCK = { day: 0.8, night: 1.25 };
+const STOCK = { day: 0.8, night: 1.15 };
 
 // Effects that move with time use the frame number n (expressions are evaluated per frame).
 // "Random" weave: two sines of unrelated speeds, steady enough to read as a film gate.
@@ -185,7 +185,7 @@ export function textureGraph(preset, strength, info, mods = null) {
     chains.push(`color=c=0x808080:s=${gw}x${gh}:r=${rate},format=yuv420p,noise=c0s=${Math.min(100, Math.round(amp * 1.7))}:c0f=t:c1s=${chroma}:c1f=t:c2s=${chroma}:c2f=t,scale=${w}:${h}:flags=bicubic${size < 1.3 ? `,gblur=sigma=${r2(0.45 * k)}` : ''}[${gn}]`);
     // x: the picture, y: the grain (brightness mean 126, colour 128). T: the picture's brightness 0–1 on a TV-range scale.
     const T = 'clip((x-16)/219,0,1)';
-    chains.push(`[${cur}][${gn}]lut2=c0='clip(x+(y-126)*0.6*(0.3+2.8*${T}*(1-${T})),0,255)':c1='clip(x+(y-128)*0.35,0,255)':c2='clip(x+(y-128)*0.35,0,255)':shortest=1[${g}]`);
+    chains.push(`[${cur}][${gn}]lut2=c0='clip(x+(y-126)*0.6*(0.3+2.8*${T}*(1-${T})),0,255)':c1='clip(x+(y-128)*0.25,0,255)':c2='clip(x+(y-128)*0.25,0,255)':shortest=1[${g}]`);
     cur = g;
   }
 
@@ -239,6 +239,7 @@ export async function applyTexture(clean, dst, preset, strength, info, { ffmpegP
   const g = textureGraph(preset, strength, info, mods);
   if (!g) throw new Error('Nothing to apply.');
   await run(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', '-i', clean, '-filter_complex', g.graph, '-map', g.out, '-map', '0:a:0?',
-    // Film grain: x264 tuned to keep it (the default smooths fine grain away at this quality).
-    '-c:v', 'libx264', '-preset', 'veryfast', ...(FILM[preset] ? ['-tune', 'grain'] : []), '-crf', '18', '-pix_fmt', 'yuv420p', '-threads', '4', '-c:a', 'copy', '-movflags', '+faststart', dst]);
+    // Film grain: x264 tuned to keep it (the default smooths fine grain away). With the tuning, CRF 20 looks the
+    // same as 18 on grain at about 80% of the size (5 s 480p 8mm: 5.6 vs 6.8 MB).
+    '-c:v', 'libx264', '-preset', 'veryfast', ...(FILM[preset] ? ['-tune', 'grain', '-crf', '20'] : ['-crf', '18']), '-pix_fmt', 'yuv420p', '-threads', '4', '-c:a', 'copy', '-movflags', '+faststart', dst]);
 }

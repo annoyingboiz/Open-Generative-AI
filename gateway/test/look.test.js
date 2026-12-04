@@ -222,9 +222,18 @@ test('block mode (docs/ux/43 §3, 44 §C): FRAMING from shot size or focal, user
   assert.match(sd({ on: true, aperture: 'f/1.4' }), /^FOCUS Shallow depth of field, wide aperture: the subject stays sharp/m);
   assert.match(sd({ on: true, aperture: 'f/2.8' }), /^FOCUS Shallow depth of field: the subject is sharp; the background is clearly soft/m);
   // Lexicon v1 (4.12): perspective in words for wide and long focal lengths, none for 35/50; never mm.
-  assert.match(sd({ on: true, focal: 24 }), /^CAMERA .*Wide-angle perspective: the camera is close to the subject/m);
-  assert.match(sd({ on: true, focal: 135 }), /^CAMERA .*Telephoto perspective: the camera is far from the subject/m);
+  assert.match(sd({ on: true, focal: 24 }), /^FRAMING Full-body shot\..*Wide-angle perspective: the camera is close to the subject/m);
+  assert.match(sd({ on: true, focal: 135 }), /^FRAMING Face close-up\..*Telephoto perspective: the camera is far from the subject/m);
   assert.doesNotMatch(sd({ on: true, focal: 50 }), /perspective/);
+  assert.doesNotMatch(sd({ on: true, focal: 35 }), /perspective/);
+  // Codex x81: an explicit shot size or the user's own framing drops the perspective (they could contradict).
+  assert.doesNotMatch(sd({ on: true, focal: 24, shot: 'close-up' }), /perspective/);
+  assert.doesNotMatch(renderLook('Framing: medium shot, she sits at the bar.', cleanLook({ on: true, focal: 24 }), { kind: 'video', memo: memos.seedance, ratio: '16:9' }), /perspective/);
+  assert.doesNotMatch(renderLook('Framing: medium shot.', cleanLook({ on: true, focal: 135, aperture: 'f/1.4' }), { kind: 'video', memo: memos.seedance, ratio: '16:9' }), /Both eyes/, 'the eye line was for our face framing');
+  assert.doesNotMatch(renderLook('{"framing":"medium shot"}', cleanLook({ on: true, focal: 135, aperture: 'f/1.4' }), { kind: 'video', memo: memos.seedance, ratio: '16:9' }), /Both eyes|perspective/);
+  // Fisheye: the face guard on Seedance only; the shared effect is unchanged.
+  assert.match(sd({ on: true, lens: 'fisheye' }), /any face in the frame keeps natural proportions/i);
+  assert.doesNotMatch(k('A.', { on: true, lens: 'fisheye' }), /natural proportions/);
   assert.doesNotMatch(sd({ on: true, focal: 24 }), /\d+\s?mm|\blens\b/i);
   assert.doesNotMatch(k('A.', { on: true, focal: 24 }), /perspective/, 'perspective words are Seedance only');
   // DV + anamorphic: slight barrel (controls §7); not with other cameras or on Kling.

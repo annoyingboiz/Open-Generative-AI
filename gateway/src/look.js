@@ -36,7 +36,7 @@ export const CAMERAS = [
     // more saturated; Higgsfield's 8mm vignette is moderate and only in about half the clips.
     look: 'soft blurry detail, a warm yellow-red colour cast, slightly faded colours, faded blacks, a soft round vignette that gently darkens the corners',
     keep: 'No rounded corners, no sprocket holes',
-    reshoot: { camera: 'as a frame of a Super 8 home movie', look: 'Soft blurry detail, strong warm yellow-red colour cast, faded blacks, heavy dark vignette in the corners. No rounded corners, no sprocket holes' } },
+    reshoot: { camera: 'as a frame of a Super 8 home movie', look: 'Soft blurry detail, a warm yellow-red colour cast, slightly faded colours, faded blacks, a soft round vignette that gently darkens the corners. No rounded corners, no sprocket holes' } },
   { id: 'dv', label: 'DV Camcorder', note: 'Home video from 2000', texture: 'dv', sensor: 'small',
     shot: 'Amateur home video from the year 2000 recorded on MiniDV tape with a consumer camcorder',
     // Seedance: the 4:3 tape format pulled black side bars (optics round 1, 4.12): the look, in widescreen.
@@ -81,8 +81,7 @@ export const LENSES = [
   { id: 'vintage-anamorphic', effect: 'slightly hazy, lower-contrast picture: deep blacks lifted into a milky filmic floor, slightly desaturated colours, a soft glow around bright lights, oval bokeh', label: 'Vintage Anamorphic', note: 'Warm streaks, soft edges', text: 'vintage anamorphic lens, warm amber streak flares, soft edges, oval bokeh', focal: [35, 135], wide: true },
   { id: 'petzval', effect: 'swirling out-of-focus background, sharp centre falling off to the edges', label: 'Petzval Swirl', note: 'Swirling bokeh portrait lens', text: 'Petzval portrait lens, swirling bokeh, sharp center falling off to the edges', focal: [50, 85], maxAperture: 2 },
   { id: 'macro', effect: 'extreme close-up detail', label: 'Macro', note: 'Extreme close detail', text: 'macro lens, extreme close-up detail', focal: [50, 135] },
-  // Controls 4.12: the strong wording gave a round black-bordered fisheye picture; faces need the guard (Dreamina wide-angle skill).
-  { id: 'fisheye', effect: 'strong barrel distortion, curved horizon, a face in the centre keeps natural proportions', label: 'Fisheye', note: 'Strong curved distortion', text: 'fisheye lens, strong barrel distortion, curved horizon', focal: [8, 16] },
+  { id: 'fisheye', effect: 'strong barrel distortion, curved horizon', label: 'Fisheye', note: 'Strong curved distortion', text: 'fisheye lens, strong barrel distortion, curved horizon', focal: [8, 16] },
   { id: 'tilt-shift', effect: 'miniature effect, narrow tilted plane of focus', label: 'Tilt-Shift', note: 'Miniature effect', text: 'tilt-shift lens, miniature effect, narrow tilted plane of focus', focal: [16, 85] },
   { id: 'vintage-zoom', effect: '1970s look, soft, slight focus breathing', label: 'Vintage Zoom', note: '70s zoom look', text: '1970s cinema zoom lens look, soft, slight focus breathing' },
 ];
@@ -109,6 +108,9 @@ export const SEEDANCE_BARREL = 'slight barrel distortion: straight lines near th
 const BARREL_PAIRS = { dv: ['anamorphic', 'vintage-anamorphic'] };
 // Face close-ups: keep the eyes the focus target (Dreamina / BytePlus creators' wording; untested alone).
 export const EYES_SHARP = 'Both eyes stay sharp.';
+// Fisheye on Seedance (controls 4.12: strong barrel words gave a round black-bordered picture): guard faces
+// without implying there is one (Dreamina wide-angle skill; Codex x81). Untested.
+export const FISHEYE_FACES = 'any face in the frame keeps natural proportions';
 
 export const FOCALS = [
   { mm: 12, text: 'ultra-wide, strong perspective distortion' },
@@ -248,13 +250,13 @@ export const MOVES = [
   { id: 'crane-up', label: 'Crane up', text: 'crane shot rising up and over the scene' },
   { id: 'crane-down', label: 'Crane down', text: 'crane shot descending toward the subject' },
   { id: 'tracking', label: 'Tracking', text: 'tracking shot following the subject' },
-  // Dreamina handheld-tracking-shot (4.12): a physical source of the shake + a negative lock, or the model
-  // smooths it out; "subtle" words make the shake disappear. Medium tier. Untested on our side.
-  { id: 'handheld', label: 'Handheld', text: 'handheld camera held by an operator: the frame bobs gently with each step and breath and briefly lags behind when the subject moves; no orbit, no zoom, no gimbal smoothness' },
+  // Dreamina handheld-tracking-shot (4.12): the shake needs a visible cause and no "subtle", or the model
+  // smooths it out. No footsteps or following invented, no ban on other moves (Codex x81). Untested.
+  { id: 'handheld', label: 'Handheld', text: 'handheld camera held by an operator: the frame shifts and bobs slightly all the time and briefly lags behind any movement in front of it, never gimbal-smooth' },
   { id: 'drone', label: 'Drone / FPV', text: 'aerial drone shot flying over the scene' },
   { id: 'zoom-in', label: 'Zoom in', text: 'slow optical zoom in' },
   // Two operations at once (Dreamina hitchcock-dolly-zoom, Codex x80); the name alone is not enough. Untested.
-  { id: 'dolly-zoom', label: 'Dolly zoom', text: 'dolly zoom (vertigo effect): the camera dollies in while zooming out, so the subject stays the same size while the background visibly stretches away behind them' },
+  { id: 'dolly-zoom', label: 'Dolly zoom', text: 'dolly zoom (vertigo effect): the camera travels along its axis while zooming the opposite way, so the subject stays the same size while the distance to the background visibly changes' },
 ];
 
 export const DEFAULT_LOOK = { camera: 'modern', lens: 'clean', focal: 35, aperture: 'f/4' };
@@ -505,6 +507,8 @@ export function renderLook(prompt, look, { kind = 'video', memo = null, framed =
         // Their own framing or camera: the "hold the close framing" line could contradict it.
         const hasCamera = Object.keys(value).some((x) => x.toLowerCase() === 'camera');
         if ((hasFraming || hasCamera) && blocks.CAMERA) blocks.CAMERA = blocks.CAMERA.replace(HOLD_CLOSE, '').replace(/\s{2,}/g, ' ').trim();
+        // Their own framing: our face close-up's eye line was for our framing (Codex x81).
+        if (hasFraming && blocks.FOCUS) blocks.FOCUS = blocks.FOCUS.replace(EYES_SHARP, '').replace(/\s{2,}/g, ' ').trim();
         for (const label of BLOCK_ORDER) if (blocks[label] && !(label === 'FRAMING' && hasFraming)) put(label.toLowerCase(), blocks[label]);
         // Phone from a start frame (docs/ux/46 §7): a new camera key goes first, before the user's keys.
         const camKey = Object.keys(out).find((x) => x.toLowerCase() === 'camera');
@@ -614,6 +618,9 @@ export function lookBlocks(look, { family = null, framing = false, framed = fals
     const objShot = !look.shot && on && look.focal && subject === 'object' ? FOCAL_OBJECT[look.focal] : null;
     if (framing && shot) b.FRAMING.push(SHOTS.find((x) => x.id === shot)?.framing);
     if (framing && objShot) b.FRAMING.push(OBJECT_SHOTS.find((x) => x.id === objShot)?.framing);
+    // Perspective (lexicon v1) rides in FRAMING, so the user's own FRAMING replaces it, and only when the
+    // shot size comes from the focal length too: an explicit shot size can contradict it (Codex x81).
+    if (framing && family === 'seedance' && on && look.focal && !look.shot) b.FRAMING.push(SEEDANCE_PERSPECTIVE[perspectiveOf(look.focal)]);
     // Close shots (docs/ux/46 §9, stages 21–22): Kling otherwise pulls back during the clip (T4a: −44 %).
     // Not with a camera move: it would contradict it.
     const close = shot === 'face' || shot === 'head-shoulders' || CLOSE_OBJECT.has(objShot);
@@ -627,8 +634,6 @@ export function lookBlocks(look, { family = null, framing = false, framed = fals
     // when the look adds something else (Codex x78).
     const hold = family === 'seedance' && on ? (look.move && look.move !== 'static' ? HOLD_PROMPT_START : HOLD_PROMPT_FRAME) : null;
     b.CAMERA.push(w?.move);
-    const persp = family === 'seedance' && on && look.focal ? SEEDANCE_PERSPECTIVE[perspectiveOf(look.focal)] : null;
-    if (persp) b.CAMERA.push(persp);
     if (cam?.behaviour) b.CAMERA.push(cam.behaviour);
     if (cam?.shot) {
       if (family === 'kling' && cam.kling) b.TECH.push(cam.kling.replace('{orient}', String(ratio) === '16:9' ? 'horizontal ' : ''), cam.klingOnly);
@@ -642,7 +647,8 @@ export function lookBlocks(look, { family = null, framing = false, framed = fals
     const lens = on ? byId(LENSES, look.lens) : null;
     const filter = byId(FILTERS, look.filter);
     const barrel = family === 'seedance' && cam && lens && BARREL_PAIRS[cam.id]?.includes(lens.id) ? SEEDANCE_BARREL : null;
-    b.STYLE.push(lens?.effect, barrel, filter?.effect || filter?.text, w?.light, w?.palette, w?.genre, w?.era);
+    const faces = family === 'seedance' && lens?.id === 'fisheye' ? FISHEYE_FACES : null;
+    b.STYLE.push(lens?.effect, faces, barrel, filter?.effect || filter?.text, w?.light, w?.palette, w?.genre, w?.era);
     if (hold && Object.values(b).some((xs) => xs.some(Boolean))) b.CAMERA.unshift(hold);
   }
   return Object.fromEntries(Object.entries(b).map(([k, xs]) => [k, noLens(join(...xs.filter(Boolean)))]).filter(([, t]) => t));
@@ -672,8 +678,9 @@ function labeledLook(text, look, opts) {
     if (!t) continue;
     // The user's own FRAMING wins: two shot sizes in one block contradict each other.
     if (label === 'FRAMING' && intoLabeledBlock(out, label, '') !== null) {
-      // Their framing, not ours: the "hold the close framing" line was for ours.
+      // Their framing, not ours: the "hold the close framing" and eye lines were for ours.
       if (blocks.CAMERA) blocks.CAMERA = blocks.CAMERA.replace(HOLD_CLOSE, '').replace(/\s{2,}/g, ' ').trim();
+      if (blocks.FOCUS) blocks.FOCUS = blocks.FOCUS.replace(EYES_SHARP, '').replace(/\s{2,}/g, ' ').trim();
       continue;
     }
     const merged = intoLabeledBlock(out, label, t);

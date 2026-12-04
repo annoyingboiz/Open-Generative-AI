@@ -112,7 +112,7 @@
    "id": "lens.fisheye",
    "area": "lens",
    "control": "Fisheye",
-   "text": "strong barrel distortion, curved horizon, a face in the centre keeps natural proportions",
+   "text": "strong barrel distortion, curved horizon + (Seedance) any face in the frame keeps natural proportions",
    "status": "weak (strong wording gives a round black border)",
    "evidence": "matrix 4.12, controls 4.12"
   },
@@ -664,7 +664,7 @@
    "id": "move.handheld",
    "area": "move",
    "control": "Handheld",
-   "text": "handheld camera held by an operator: the frame bobs gently with each step and breath and briefly lags behind when the subject moves; no orbit, no zoom, no gimbal smoothness",
+   "text": "handheld camera held by an operator: the frame shifts and bobs slightly all the time and briefly lags behind any movement in front of it, never gimbal-smooth",
    "status": "untested",
    "evidence": "Dreamina skills (4.12 wording)"
   },
@@ -688,7 +688,7 @@
    "id": "move.dolly-zoom",
    "area": "move",
    "control": "Dolly zoom",
-   "text": "dolly zoom (vertigo effect): the camera dollies in while zooming out, so the subject stays the same size while the background visibly stretches away behind them",
+   "text": "dolly zoom (vertigo effect): the camera travels along its axis while zooming the opposite way, so the subject stays the same size while the distance to the background visibly changes",
    "status": "untested",
    "evidence": "Dreamina skills (4.12 wording)"
   },
@@ -699,6 +699,14 @@
    "text": "",
    "status": "server",
    "evidence": "optics round 6, grain test 4.12"
+  },
+  {
+   "id": "focus.eyes",
+   "area": "aperture",
+   "control": "face close-up",
+   "text": "Both eyes stay sharp.",
+   "status": "untested",
+   "evidence": "Dreamina/BytePlus creators"
   }
  ]
 }

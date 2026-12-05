@@ -64,15 +64,15 @@ test('each model gets the target in its own terms', () => {
   assert.equal(t.target_fps, 60);
   assert.equal(t.H264_output, true);
   assert.equal(videoUpscaleBody('fal', 'fal-ai/seedvr/upscale/video', { video_url: 'v', target: '2k' }, info).target_resolution, '1440p');
-  const fv = videoUpscaleBody('fal', 'fal-ai/flashvsr/upscale/video', { video_url: 'v', target: '1080p' }, info);
-  assert.equal(fv.upscale_factor, 1.5);
-  assert.equal(fv.preserve_audio, true);
+  assert.throws(() => videoUpscaleBody('fal', 'fal-ai/flashvsr/upscale/video', { video_url: 'v', target: '1080p' }, info), /Unknown/, 'FlashVSR: fal took it down');
   const bp = videoUpscaleBody('atlas', 'byteplus/video/upscaler', { video_url: 'v', target: '4k', tool_version: 'professional', scene: 'ugc' }, info);
   assert.equal(bp.resolution, '4k');
   assert.equal(bp.scene, undefined, 'scene only for standard');
   assert.equal(videoUpscaleBody('atlas', 'tencent/video/upscaler', { video_url: 'v', target: '2k', style: 'restore' }, info).template, 'restore-2k');
   assert.equal(videoUpscaleBody('atlas', 'tencent/video/upscaler', { video_url: 'v', target: '4k', style: 'live-action-smallface' }, info).template, 'live-action-smallface-4k');
   assert.equal(videoUpscaleBody('atlas', 'tencent/video/upscaler', { video_url: 'v', target: '4k' }, info).template, 'seedance2-enhance-4k');
+  assert.equal(videoUpscaleBody('atlas', 'tencent/video/upscaler', { video_url: 'v', target: '4k' }, info).resolution, '4k');
+  assert.equal(videoUpscaleBody('atlas', 'tencent/video/upscaler', { video_url: 'v', target: '2k' }, info).resolution, '1440p');
   assert.throws(() => videoUpscaleBody('atlas', 'google/gemini-omni-1.2-flash/video-upscale', { video_url: 'v', target: '2k' }, info), /can't make 2K/);
   const gm = videoUpscaleBody('atlas', 'google/gemini-omni-1.2-flash/video-upscale', { video_url: 'v', target: '4k' }, info);
   assert.equal(gm.video, 'v');
@@ -163,4 +163,33 @@ test('quote and submit: fal priced here, Atlas quoted with its own copy of the v
   // Unknown endpoints and modes are refused.
   res = await app.inject({ method: 'POST', url: '/api/v1/p/fal/fal-ai/topaz/upscale/video?m=x', headers: { cookie: admin }, payload: { video_url: videoUrl } });
   assert.equal(res.statusCode, 404);
+});
+
+test('a filtered video is upscaled from its clean original, and the upscale takes over the camera and texture (atlas 11)', async () => {
+  const dir = path.join(dataDir, 'media-test');
+  fs.mkdirSync(dir, { recursive: true });
+  const cleanFile = path.join(dir, 'gen_tex_clean.mp4');
+  const texFile = path.join(dir, 'gen_tex_clean-t2.mp4');
+  mkVideo(cleanFile, { w: 854, h: 480 });
+  fs.copyFileSync(cleanFile, texFile);
+  const uid = app.ctx.db.prepare("SELECT id FROM users WHERE username = 'admin'").get().id;
+  const outputs = [{ path: texFile, clean: cleanFile, mime: 'video/mp4', ext: 'mp4', bytes: 1, tex: { preset: '8mm', on: true, strength: 45, v: 2 } }];
+  const look = { on: true, camera: 'super-8', lens: 'clean' };
+  app.ctx.db.prepare("INSERT INTO generations (id, user_id, endpoint, provider, provider_model, kind, status, cost_usd, outputs_json, meta_json, created_at, updated_at) VALUES ('gen_tex', ?, 'x', 'apimart', 'seedance-2.5', 'video', 'completed', 0.1, ?, ?, ?, ?)")
+    .run(uid, JSON.stringify(outputs), JSON.stringify({ look, texture: { strength: 60 } }), Date.now(), Date.now());
+  const before = calls.upload.length;
+  const res = await app.inject({ method: 'POST', url: '/api/v1/p/fal/fal-ai/seedvr/upscale/video', headers: { cookie: admin }, payload: { tool_model: 'seedvr2', video_url: '/media/g/gen_tex/0-t2.mp4', target: '4k' } });
+  assert.equal(res.statusCode, 200, res.body);
+  const sentFiles = calls.upload.slice(before).map(([, name]) => name);
+  assert.deepEqual(sentFiles, ['gen_tex_clean.mp4'], 'the clean original goes to the upscaler, never the grain');
+  const meta = JSON.parse(app.ctx.db.prepare('SELECT meta_json FROM generations WHERE id = ?').get(res.json().id).meta_json);
+  assert.deepEqual(meta.look, look, 'the camera carries over: the texture is made again at 4K');
+  assert.deepEqual(meta.texture, { on: true, strength: 45 }, 'with the strength the user had set');
+  assert.equal(meta.upscale.clean, true);
+  assert.equal(meta.upscale.source, '/media/g/gen_tex/0-t2.mp4', 'the before/after view still shows what the user picked');
+  // An upload (no texture) goes as it is and takes no camera.
+  const res2 = await app.inject({ method: 'POST', url: '/api/v1/p/fal/fal-ai/seedvr/upscale/video', headers: { cookie: admin }, payload: { tool_model: 'seedvr2', video_url: videoUrl, target: '4k' } });
+  const meta2 = JSON.parse(app.ctx.db.prepare('SELECT meta_json FROM generations WHERE id = ?').get(res2.json().id).meta_json);
+  assert.equal(meta2.look, undefined);
+  assert.equal(meta2.upscale.clean, undefined);
 });

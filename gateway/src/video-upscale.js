@@ -8,7 +8,6 @@
 // Sources (fetched 2026-11-18):
 //   https://fal.ai/models/fal-ai/topaz/upscale/video/llms.txt
 //   https://fal.ai/models/fal-ai/seedvr/upscale/video/llms.txt
-//   https://fal.ai/models/fal-ai/flashvsr/upscale/video/llms.txt
 //   Atlas input schemas: byteplus/video/upscaler, tencent/video/upscaler,
 //   google/gemini-omni-1.2-flash/video-upscale, atlascloud/video-upscaler
 //   (Atlas prices: exact, from its /model/calculate, which needs the video).
@@ -40,13 +39,6 @@ export const VIDEO_MODELS = Object.freeze([
   { id: 'topaz-proteus', name: 'Topaz Proteus', provider: 'fal', endpoint: 'fal-ai/topaz/upscale/video', topaz: 'Proteus', targets: ['1080p', '2k', '4k'], hint: 'Classic Topaz: sharpens without inventing detail.', price: { kind: 'topaz' }, fields: TOPAZ_FIELDS },
   { id: 'topaz-gaia-2', name: 'Topaz Gaia 2', provider: 'fal', endpoint: 'fal-ai/topaz/upscale/video', topaz: 'Gaia 2', targets: ['1080p', '2k', '4k'], hint: 'For rendered / CG looks. Half the Topaz price.', price: { kind: 'topaz', half: true }, fields: TOPAZ_FIELDS },
   { id: 'seedvr2', name: 'SeedVR2', provider: 'fal', endpoint: 'fal-ai/seedvr/upscale/video', targets: ['1080p', '2k', '4k'], hint: 'ByteDance. Strong restoration, keeps motion steady. Priced per pixel.', price: { kind: 'mp', usd: 0.001 }, fields: [range('noise_scale', 'Noise', { def: 0.1, step: 0.01, hint: 'Higher lets the model change more.' })] },
-  {
-    id: 'flashvsr', name: 'FlashVSR', provider: 'fal', endpoint: 'fal-ai/flashvsr/upscale/video', targets: ['1080p', '2k', '4k'], hint: 'Fast and cheap; good for clean shots.', price: { kind: 'mp', usd: 0.0005 },
-    fields: [
-      select('acceleration', 'Speed', ['regular', 'high', 'full'], 'regular', 'Regular = best quality.', { regular: 'Regular', high: 'High', full: 'Full' }),
-      bool('color_fix', 'Color fix', true, 'Keeps colors as in the original.'),
-    ],
-  },
   {
     id: 'byteplus', name: 'BytePlus Upscaler', provider: 'atlas', endpoint: 'byteplus/video/upscaler', targets: ['1080p', '2k', '4k'], hint: 'Cheapest. Has a mode for AI-generated video. Professional = top quality, ~10× the price.', price: { kind: 'quote' },
     fields: [
@@ -139,11 +131,6 @@ export function videoUpscaleBody(providerId, endpoint, body = {}, info = null) {
     case 'seedvr2':
       Object.assign(out, { video_url: src, upscale_mode: 'target', target_resolution: { '1080p': '1080p', '2k': '1440p', '4k': '2160p' }[target], noise_scale: pick('noise_scale'), output_format: 'X264 (.mp4)', output_quality: 'high' });
       break;
-    case 'flashvsr': {
-      if (ratio && ratio > 4) throw new VideoUpscaleError('FlashVSR goes up to 4×. Pick a smaller target.');
-      Object.assign(out, { video_url: src, upscale_factor: ratio ? clamp(Math.round(ratio * 1000) / 1000, 1, 4) : 2, acceleration: pick('acceleration'), color_fix: pick('color_fix'), preserve_audio: true, output_format: 'X264 (.mp4)', output_quality: 'high' });
-      break;
-    }
     case 'byteplus': {
       const version = pick('tool_version');
       Object.assign(out, { video_url: src, tool_version: version, resolution: target, bitrate_level: 'high' });
@@ -152,7 +139,8 @@ export function videoUpscaleBody(providerId, endpoint, body = {}, info = null) {
       break;
     }
     case 'tencent':
-      Object.assign(out, { video_url: src, template: `${pick('style')}-enhance-${target}`.replace('restore-enhance', 'restore').replace('smallface-enhance', 'smallface') });
+      // Atlas now refuses it without `resolution` (720p / 1080p / 1440p / 4k — 5.12 test), though its page lists only `template`.
+      Object.assign(out, { video_url: src, template: `${pick('style')}-enhance-${target}`.replace('restore-enhance', 'restore').replace('smallface-enhance', 'smallface'), resolution: { '1080p': '1080p', '2k': '1440p', '4k': '4k' }[target] });
       break;
     case 'gemini-omni':
       if (info) {

@@ -942,12 +942,20 @@ export async function buildApp(config, { logger = true } = {}) {
   // Video upscale: our copy of the video tells size, length and sound; the
   // request is built for the chosen model and checked against its limits.
   async function videoRequest(user, providerId, modelId, raw) {
-    const file = generations.mediaFileForUrl(user, raw?.video_url);
+    let file = generations.mediaFileForUrl(user, raw?.video_url);
+    // A filtered video (film / video texture) is upscaled from its clean original: upscalers wipe or wreck grain
+    // (atlas 11); the upscale takes the camera over and gets the texture again at its own size.
+    const clean = Boolean(file?.hasClean);
+    if (clean) {
+      const url = String(raw.video_url).replace(/#.*$/, '');
+      raw = { ...raw, video_url: `${url}${url.includes('?') ? '&' : '?'}clean=1` };
+      file = generations.mediaFileForUrl(user, raw.video_url);
+    }
     if (!file || !/^video\//.test(file.mime || '')) throw new VideoUpscaleError('Choose a video to upscale.');
     const info = await videoInfo(file.path);
     if (!info?.width || !info?.duration) throw new VideoUpscaleError('Could not read this video.');
     const full = videoUpscaleBody(providerId, modelId, raw, info);
-    return { file, info, full, payload: providerPayload(full) };
+    return { file, info, full, payload: providerPayload(full), clean };
   }
   // Atlas prices these by the video itself: it gets a copy first (reused by the upscale).
   const videoQuotes = new Map();
@@ -1110,7 +1118,7 @@ export async function buildApp(config, { logger = true } = {}) {
           providerId, modelId, body: vr.payload, endpoint: key, kind: 'video',
           estCostUsd: price?.usd ?? null, estSource: price ? (price.exact ? 'quote' : 'quote~') : null,
           studio: 'upscale',
-          meta: { ...(meta || {}), upscale: { model: vr.full.tool_model, target: vr.full.target, source: requestBody.video_url, input: price?.input || null, output: price?.output || null, audio: vr.info.audio, audio_file: audioFile } },
+          meta: { ...(meta || {}), ...(generations.lookOfUrl(req.user, requestBody.video_url) || {}), upscale: { model: vr.full.tool_model, target: vr.full.target, source: requestBody.video_url, ...(vr.clean ? { clean: true } : {}), input: price?.input || null, output: price?.output || null, audio: vr.info.audio, audio_file: audioFile } },
           projectId, folderId,
         });
         return { request_id: id, id, status: 'processing' };

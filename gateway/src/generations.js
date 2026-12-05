@@ -19,6 +19,9 @@ const MAX_POLL_ERRORS = 40;
 const SETTLE_DELAYS_MS = [5_000, 20_000, 60_000, 180_000, 900_000];
 const TRASH_KEEP_MS = 7 * 86_400_000;
 // /media/g/<id>/<index>[-t<version>].<ext>: the version changes when the texture filter re-renders a video.
+// "?clean=1" on a /media/g link: the clean original of a filtered video (texture), never shown — an upscale reads it
+// (atlas 11: every upscaler wipes or wrecks the film grain; the texture is made again on the upscaled clean file).
+const wantsClean = (url) => typeof url === 'string' && /[?&]clean=1(?:[&#]|$)/.test(url);
 const LOCAL_MEDIA_RE = /^(?:https?:\/\/[^/]+)?\/media\/(u|g)\/([A-Za-z0-9_-]+)(?:\.[a-z0-9]+)?(?:\/(\d+)(?:-[tc]\d+)?(?:\.[a-z0-9]+)?)?(?:[?#].*)?$/i;
 // The version part of a result's link: a texture re-render (-t<n>) or a colour match (-c<n>).
 export const versionSuffix = (o) => (o?.tex ? `-t${o.tex.v}` : o?.color ? `-c${o.color.v}` : '');
@@ -181,10 +184,11 @@ export function createGenerations({ db, storage, providers, catalog, log, media 
     const output = gen && JSON.parse(gen.outputs_json || '[]')[index];
     if (!output || !canSee(user, gen)) throw new GenerationError('Reference file not found.', 404);
     // Keyed by the file too: a texture re-render makes a new file under the same index.
-    const key = `${providerId}:${gen.id}/${index}:${output.path}`;
+    const file = (wantsClean(value) && output.clean) || output.path;
+    const key = `${providerId}:${gen.id}/${index}:${file}`;
     const cached = outputRefCache.get(key);
     if (cached && cached.expiresAt > Date.now() + 3_600_000) return cached.url;
-    const ref = await provider.upload(cfg, { path: output.path, mime: output.mime, name: output.path.split('/').pop(), kind: output.mime.split('/')[0] });
+    const ref = await provider.upload(cfg, { path: file, mime: output.mime, name: file.split('/').pop(), kind: output.mime.split('/')[0] });
     outputRefCache.set(key, ref);
     return ref.url;
   }
@@ -213,7 +217,7 @@ export function createGenerations({ db, storage, providers, catalog, log, media 
     const gen = q.byId.get(m[2]);
     if (!gen || !canSee(user, gen)) return null;
     const out = JSON.parse(gen.outputs_json || '[]')[Number(m[3] || 0)];
-    const cached = out && outputRefCache.get(`${providerId}:${gen.id}/${Number(m[3] || 0)}:${out.path}`);
+    const cached = out && outputRefCache.get(`${providerId}:${gen.id}/${Number(m[3] || 0)}:${(wantsClean(url) && out.clean) || out.path}`);
     return cached && cached.expiresAt > Date.now() + 3_600_000 ? cached.url : null;
   }
 
@@ -787,7 +791,7 @@ export function createGenerations({ db, storage, providers, catalog, log, media 
   }
 
   // Resolves /media/... to a file the user may read.
-  function mediaFile(user, kind, id, index) {
+  function mediaFile(user, kind, id, index, clean = false) {
     if (kind === 'u') {
       const up = q.upload.get(id);
       if (!canSee(user, up)) return null;
@@ -796,7 +800,10 @@ export function createGenerations({ db, storage, providers, catalog, log, media 
     const row = q.byId.get(id);
     if (!canSee(user, row)) return null;
     const o = JSON.parse(row.outputs_json || '[]')[Number(index) || 0];
-    return o ? { path: o.path, mime: o.mime || mimeForExt(o.ext), ...(o.tex ? { tex: o.tex.v, ext: o.ext } : {}), ...(o.color ? { colorV: o.color.v, ext: o.ext } : {}) } : null;
+    if (!o) return null;
+    // hasClean: a filtered copy is shown, its clean original sits next to it.
+    const hasClean = Boolean(o.clean && o.clean !== o.path);
+    return { path: (clean && o.clean) || o.path, mime: o.mime || mimeForExt(o.ext), ...(hasClean ? { hasClean } : {}), ...(o.tex ? { tex: o.tex.v, ext: o.ext } : {}), ...(o.color ? { colorV: o.color.v, ext: o.ext } : {}) };
   }
 
   // The user's own uploaded files (newest first), e.g. to pick one to upscale.
@@ -912,7 +919,22 @@ export function createGenerations({ db, storage, providers, catalog, log, media 
   // Same for a /media/... link from a request body (e.g. an upscale input).
   function mediaFileForUrl(user, url) {
     const m = typeof url === 'string' && LOCAL_MEDIA_RE.exec(url);
-    return m ? mediaFile(user, m[1].toLowerCase(), m[2], m[3]) : null;
+    return m ? mediaFile(user, m[1].toLowerCase(), m[2], m[3], wantsClean(url)) : null;
+  }
+
+  // The camera look and texture state of the video behind a /media/g link: an upscale takes them over, so the
+  // texture is made again on the upscaled clean file at its own size (atlas 11).
+  function lookOfUrl(user, url) {
+    const m = typeof url === 'string' && LOCAL_MEDIA_RE.exec(url);
+    if (!m || m[1].toLowerCase() !== 'g') return null;
+    const row = q.byId.get(m[2]);
+    if (!canSee(user, row)) return null;
+    let meta = null;
+    try { meta = JSON.parse(row.meta_json || '{}'); } catch { return null; }
+    if (!meta?.look || typeof meta.look !== 'object') return null;
+    const o = JSON.parse(row.outputs_json || '[]')[Number(m[3] || 0)];
+    const texture = o?.tex ? { on: o.tex.on === true, strength: o.tex.strength } : (meta.texture && typeof meta.texture === 'object' ? meta.texture : null);
+    return { look: meta.look, ...(texture ? { texture } : {}) };
   }
 
   return {
@@ -951,7 +973,7 @@ export function createGenerations({ db, storage, providers, catalog, log, media 
     setAfterDownload(fn) { afterDownload = fn; },
     providerUrl,
     cachedProviderUrl,
-    saveUpload, saveTransient, dropTransient, addLocalEdit, uploads, deleteUploads, submit, result, history, historyCounts, tasks, cancel, retrySource, visibleRow: visible, trash, restore, like, purge, move, copy, batch, mediaFile, mediaFileForUrl, adoptMedia, adoptMany,
+    saveUpload, saveTransient, dropTransient, addLocalEdit, uploads, deleteUploads, submit, result, history, historyCounts, tasks, cancel, retrySource, visibleRow: visible, trash, restore, like, purge, move, copy, batch, mediaFile, mediaFileForUrl, lookOfUrl, adoptMedia, adoptMany,
     start() {
       // A restart between "saved" and "sent to the provider" leaves a job in
       // 'submitting' that nobody polls: end it so it doesn't hang forever.

@@ -1114,11 +1114,16 @@ export async function buildApp(config, { logger = true } = {}) {
         if (req.user.monthly_limit_usd != null && !(price && price.exact && Number.isFinite(price.usd))) {
           return reply.code(402).send({ detail: 'No exact price for this upscale, so it is not available with a spending limit.' });
         }
+        // The camera and texture of an upscale are the source's, never the client's (Codex x86): a forged look
+        // would put a film texture on a plain upload.
+        const upMeta = { ...(meta || {}) };
+        delete upMeta.look;
+        delete upMeta.texture;
         const { id } = await generations.submit(req.user, {
           providerId, modelId, body: vr.payload, endpoint: key, kind: 'video',
           estCostUsd: price?.usd ?? null, estSource: price ? (price.exact ? 'quote' : 'quote~') : null,
           studio: 'upscale',
-          meta: { ...(meta || {}), ...(generations.lookOfUrl(req.user, requestBody.video_url) || {}), upscale: { model: vr.full.tool_model, target: vr.full.target, source: requestBody.video_url, ...(vr.clean ? { clean: true } : {}), input: price?.input || null, output: price?.output || null, audio: vr.info.audio, audio_file: audioFile } },
+          meta: { ...upMeta, ...(generations.lookOfUrl(req.user, requestBody.video_url) || {}), upscale: { model: vr.full.tool_model, target: vr.full.target, source: requestBody.video_url, ...(vr.clean ? { clean: true } : {}), input: price?.input || null, output: price?.output || null, audio: vr.info.audio, audio_file: audioFile } },
           projectId, folderId,
         });
         return { request_id: id, id, status: 'processing' };

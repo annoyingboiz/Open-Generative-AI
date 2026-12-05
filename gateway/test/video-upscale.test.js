@@ -188,8 +188,9 @@ test('a filtered video is upscaled from its clean original, and the upscale take
   assert.equal(meta.upscale.clean, true);
   assert.equal(meta.upscale.source, '/media/g/gen_tex/0-t2.mp4', 'the before/after view still shows what the user picked');
   // An upload (no texture) goes as it is and takes no camera.
-  const res2 = await app.inject({ method: 'POST', url: '/api/v1/p/fal/fal-ai/seedvr/upscale/video', headers: { cookie: admin }, payload: { tool_model: 'seedvr2', video_url: videoUrl, target: '4k' } });
+  const res2 = await app.inject({ method: 'POST', url: '/api/v1/p/fal/fal-ai/seedvr/upscale/video', headers: { cookie: admin }, payload: { tool_model: 'seedvr2', video_url: videoUrl, target: '4k', _dz: { meta: { look: { on: true, camera: 'super-8' } }, texture: { on: true, strength: 90 } } } });
   const meta2 = JSON.parse(app.ctx.db.prepare('SELECT meta_json FROM generations WHERE id = ?').get(res2.json().id).meta_json);
-  assert.equal(meta2.look, undefined);
+  assert.equal(meta2.look, undefined, 'a look sent by the client is dropped (Codex x86)');
+  assert.equal(meta2.texture, undefined);
   assert.equal(meta2.upscale.clean, undefined);
 });

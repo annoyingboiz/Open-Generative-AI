@@ -173,12 +173,17 @@ export function textureGraph(preset, strength, info, mods = null) {
   // Film grain: noise made at the clump size and scaled up (round clumps, not pixels), added to brightness
   // through a 2-D table — strongest in the mid-tones, weaker in deep shadows and highlights.
   if (p.grain) {
-    const size = Math.max(1, p.grain.size * k);
+    // Grain is a property of the film, so its size is a share of the frame. On a small picture (35 mm at 480p)
+    // a clump is smaller than a pixel: one pixel then averages several clumps, so the grain gets weaker, not
+    // bigger (σ falls with the clump-to-pixel ratio) — otherwise 480p shows pixel-sized "coarse" grain.
+    const raw = p.grain.size * k;
+    const size = Math.max(1, raw);
+    const fade = Math.min(1, raw);
     const gw = even(w / size);
     const gh = even(h / size);
     const rate = preset === '8mm' ? 18 : fps;
     // Scaling up averages the noise down by about the clump size; make it back up so the strength holds.
-    const amp = r2(p.grain.amp * s * Math.min(3, Math.sqrt(size)) * 1.35);
+    const amp = r2(p.grain.amp * s * Math.min(3, Math.sqrt(size)) * 1.35 * fade);
     const [gn, g] = [label(), label()];
     // Colour grain (dye clouds): its own noise at the same clump size and timing, far weaker than the brightness grain.
     const chroma = Math.round(Math.min(40, amp * 0.5));

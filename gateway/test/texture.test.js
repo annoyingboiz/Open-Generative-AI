@@ -83,3 +83,8 @@ test('texture: 8mm returns to an NTSC rate exactly; the anamorphic point mask wo
   assert.match(g, /scale=640:360:flags=area,lut=y=/);
   assert.equal((g.match(/erosion/g) || []).length, 6, 'a fixed number of passes, whatever the size');
 });
+
+test('texture: 35 mm grain at 480p is weaker, not coarser (a clump is smaller than a pixel)', () => {
+  const amp = (h) => Number(textureGraph('35mm', 60, { width: Math.round(h * 16 / 9), height: h, fps: 24 }).graph.match(/noise=c0s=(\d+)/)[1]);
+  assert.ok(amp(480) < amp(720), `480p ${amp(480)} < 720p ${amp(720)}`);
+});

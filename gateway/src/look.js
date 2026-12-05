@@ -241,6 +241,8 @@ export const DOF_LEVELS = [
 // take from it. Untested on its own (5.12: no measurable gain alone; part of the softest combination).
 export const DOF_PLACE = 'The place from the references keeps its layout, materials and colours, but in this shot it is the out-of-focus background.';
 export const dofLevel = (share) => (share == null ? null : DOF_LEVELS.find((l) => share >= l.min));
+const MODEL_STEP_UP = { soft: 'strong', strong: 'dissolved' };
+export const modelLevel = (level) => (level && MODEL_STEP_UP[level.id] ? DOF_LEVELS.find((l) => l.id === MODEL_STEP_UP[level.id]) : level);
 
 export const ERAS = [
   { id: '1920s', label: '1920s', text: '1920s period: black-and-white silent-film look, flicker, vignetting, period costumes and sets' },
@@ -683,7 +685,9 @@ export function lookBlocks(look, { family = null, framing = false, framed = fals
     if (ap && family === 'seedance') {
       // Seedance: the blur the optics give for this frame (5.12), not one phrase per f-number.
       const share = blurShare({ focal: look.focal || 35, n: ap.n, shot: look.shot || shotFromText(userText) || shot || 'waist', camera: cam?.id || 'modern' });
-      const level = dofLevel(share);
+      // The model gives less blur than the words ask (5.12, 10 clips: "soft" words → slight, "strong" words → the
+      // physics' soft): a soft or strong background is asked one step stronger. Slight and sharp stay as they are.
+      const level = modelLevel(dofLevel(share));
       b.FOCUS.push(level.text, ['dissolved', 'strong', 'soft'].includes(level.id) && /@(?:image|img)\d|reference/i.test(userText) ? DOF_PLACE : null);
     } else if (ap) b.FOCUS.push(FOCUS_STEPS.find((s) => ap.n <= s.max).text);
     if (family === 'seedance' && on && shot === 'face') b.FOCUS.push(EYES_SHARP);

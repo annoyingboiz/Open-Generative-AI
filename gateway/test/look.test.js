@@ -226,8 +226,8 @@ test('block mode (docs/ux/43 §3, 44 §C): FRAMING from shot size or focal, user
   assert.doesNotMatch(an, /\blens\b|50\s?mm/i);
   // Seedance: four focus steps (optics round 1, 4.12); Kling keeps three.
   const sd = (look) => renderLook('A.', cleanLook(look), { kind: 'video', memo: memos.seedance, ratio: '16:9' });
-  // Seedance (5.12): the blur the optics give — default 35 mm, waist-up, modern: f/1.4 ≈ 0.9 % soft, f/2.8 ≈ 0.45 % slight.
-  assert.match(sd({ on: true, aperture: 'f/1.4' }), /^FOCUS Shallow focus: the subject is sharp; the background is clearly soft/m);
+  // Seedance (5.12): the blur the optics give — default 35 mm, waist-up, modern: f/1.4 ≈ 0.9 % soft (asked as strong), f/2.8 ≈ 0.45 % slight.
+  assert.match(sd({ on: true, aperture: 'f/1.4' }), /^FOCUS Aperture wide open, thin focus: the subject is sharp/m, 'physics soft → asked one step stronger (the model under-delivers)');
   assert.match(sd({ on: true, aperture: 'f/2.8' }), /^FOCUS Natural depth of field: the subject is sharp; the background is only slightly soft/m);
   assert.match(sd({ on: true, focal: 85, aperture: 'f/1.4' }), /^FRAMING Head-and-shoulders shot\..*Aperture wide open, very thin focus/m, 'close + long + wide open: dissolved, inside FRAMING');
   assert.match(sd({ on: true, camera: 'super-8', focal: 50, aperture: 'f/1.4' }), /Natural depth of field/, 'a small film frame barely blurs even at f/1.4');
@@ -358,7 +358,7 @@ test('depth of field from the optics (5.12): shot size, focal, aperture, frame s
   const memo = loadMemos().find((m) => m.id === 'seedance');
   const txt = '@Image1 is the woman. @Image2 is the ramen shop.\nSubject: the woman.\nFraming: waist-up shot, central composition.\nCamera: eye-level, locked-off.\nSound: ambience.';
   const out = rl(txt, cl({ on: true, camera: 'modern', focal: 50, aperture: 'f/1.4' }), { kind: 'video', memo });
-  assert.match(out, /^Framing: waist-up shot, central composition\. Shallow focus: .* out-of-focus background\.$/m, 'in the author\'s Framing line, with the place line (references named)');
+  assert.match(out, /^Framing: waist-up shot, central composition\. Aperture wide open, thin focus: .* out-of-focus background\.$/m, 'in the author\'s Framing line, with the place line (references named)');
   assert.doesNotMatch(out, /^FOCUS /m);
   assert.ok(!rl('A woman eats.', cl({ on: true, focal: 50, aperture: 'f/1.4' }), { kind: 'video', memo }).includes(DOF_PLACE), 'no references, no place line');
   const close = rl(txt.replace('waist-up shot', 'head-and-shoulders shot'), cl({ on: true, camera: 'modern', focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo });

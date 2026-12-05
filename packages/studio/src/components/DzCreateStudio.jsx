@@ -418,7 +418,7 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
   const fixedKind = mode === "image" || mode === "video" ? mode : null;
   const saved = useMemo(() => {
     const all = load(cfg.store);
-    return target || editor ? { kind: all.kind, modelByKind: all.modelByKind, valuesByKind: all.valuesByKind, count: all.count } : all;
+    return target || editor ? { kind: all.kind, modelByKind: all.modelByKind, valuesByKind: all.valuesByKind, count: all.count, texture: all.texture, noise: all.noise } : all;
   }, [cfg.store]); // eslint-disable-line react-hooks/exhaustive-deps
   // Events between tabs are addressed by mode; a working screen has its own address.
   const addr = editor ? "editor" : target ? `target:${target.key}` : mode;

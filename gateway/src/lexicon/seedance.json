@@ -24,7 +24,7 @@
    "id": "camera.film-16",
    "area": "camera",
    "control": "16mm Film",
-   "text": "Shot on 16mm colour film | soft lower-resolution detail, slightly lifted milky blacks, warm slightly faded colours, a gentle dark vignette in the corners",
+   "text": "Shot on 16mm colour film | soft lower-resolution detail, slightly lifted milky blacks, warm slightly faded colours",
    "status": "untested",
    "evidence": "matrix 4.12, optics rounds 1–6"
   },
@@ -32,7 +32,7 @@
    "id": "camera.super-8",
    "area": "camera",
    "control": "8mm Film",
-   "text": "Super 8 film look{wide} | soft blurry detail, a warm yellow-red colour cast, slightly faded colours, faded blacks, a soft round vignette that gently darkens the corners | No rounded corners, no sprocket holes",
+   "text": "Super 8 film look{wide} | soft blurry detail, a warm yellow-red colour cast, slightly faded colours, faded blacks | No rounded corners, no sprocket holes",
    "status": "ok (fixed 8a961a4, re-shoot 4.12)",
    "evidence": "matrix 4.12, optics rounds 1–6"
   },

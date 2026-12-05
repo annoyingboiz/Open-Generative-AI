@@ -1090,7 +1090,8 @@ export async function buildApp(config, { logger = true } = {}) {
       // Texture filter before generating (Settings): on / off and strength 0–100.
       if (meta && dz?.texture && typeof dz.texture === 'object') {
         const st = Number(dz.texture.strength);
-        meta.texture = { on: dz.texture.on !== false, strength: Number.isFinite(st) ? Math.max(0, Math.min(100, Math.round(st))) : TEXTURE_DEFAULT };
+        // "on" only as sent: a missing one means the preset's default (film / video on, digital noise off).
+        meta.texture = { ...(typeof dz.texture.on === 'boolean' ? { on: dz.texture.on } : {}), strength: Number.isFinite(st) ? Math.max(0, Math.min(100, Math.round(st))) : TEXTURE_DEFAULT };
       }
       const { projectId, folderId } = contextOf(req.user, dz?.project, dz?.folder);
       if (resolved.video) {
@@ -1243,6 +1244,11 @@ export async function buildApp(config, { logger = true } = {}) {
       if (row.kind !== 'video' || row.status !== 'completed') return reply.code(409).send({ detail: 'Only a finished video has a texture.' });
       const outputs = JSON.parse(row.outputs_json || '[]');
       const out = outputs[0];
+      // Modern / Phone videos made before digital noise (5.12) have no texture state yet: start one, off.
+      if (out && !out.tex && out.path) {
+        const base = textureWanted(row);
+        if (base) out.tex = { preset: base.preset, ...(base.mods ? { mods: base.mods } : {}), on: false, strength: base.strength, v: 0 };
+      }
       if (!out?.tex) return reply.code(409).send({ detail: 'This video was made without a film or video camera.' });
       if (textureBusy.has(row.id)) return reply.code(409).send({ detail: 'The texture is still being applied.' });
       const st = Number(req.body?.strength);

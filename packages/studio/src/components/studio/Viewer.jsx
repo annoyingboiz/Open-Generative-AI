@@ -18,7 +18,7 @@ import { download } from "../DzCreateStudio.jsx";
 import { dzScrollBoxRef } from "../../dzScroll.js";
 import { dzMediaInfo } from "../DzPosterVideo.jsx";
 import { dzLibrary } from "../../dzLibrary.js";
-import { TextureControl } from "./Texture.jsx";
+import { TextureControl, texturePresetOf, TEXTURE_DEFAULT } from "./Texture.jsx";
 import { checkBadges, hasColourSource, colourLine, colourIntended } from "./actions.js";
 
 const { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } = DropdownMenuParts;
@@ -662,9 +662,10 @@ export default function StudioViewer({ item: given, items = [], onClose, onMove,
                 </p>
               </section>
             )}
-            {isVideo && item.texture && item.mine !== false && (
+            {isVideo && item.mine !== false && (item.texture || texturePresetOf(item.meta?.look, "video") === "noise") && (
               <section>
-                <TextureControl preset={item.texture.preset} value={{ on: item.texture.on, strength: item.texture.strength }} busy={texBusy} onCommit={retexture} />
+                {/* A Modern / Phone video from before digital noise (5.12) starts with Noise off; the server starts its state on first use. */}
+                <TextureControl preset={item.texture?.preset || "noise"} value={item.texture ? { on: item.texture.on, strength: item.texture.strength } : { on: false, strength: TEXTURE_DEFAULT }} busy={texBusy} onCommit={retexture} />
               </section>
             )}
             {rows.length > 0 && (

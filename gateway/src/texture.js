@@ -9,20 +9,23 @@
 //   the 35 mm grain at the same screen size), strongest in the mid-tones, new every frame, mostly
 //   brightness with a little colour. A night (tungsten, fast) stock is grainier than a daylight one.
 // - Halation is red-orange (the red layer is exposed by light bounced off the film base), tight and only
-//   around the brightest points on camera negative; the Diffusion / Halation filter makes it wide and adds
-//   a soft milky glow (Pro-Mist).
-// - One vignette: the strongest of the camera's and the lens's. Anamorphic lenses add a thin horizontal
-//   streak from the brightest points only.
+//   around the brightest points on camera negative. The Diffusion / Halation filter's glow and the vintage
+//   lenses' glow come from the prompt (the model draws them well), never doubled here (5.12).
+// - One vignette, only here (never in the prompt): the strongest of the camera's and the lens's. Anamorphic
+//   lenses add a thin horizontal streak from the brightest points only.
 // - Video (DV, VHS) has tape and sensor noise instead of grain and no halation.
+// - Digital cameras (Modern, Phone): optional sensor noise, per pixel, mostly in the shadows (off by default).
 //
 // The clean original is always kept; the filtered copy is made from it. Strength 0–100 (default 60)
 // scales every effect: 60 is the tuned profile. Audio is copied unchanged.
 
 import { spawn } from 'node:child_process';
 
-export const TEXTURE_PRESETS = ['35mm', '16mm', '8mm', 'dv', 'vhs'];
+export const TEXTURE_PRESETS = ['35mm', '16mm', '8mm', 'dv', 'vhs', 'noise'];
+// Digital sensor noise (Modern, Phone): off unless the user turns it on (5.12) — a clean digital picture is the default.
+export const TEXTURE_OFF_BY_DEFAULT = ['noise'];
 export const TEXTURE_DEFAULT = 60;
-// Look parts that change the server pass (look.js textureModsOf): lens, filter and the light's stock.
+// Look parts that change the server pass (look.js textureModsOf): lens and the light's stock.
 export const TEXTURE_LENSES = ['anamorphic', 'vintage-anamorphic', 'vintage-prime'];
 
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -56,7 +59,6 @@ const rational = (fps) => ({ 23.98: '24000/1001', 29.97: '30000/1001', 59.94: '6
 
 const clean = (mods) => ({
   lens: TEXTURE_LENSES.includes(mods?.lens) ? mods.lens : null,
-  glow: mods?.glow === 'diffusion' ? 'diffusion' : null,
   stock: STOCK[mods?.stock] ? mods.stock : null,
 });
 
@@ -67,22 +69,25 @@ export function textureProfile(preset, strength, mods) {
   const m = clean(mods);
   const film = FILM[preset] || null;
   const stock = film && m.stock ? STOCK[m.stock] : 1;
-  // Vignette (vignette filter angle): one, the strongest of camera and lens. Super 8's is mild: the
-  // prompt already asks for a soft one (matrix 4.12: ours was too dark in the corners).
-  const camVig = preset === '8mm' ? 0.4 : 0; // 16mm: the prompt's gentle vignette is enough
-  const lensVig = { anamorphic: 0.32, 'vintage-anamorphic': 0.42, 'vintage-prime': 0.35 }[m.lens] || 0;
+  // Vignette (vignette filter angle): only here, never in the prompt (5.12, Denis): the model draws a projector
+  // gate (black rounded sides) at random instead of a lens falloff. One: the strongest of camera and lens.
+  // Super 8 near Higgsfield's corners (corner/centre ≈ 0.85 in the matrix), 16 mm gentle.
+  const camVig = preset === '8mm' ? 0.55 : preset === '16mm' ? 0.3 : 0;
+  const lensVig = preset === 'noise' ? 0 : { anamorphic: 0.32, 'vintage-anamorphic': 0.42, 'vintage-prime': 0.35 }[m.lens] || 0;
   const vig = Math.max(camVig, lensVig);
-  // Halation: only on film. 35 mm negative keeps a tight faint halo (remjet); the filter makes it strong.
-  let halation = null;
-  if (film) {
-    halation = m.glow ? { opacity: 0.4, sigma: 9, threshold: 0.62 } : preset === '35mm' ? { opacity: 0.22, sigma: 5, threshold: 0.75 } : { opacity: 0.12, sigma: 6, threshold: 0.78 };
-  }
+  // Halation: only on film, the film's own faint halo (35 mm negative keeps it tight: remjet). The Diffusion /
+  // Halation filter's glow is the model's (5.12, Denis: its words give the visible red halo; the server one
+  // barely showed and doubled it).
+  const halation = film ? (preset === '35mm' ? { opacity: 0.22, sigma: 5, threshold: 0.75 } : { opacity: 0.12, sigma: 6, threshold: 0.78 }) : null;
   return {
     s,
     grain: film ? { amp: film.grain * stock, size: film.size * (m.stock === 'night' ? 1.15 : 1) } : null,
+    // Digital sensor noise: per pixel (slightly soft after demosaicing), strongest in the shadows, more at night
+    // (high ISO), a little colour noise. Not film grain: no clumps, no mid-tone peak.
+    noise: preset === 'noise' ? { amp: 3.2 * (m.stock === 'night' ? 1.4 : m.stock === 'day' ? 0.8 : 1) } : null,
     halation,
-    // Pro-Mist: a wide soft glow from the brighter half of the picture, blacks lifted a little.
-    mist: m.glow ? { opacity: 0.16, sigma: 22, threshold: 0.5, lift: 0.025 } : m.lens === 'vintage-prime' || m.lens === 'vintage-anamorphic' ? { opacity: 0.08, sigma: 18, threshold: 0.6, lift: 0.015 } : null,
+    // Glow of the filter and of vintage lenses: in the prompt only (their words already ask for it; no double).
+    mist: null,
     vignette: vig,
     // Anamorphic: a thin horizontal streak from the brightest points only (blue on modern glass, amber on old).
     // Film only: on a camcorder an anamorphic lens is an adapter (barrel and soft edges in the prompt), no cinema flare.
@@ -91,7 +96,7 @@ export function textureProfile(preset, strength, mods) {
 }
 
 // → { graph, out } for -filter_complex (input [0:v]); null when nothing is applied.
-// info: { width, height, fps } of the clean video. mods: { lens, glow, stock } from the look.
+// info: { width, height, fps } of the clean video. mods: { lens, stock } from the look.
 export function textureGraph(preset, strength, info, mods = null) {
   const p = textureProfile(preset, strength, mods);
   if (!p || !info?.width || !info?.height) return null;
@@ -194,6 +199,17 @@ export function textureGraph(preset, strength, info, mods = null) {
     cur = g;
   }
 
+  if (p.noise) {
+    const amp = r2(p.noise.amp * s);
+    const [nn, g] = [label(), label()];
+    const chroma = Math.round(Math.min(30, amp * 1.6));
+    chains.push(`color=c=0x808080:s=${w}x${h}:r=${fps},format=yuv420p,noise=c0s=${Math.min(100, Math.round(amp * 1.7))}:c0f=t:c1s=${chroma}:c1f=t:c2s=${chroma}:c2f=t,gblur=sigma=${r2(0.4 * k)}[${nn}]`);
+    // Shadows carry the noise (a sensor's read noise shows where the signal is low), highlights nearly clean.
+    const T = 'clip((x-16)/219,0,1)';
+    chains.push(`[${cur}][${nn}]lut2=c0='clip(x+(y-126)*(0.25+1.6*(1-${T})*(1-${T})),0,255)':c1='clip(x+(y-128)*0.5,0,255)':c2='clip(x+(y-128)*0.5,0,255)':shortest=1[${g}]`);
+    cur = g;
+  }
+
   if (preset === '8mm') {
     // Flicker, gate weave, then moving dust and scratches (made here, new every frame — never in the picture model).
     const pw = label();
@@ -239,7 +255,7 @@ function run(bin, args, { timeoutMs = 10 * 60_000, nice = 10 } = {}) {
   });
 }
 
-// clean → dst with the profile at this strength. info: { width, height, fps }; mods: { lens, glow, stock }.
+// clean → dst with the profile at this strength. info: { width, height, fps }; mods: { lens, stock }.
 export async function applyTexture(clean, dst, preset, strength, info, { ffmpegPath = 'ffmpeg', mods = null } = {}) {
   const g = textureGraph(preset, strength, info, mods);
   if (!g) throw new Error('Nothing to apply.');

@@ -47,14 +47,15 @@ test('texture profiles: grain follows the frame size and the stock, video has no
     assert.equal(p.grain, null, `${v}: tape noise, no film grain`);
     assert.equal(p.halation, null, `${v}: no film halation`);
     assert.equal(p.streak, null, `${v}: anamorphic on a camcorder is an adapter, no cinema streak`);
-    assert.ok(p.mist, `${v}: a diffusion filter still glows`);
   }
-  assert.ok(textureProfile('35mm', 60, { glow: 'diffusion' }).halation.opacity > textureProfile('35mm', 60).halation.opacity, 'the filter halo is stronger');
+  assert.deepEqual(textureProfile('35mm', 60, { glow: 'diffusion' }).halation, textureProfile('35mm', 60).halation, 'the filter glow is the prompt\'s, never doubled here');
+  assert.equal(textureProfile('35mm', 60, { lens: 'vintage-prime' }).mist, null, 'vintage glow too');
   assert.equal(textureProfile('35mm', 60).mist, null);
   assert.equal(textureProfile('35mm', 60, { lens: 'anamorphic' }).streak.tint, 'blue');
   assert.equal(textureProfile('35mm', 60, { lens: 'vintage-anamorphic' }).streak.tint, 'amber');
-  assert.equal(textureProfile('8mm', 60).vignette, 0.4, 'camera vignette, milder than before (the prompt asks for one too)');
-  assert.equal(textureProfile('8mm', 60, { lens: 'vintage-anamorphic' }).vignette, 0.42, 'the stronger of camera and lens, not both');
+  assert.equal(textureProfile('8mm', 60).vignette, 0.55, 'camera vignette: only here, never in the prompt');
+  assert.equal(textureProfile('16mm', 60).vignette, 0.3);
+  assert.equal(textureProfile('8mm', 60, { lens: 'vintage-prime' }).vignette, 0.55, 'the stronger of camera and lens, not both');
   assert.equal(textureProfile('35mm', 60).vignette, 0);
   assert.equal(textureProfile('35mm', 60, { lens: 'fisheye', glow: 'x', stock: 'y' }).streak, null, 'unknown parts ignored');
 });
@@ -87,4 +88,19 @@ test('texture: 8mm returns to an NTSC rate exactly; the anamorphic point mask wo
 test('texture: 35 mm grain at 480p is weaker, not coarser (a clump is smaller than a pixel)', () => {
   const amp = (h) => Number(textureGraph('35mm', 60, { width: Math.round(h * 16 / 9), height: h, fps: 24 }).graph.match(/noise=c0s=(\d+)/)[1]);
   assert.ok(amp(480) < amp(720), `480p ${amp(480)} < 720p ${amp(720)}`);
+});
+
+test('texture: digital noise (Modern, Phone) — per pixel, shadows, more at night, no film effects', async () => {
+  const { textureProfile, TEXTURE_OFF_BY_DEFAULT } = await import('../src/texture.js');
+  assert.ok(TEXTURE_OFF_BY_DEFAULT.includes('noise'));
+  const p = textureProfile('noise', 60, { lens: 'anamorphic', stock: 'night' });
+  assert.equal(p.grain, null); assert.equal(p.halation, null); assert.equal(p.streak, null); assert.equal(p.vignette, 0);
+  assert.ok(p.noise.amp > textureProfile('noise', 60).noise.amp && textureProfile('noise', 60, { stock: 'day' }).noise.amp < textureProfile('noise', 60).noise.amp);
+  const g = textureGraph('noise', 60, info).graph;
+  assert.match(g, /lut2=c0='clip\(x\+\(y-126\)\*\(0\.25\+1\.6\*/);
+  const src = path.join(tmp, 'src.mp4');
+  if (!fs.existsSync(src)) execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24:duration=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', src]);
+  const dst = path.join(tmp, 'noise.mp4');
+  await applyTexture(src, dst, 'noise', 60, info);
+  assert.equal((await videoInfo(dst)).width, 640);
 });

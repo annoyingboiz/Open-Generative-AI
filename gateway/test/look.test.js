@@ -132,14 +132,15 @@ test('camera pipeline (handoff 17): start frame, old cameras, per-model words, n
   const old = cleanLook({ on: true, camera: 'digital' });
   assert.equal(old.camera, 'digital');
   assert.equal(renderLook('A woman walks.', old, { kind: 'video' }), 'A woman walks.');
-  assert.equal(textureOf(old), null);
+  assert.equal(textureOf(old), 'noise', 'old cameras are Modern: digital noise, off unless asked');
   assert.equal(textureOf(cleanLook({ on: true, camera: 'vhs' })), 'vhs');
-  assert.equal(textureOf(cleanLook({ on: true, camera: 'phone' })), null);
+  assert.equal(textureOf(cleanLook({ on: true, camera: 'phone' })), 'noise');
   const { textureModsOf } = await import('../src/look.js');
-  assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'film-35', lens: 'anamorphic', filter: 'diffusion', light: 'neon' })), { lens: 'anamorphic', glow: 'diffusion', stock: 'night' });
-  assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'super-8', light: 'golden-hour' })), { lens: null, glow: null, stock: 'day' });
+  assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'film-35', lens: 'anamorphic', filter: 'diffusion', light: 'neon' })), { lens: 'anamorphic', stock: 'night' }, 'the filter glow is the model\'s');
+  assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'super-8', light: 'golden-hour' })), { lens: null, stock: 'day' });
   assert.equal(textureModsOf(cleanLook({ on: true, camera: 'film-35', lens: 'clean' })), null, 'nothing that changes the texture');
-  assert.equal(textureModsOf(cleanLook({ on: true, camera: 'modern', lens: 'anamorphic', filter: 'diffusion' })), null, 'no film or video camera, no server pass');
+  assert.equal(textureModsOf(cleanLook({ on: true, camera: 'modern', lens: 'anamorphic', filter: 'diffusion' })), null, 'digital noise takes no lens effects');
+  assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'phone', light: 'neon' })), { lens: null, stock: 'night' }, 'night: more sensor noise');
   // Kling: VHS and 8mm get colour and tone only, never the medium (it draws a 4:3 picture).
   for (const camera of ['vhs', 'super-8']) {
     const k = renderLook('A woman walks.', cleanLook({ on: true, camera }), { kind: 'video', memo: memos.kling });

@@ -36,7 +36,7 @@ import { createChatGpt } from './chatgpt.js';
 import { createPromptAdapter, AdaptError } from './prompt-adapter.js';
 import { cleanLook, renderLook, lookHints, lookAdvice, cameraOf, textureOf, textureModsOf, reshootPrompt, isCanvasCamera, CANVAS_SCALE } from './look.js';
 import { makeCanvas, uprightPng, centreSsim, compositeBack, DRIFT_SSIM } from './canvas.js';
-import { applyTexture, TEXTURE_DEFAULT } from './texture.js';
+import { applyTexture, TEXTURE_DEFAULT, TEXTURE_OFF_BY_DEFAULT } from './texture.js';
 import { measureColorShift, applyColorShift, sourceUrlOf, shiftWords, matchedExt, COLOR_ALGO, COLOR_MIN_SHIFT } from './color-match.js';
 import { createStoryboards, StoryboardError } from './storyboards.js';
 import { EditError, sweepTemp, frameOf } from './edit.js';
@@ -138,7 +138,8 @@ export async function buildApp(config, { logger = true } = {}) {
     return name && /^[a-z0-9_-]+\.m4a$/i.test(name) ? path.join(audioDir, name) : null;
   };
   // Texture filter (handoff 17, §6): a video made with a film or video camera gets the
-  // camera's texture right after it is saved; the clean original stays next to it.
+  // camera's texture right after it is saved; the clean original stays next to it. Modern and Phone
+  // get digital noise only when it was turned on (5.12); the control is still there to add it later.
   const textureWanted = (row) => {
     if (row.kind !== 'video') return null;
     let meta = null;
@@ -146,7 +147,9 @@ export async function buildApp(config, { logger = true } = {}) {
     const preset = textureOf(meta?.look);
     if (!preset) return null;
     const t = meta?.texture || {};
-    return { preset, mods: textureModsOf(meta?.look), on: t.on !== false, strength: Number.isFinite(Number(t.strength)) ? Math.max(0, Math.min(100, Math.round(Number(t.strength)))) : TEXTURE_DEFAULT };
+    // Digital noise (Modern, Phone) only when asked for; film and video textures are on unless turned off.
+    const on = TEXTURE_OFF_BY_DEFAULT.includes(preset) ? t.on === true : t.on !== false;
+    return { preset, mods: textureModsOf(meta?.look), on, strength: Number.isFinite(Number(t.strength)) ? Math.max(0, Math.min(100, Math.round(Number(t.strength)))) : TEXTURE_DEFAULT };
   };
   // Phone (§5.1): the canvas the model fills and an upright copy of the source for the check,
   // both job files (hidden from the library). Removed as soon as the response is sent unless

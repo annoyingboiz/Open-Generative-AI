@@ -56,6 +56,8 @@ function normalizeSaved(raw) {
   }));
   if (isObj(s.attached)) out.attached = Object.fromEntries(Object.entries(s.attached).filter(([role]) => ROLE_INFO[role]).map(([role, list]) => [role, cleanFiles(list)]));
   if (isObj(s.texture)) out.texture = { on: s.texture.on !== false, strength: Number.isFinite(Number(s.texture.strength)) ? Math.max(0, Math.min(100, Math.round(Number(s.texture.strength)))) : 60 };
+  // Digital noise (Modern, Phone; 5.12): its own setting, off unless turned on.
+  if (isObj(s.noise)) out.noise = { on: s.noise.on === true, strength: Number.isFinite(Number(s.noise.strength)) ? Math.max(0, Math.min(100, Math.round(Number(s.noise.strength)))) : 60 };
   if (Array.isArray(s.touched)) out.touched = s.touched.filter((r) => typeof r === "string" && ROLE_INFO[r]).slice(0, 12);
   if (typeof out.prompt === "string") out.prompt = migrateTags(out.prompt, keepTags(out.elements));
   return out;
@@ -430,6 +432,8 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
   const [move, setMove] = useState(saved.move || "");
   // Texture filter before generating (handoff 17, §6): applies to film and video cameras.
   const [texture, setTexture] = useState(() => ({ on: saved.texture?.on !== false, strength: Number.isFinite(Number(saved.texture?.strength)) ? Number(saved.texture.strength) : TEXTURE_DEFAULT }));
+  // Digital noise for Modern and Phone (5.12): a separate setting, off by default.
+  const [noise, setNoise] = useState(() => ({ on: saved.noise?.on === true, strength: Number.isFinite(Number(saved.noise?.strength)) ? Number(saved.noise.strength) : TEXTURE_DEFAULT }));
   const [count, setCount] = useState(saved.count || 1); // ×1–4: same request, several results
   const [attached, setAttached] = useState(saved.attached || {});
   // Package 04: the slots the user touched, the last first. When two slots can't be
@@ -516,8 +520,8 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
   const storedValues = valuesByKind[kind] || {};
 
   useEffect(() => {
-    try { localStorage.setItem(cfg.store, JSON.stringify(target || editor ? { kind, modelByKind, valuesByKind, count, texture } : { kind, modelByKind, valuesByKind, prompt, camera, move, attached, elements, count, touched, texture })); } catch { /* optional */ }
-  }, [cfg.store, kind, modelByKind, valuesByKind, prompt, camera, move, attached, elements, count, touched, texture]); // eslint-disable-line react-hooks/exhaustive-deps
+    try { localStorage.setItem(cfg.store, JSON.stringify(target || editor ? { kind, modelByKind, valuesByKind, count, texture, noise } : { kind, modelByKind, valuesByKind, prompt, camera, move, attached, elements, count, touched, texture, noise })); } catch { /* optional */ }
+  }, [cfg.store, kind, modelByKind, valuesByKind, prompt, camera, move, attached, elements, count, touched, texture, noise]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Only the slots this model has; other attached files are kept but not sent.
   // What is sent and what is kept but not sent (over a limit, a kind the model does
@@ -578,6 +582,9 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
   // The quiet hint above Generate (docs/ux/51 §2): only on models whose FRAMING is on (Kling, Seedance).
   const framingModel = /(^|[-_ ])(kling|seedance)([-_ .]|$)/i.test(String(entry?.family || ""));
   const texturePreset = texturePresetOf(look, kind);
+  // The setting the chosen camera uses: film / video texture, or digital noise (Modern, Phone).
+  const texValue = texturePreset === "noise" ? noise : texture;
+  const setTexValue = texturePreset === "noise" ? setNoise : setTexture;
   const placeHint = useMemo(() => framingModel && kind === "video" && placeHintNeeded({ prompt, look, tags, startFrame: (merged.attached?.first || []).length > 0 }),
     [framingModel, kind, prompt, look, tags, merged.attached]); // eslint-disable-line react-hooks/exhaustive-deps
   const usedTags = useMemo(() => {
@@ -911,7 +918,7 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
       // The job is booked against the limit when the server takes it (a second or two).
       setTimeout(() => window.dispatchEvent(new Event(DZ_SPENT_EVENT)), 2500);
       try {
-        const res = await dzWithMeta({ studio: mode, meta: count > 1 ? { ...meta, batch: { id: batchId, n: count, i } } : meta, look, ...(texturePreset ? { texture } : {}) },
+        const res = await dzWithMeta({ studio: mode, meta: count > 1 ? { ...meta, batch: { id: batchId, n: count, i } } : meta, look, ...(texturePreset ? { texture: texValue } : {}) },
           () => dzGenerate(apiKey, opts.onRequestId ? { ...request, onRequestId: (id) => opts.onRequestId(i, id) } : request));
         onGenerationEnd?.();
         if (opts.onResult) opts.onResult(i, res);
@@ -929,7 +936,7 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
       }
     };
     await Promise.all(Array.from({ length: count }, one));
-  }, [canRun, variant, kind, entry, prompt, values, camera, move, look, used, body, count, apiKey, onGenerationStart, onGenerationEnd, onGenerationComplete, onGenerationError, target, texture, texturePreset]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [canRun, variant, kind, entry, prompt, values, camera, move, look, used, body, count, apiKey, onGenerationStart, onGenerationEnd, onGenerationComplete, onGenerationError, target, texValue, texturePreset]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const applyResult = (item, how) => {
     if (how === "animate" && fixedKind === "image") {
@@ -1097,7 +1104,7 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); generate(); }
   };
 
-  return { subject, placeHint, cfg, fixedKind, saved, kindState, setKind, kind, modelByKind, setModelByKind, valuesByKind, setValuesByKind, prompt, setPrompt, camera, setCamera, move, setMove, count, setCount, texture, setTexture, texturePreset, attached, setAttached, uploadingRole, setUploadingRole, elements, setElements, elementLists, uploads, setUploads, elementMaxRef, busy, setBusy, drawOpen, setDrawOpen, promptRef, attachedRef, catalogReady, setCatalogReady, entries, entry, storedValues, slotRoles, plan, used, unusedCount, nativeElements, canUseElements, activeElements, merged, variant, elementSpec, elementPairs, elementFilesUsed, elementsUsed, elementMax, params, values, syntax, missing, tags, nativeDropped, trimmed, finalPrompt, unsent, look, usedTags, jsonPrompt, adaptModel, adaptContext, adaptScope, needsPrompt, canRun, body, quoteBody, price, priceLoading, quoteFor, bothHint, ratioSent: ratioFixed, sentOpen, setSentOpen, sentPreview, setValue, pickModel, ctx, kindFilter, setKindFilter, viewing, setViewing, showKind, history, sel, addFiles, addUrls, removeFile, insertAtCursor, generate, applyResult, reuse, mention, setMention, mentionOptions, readMention, pickMention, onPromptKey, mode, openForEdit, focusSeq, sendable, touched, touch, bringOn, addr, target };
+  return { subject, placeHint, cfg, fixedKind, saved, kindState, setKind, kind, modelByKind, setModelByKind, valuesByKind, setValuesByKind, prompt, setPrompt, camera, setCamera, move, setMove, count, setCount, texture: texValue, setTexture: setTexValue, texturePreset, attached, setAttached, uploadingRole, setUploadingRole, elements, setElements, elementLists, uploads, setUploads, elementMaxRef, busy, setBusy, drawOpen, setDrawOpen, promptRef, attachedRef, catalogReady, setCatalogReady, entries, entry, storedValues, slotRoles, plan, used, unusedCount, nativeElements, canUseElements, activeElements, merged, variant, elementSpec, elementPairs, elementFilesUsed, elementsUsed, elementMax, params, values, syntax, missing, tags, nativeDropped, trimmed, finalPrompt, unsent, look, usedTags, jsonPrompt, adaptModel, adaptContext, adaptScope, needsPrompt, canRun, body, quoteBody, price, priceLoading, quoteFor, bothHint, ratioSent: ratioFixed, sentOpen, setSentOpen, sentPreview, setValue, pickModel, ctx, kindFilter, setKindFilter, viewing, setViewing, showKind, history, sel, addFiles, addUrls, removeFile, insertAtCursor, generate, applyResult, reuse, mention, setMention, mentionOptions, readMention, pickMention, onPromptKey, mode, openForEdit, focusSeq, sendable, touched, touch, bringOn, addr, target };
 }
 
 export default function DzCreateStudio({ apiKey, onGenerationStart, onGenerationEnd, onGenerationComplete, onGenerationError, droppedFiles, onFilesHandled, mode = "create" }) {

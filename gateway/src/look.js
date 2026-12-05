@@ -19,24 +19,27 @@
 import { PERSON_WORDS, OBJECT_WORDS } from './subject-words.js';
 
 export const CAMERAS = [
-  { id: 'modern', label: 'Modern', note: 'Clean modern picture, nothing added' },
+  // texture 'noise': digital sensor noise on this server, off unless turned on (5.12).
+  { id: 'modern', label: 'Modern', note: 'Clean modern picture, nothing added', texture: 'noise' },
   { id: 'film-35', label: '35mm Film', note: 'Soft highlights, film colour, fine grain', texture: '35mm',
     shot: 'Shot on 35mm motion-picture colour negative film with a spherical cinema lens',
     look: 'soft highlight roll-off with a gentle glow around light sources, rich but slightly muted colour with warm skin and cool green-teal shadows, slightly soft detail, not digitally sharp',
     reshoot: { camera: 'on 35mm motion-picture colour negative film with a spherical cinema lens', look: 'Soft highlight roll-off with a gentle glow around light sources, rich but slightly muted colour with warm skin and cool green-teal shadows, slightly soft detail, not digitally sharp' } },
   { id: 'film-16', label: '16mm Film', note: 'Soft, faded colour, coarse grain', texture: '16mm', sensor: 'small',
     shot: 'Shot on 16mm colour film',
-    look: 'soft lower-resolution detail, slightly lifted milky blacks, warm slightly faded colours, a gentle dark vignette in the corners',
-    reshoot: { camera: 'on 16mm colour film', look: 'Soft lower-resolution detail, slightly lifted milky blacks, warm slightly faded colours, a gentle dark vignette in the corners' } },
+    look: 'soft lower-resolution detail, slightly lifted milky blacks, warm slightly faded colours',
+    // No vignette in words (5.12): the server draws it (texture.js), the model drew a projector gate instead.
+    reshoot: { camera: 'on 16mm colour film', look: 'Soft lower-resolution detail, slightly lifted milky blacks, warm slightly faded colours' } },
   { id: 'super-8', label: '8mm Film', note: 'Home movie: warm cast, heavy grain, flicker', texture: '8mm', sensor: 'small', toneOnly: true,
     shot: 'A Super 8 home movie',
     // Seedance: "A Super 8 home movie" drew a 4:3 picture with black side bars with references (optics round 1, 4.12).
     seedanceShot: 'Super 8 film look{wide}',
     // Matrix 4.12 (60 combos vs Higgsfield): ours far darker in the corners (corner/centre 0.47 vs 0.85), crushed blacks and
     // more saturated; Higgsfield's 8mm vignette is moderate and only in about half the clips.
-    look: 'soft blurry detail, a warm yellow-red colour cast, slightly faded colours, faded blacks, a soft round vignette that gently darkens the corners',
+    // No vignette in words (5.12, Denis): the model drew black rounded side bars (a projector gate) at random; the server draws it.
+    look: 'soft blurry detail, a warm yellow-red colour cast, slightly faded colours, faded blacks',
     keep: 'No rounded corners, no sprocket holes',
-    reshoot: { camera: 'as a frame of a Super 8 home movie', look: 'Soft blurry detail, a warm yellow-red colour cast, slightly faded colours, faded blacks, a soft round vignette that gently darkens the corners. No rounded corners, no sprocket holes' } },
+    reshoot: { camera: 'as a frame of a Super 8 home movie', look: 'Soft blurry detail, a warm yellow-red colour cast, slightly faded colours, faded blacks. No rounded corners, no sprocket holes' } },
   { id: 'dv', label: 'DV Camcorder', note: 'Home video from 2000', texture: 'dv', sensor: 'small',
     shot: 'Amateur home video from the year 2000 recorded on MiniDV tape with a consumer camcorder',
     // Seedance: the 4:3 tape format pulled black side bars (optics round 1, 4.12): the look, in widescreen.
@@ -49,7 +52,7 @@ export const CAMERAS = [
     look: 'very soft low-resolution picture, washed-out contrast with greyish blacks, blown-out highlights',
     keep: 'No text, no timestamp',
     reshoot: { camera: 'as a paused frame of a 1990s VHS home recording', look: 'Very soft low-resolution picture, washed-out contrast with greyish blacks, blown-out highlights. No text, no timestamp' } },
-  { id: 'phone', label: 'Phone', note: 'Modern smartphone, everything sharp', sensor: 'small',
+  { id: 'phone', label: 'Phone', note: 'Modern smartphone, everything sharp', sensor: 'small', texture: 'noise',
     shot: 'Casual video filmed on a modern smartphone main camera',
     look: 'wide-angle phone lens held close, everything in sharp focus, computational HDR with bright lifted shadows, over-sharpened crisp detail, vivid colours, clean picture with no grain, no background blur',
     // Kling (§7): tested as one block; never "stretching at the frame edges" (gives fisheye).
@@ -71,17 +74,18 @@ export const cameraOf = (id) => { const c = CAMERAS.find((x) => x.id === id) || 
 // The texture filter preset for a look (§6): film and video cameras only.
 export const textureOf = (look) => (look && look.on !== false ? cameraOf(look.camera)?.texture || null : null);
 // What else of the look changes the server texture (docs/research/server-look/02-profile-spec.md): the lens
-// (vignette, anamorphic streaks, vintage glow), the Diffusion / Halation filter (wide red halo, soft glow) and the
+// (vignette, anamorphic streaks; their glow and the Diffusion / Halation filter's halo are the model's) and the
 // light, which picks the film stock: night and lamp-lit scenes are shot on fast tungsten stock (coarser grain),
 // daylight scenes on slow daylight stock (finer). Only with a film or video camera (textureOf).
 const NIGHT_LIGHTS = ['neon', 'moonlight', 'low-key', 'practical', 'blue-hour'];
 const DAY_LIGHTS = ['natural', 'golden-hour', 'overcast', 'hard-sun', 'high-key', 'studio'];
 export const textureModsOf = (look) => {
-  if (!textureOf(look)) return null;
-  const lens = ['anamorphic', 'vintage-anamorphic', 'vintage-prime'].includes(look.lens) ? look.lens : null;
-  const glow = look.filter === 'diffusion' ? 'diffusion' : null;
+  const preset = textureOf(look);
+  if (!preset) return null;
+  // Digital noise (Modern, Phone) takes only the light: no lens effects on a digital camera's pass (yet).
+  const lens = preset !== 'noise' && ['anamorphic', 'vintage-anamorphic', 'vintage-prime'].includes(look.lens) ? look.lens : null;
   const stock = NIGHT_LIGHTS.includes(look.light) ? 'night' : DAY_LIGHTS.includes(look.light) ? 'day' : null;
-  return lens || glow || stock ? { lens, glow, stock } : null;
+  return lens || stock ? { lens, stock } : null;
 };
 // With a start frame (§4, rule 1): no camera, lens or aperture words, only this line.
 export const KEEP_FRAME = 'Keep the lens, focus, colour and image texture of the first frame unchanged for the whole clip.';

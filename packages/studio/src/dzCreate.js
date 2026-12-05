@@ -1088,8 +1088,9 @@ export function acceptsOf(entry) {
 // Reference pictures for Adapt (docs/ux/48 §1, 51 §2): the first 2 references that are not a character
 // Element, so Adapt can name real details of the place or the object. Start and end frames are not references.
 export function adaptPictures(tags = []) {
+  // Every reference picture up to 16 (5.12): characters too — Adapt sees who is who and which picture shows what.
   return tags.filter((t) => !t.unused && typeof t.url === "string" && t.url.startsWith("/media/")
-    && ((t.kind === "file" && t.role === "reference") || (t.kind === "element" && t.element?.kind !== "character"))).slice(0, 4);
+    && ((t.kind === "file" && t.role === "reference") || t.kind === "element")).slice(0, 16);
 }
 
 // The hint above Generate (docs/ux/48 §1, 50 §3, 51 §2): waist up or tighter, a reference that is not a
@@ -1099,7 +1100,8 @@ const TIGHT_FOCAL = 50;
 export function placeHintNeeded({ prompt = "", look = null, tags = [], startFrame = false }) {
   if (startFrame || !look || look.on === false || !look.focal || look.focal < TIGHT_FOCAL) return false;
   if (look.subject === "none") return false; // no default shot size at all: the Look panel says so instead
-  if (!adaptPictures(tags).length) return false;
+  // A place or object reference (not only a character) is what pulls the frame wider.
+  if (!adaptPictures(tags).some((t) => !(t.kind === "element" && t.element?.kind === "character"))) return false;
   const s = String(prompt || "");
   if (/(^|\n)\s*(?:FRAMING\b|Framing\s*:)/.test(s)) return false; // the label as the server reads it (look.js)
   if (/^\s*[[{]/.test(s)) { try { const j = JSON.parse(s); if (j && typeof j === "object" && Object.keys(j).some((k) => /^framing$/i.test(k))) return false; } catch { /* text */ } }

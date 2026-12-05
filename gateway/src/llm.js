@@ -21,7 +21,11 @@ export class LlmError extends Error {
 
 const APIMART = 'https://api.apimart.ai';
 const ATLAS = 'https://api.atlascloud.ai';
-const MAX_IMAGES = 4;
+// Up to 16 pictures (5.12: a scene can have 10–15 references — character views, the place, a wall that must be on
+// the left…). Above 4 each goes as a 1024 px JPEG so the message stays a few MB.
+const MAX_IMAGES = 16;
+const MANY_IMAGES = 4;
+const SEND_MANY_SIDE = 1024;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const SEND_AS_IS_BYTES = 4 * 1024 * 1024; // bigger pictures go as a 2048 px JPEG
 const SEND_MAX_SIDE = 2048;
@@ -235,13 +239,14 @@ export function createLlm({ db, providers, generations, config, log, chatgpt = n
       let meta = null;
       try { meta = await sharp(f.path, { limitInputPixels: SEND_MAX_PIXELS }).metadata(); } catch { meta = null; }
       if (!meta) throw new LlmError('This picture could not be read (or it is larger than 50 megapixels).');
-      const big = st.size > SEND_AS_IS_BYTES || Math.max(meta.width || 0, meta.height || 0) > SEND_MAX_SIDE;
+      const side = list.length > MANY_IMAGES ? SEND_MANY_SIDE : SEND_MAX_SIDE;
+      const big = st.size > (list.length > MANY_IMAGES ? SEND_AS_IS_BYTES / 4 : SEND_AS_IS_BYTES) || Math.max(meta.width || 0, meta.height || 0) > side;
       // A small still picture goes as it is; an animated one (GIF, WebP) goes as its first frame.
       const plain = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(f.mime) && (meta.pages || 1) <= 1;
       if (!big && plain) { out.push({ mime: f.mime, b64: fs.readFileSync(f.path).toString('base64') }); continue; }
       try {
         const buf = await sharp(f.path, { limitInputPixels: SEND_MAX_PIXELS, animated: false }).rotate()
-          .resize({ width: SEND_MAX_SIDE, height: SEND_MAX_SIDE, fit: 'inside', withoutEnlargement: true })
+          .resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true })
           .flatten({ background: '#ffffff' }).jpeg({ quality: 85 }).toBuffer();
         if (buf.length > MAX_IMAGE_BYTES) throw new Error('still too big');
         out.push({ mime: 'image/jpeg', b64: buf.toString('base64') });

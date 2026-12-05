@@ -903,12 +903,17 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
     let sendPrompt = prompt;
     let sendBody = body;
     let directed = null;
-    if (look && autoDirect && kind === "video" && /seedance/i.test(String(entry?.family || "")) && prompt.trim() && !jsonPrompt && !(merged.attached.first || []).length) {
+    // With or without a camera look: without one Adapt still writes the scene by the model's structure from the
+    // references; with one it adds the optics.
+    if (autoDirect && kind === "video" && /seedance/i.test(String(entry?.family || "")) && prompt.trim() && !jsonPrompt && !(merged.attached.first || []).length) {
       const t0 = Date.now();
       try {
-        const llm = (() => { try { return localStorage.getItem(LLM_KEY) || undefined; } catch { return undefined; } })();
+        // GPT-6.2 Astra by default (5.12: the best at reading the reference pictures); the one chosen in Adapt wins.
+        const llm = (() => { try { return localStorage.getItem(LLM_KEY) || "chatgpt:gpt-6.2-astra"; } catch { return "chatgpt:gpt-6.2-astra"; } })();
         const r = await fetch("/dz/api/prompt/adapt", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(90_000),
           body: JSON.stringify({ prompt, model: adaptModel, context: adaptContext, llm, as: "text", look: opticsLook(look) || undefined }) });
+        // The default model may not be there for this person (no ChatGPT plan): once more with their default.
+        if (r.status === 400 || r.status === 404 || r.status === 424) { /* falls through to the typed prompt below */ }
         const j = await r.json().catch(() => ({}));
         if (r.ok && typeof j.prompt === "string" && j.prompt.trim() && !(j.lostTags || []).length) {
           sendPrompt = j.prompt;

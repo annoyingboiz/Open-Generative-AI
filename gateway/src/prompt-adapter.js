@@ -13,9 +13,9 @@ const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'prompt-memo
 const TAG_RE = /(^|[^\p{L}\p{N}_@])@([a-z][a-z0-9_]*)(?![\p{L}\p{N}_])/giu;
 const MAX_PROMPT = 12_000;
 
-// Up to 4 reference pictures (the text-model limit, llm.js MAX_IMAGES): Adapt names the real details of the
-// place and the objects from them; every other reference still goes by its name and tag.
-const MAX_REF_IMAGES = 4;
+// Up to 16 reference pictures (llm.js MAX_IMAGES; 5.12: scenes have 10–15 references): Adapt sees every one —
+// characters, the place, a wall for the left side — and names what it sees; the rest go by name and tag.
+const MAX_REF_IMAGES = 16;
 
 export class AdaptError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
@@ -111,7 +111,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       '5. Numeric settings (duration, resolution, aspect-ratio numbers) are set by the app: don\'t write them into the prompt; keep the words about format and composition the user wrote. If camera_added_by_app is given, don\'t contradict it.',
       '6. Follow the length guidance in the notes.',
       '',
-      '7. If pictures are attached to this message, they are the user\'s reference images (a place, an object…), in the order of reference_images in the context. Use what you see in them to name the real details the user refers to (which counter, which lamp), never to invent new subjects or to choose where the subject is.',
+      '7. If pictures are attached to this message, they are the user\'s reference images (a character, a place, an object, a wall…), in the order of reference_images in the context; several pictures can show the same character or place. Use what you see in them to name the real details the user refers to (which counter, which lamp, which wall goes on the left), never to invent new subjects or to choose where the subject is. A character\'s face comes from its picture: do not describe a face in words.',
       '8. If the chosen shot size leaves something the user wrote outside the frame, drop it or rewrite it as seen from inside the frame (a hand pouring from above becomes "a thin stream pours from above the top edge of the frame"), and list each such thing in "left_out" in a few words.',
       '10. If optics_added_by_app is given (the app worked it out from the chosen camera settings), write it into the shot\'s framing (the Framing line or the shot\'s framing sentence): the shot size (if shot_frame is given, use its frame edges), the camera distance, and how the background looks at this focus — name what is actually behind the subject in the user\'s scene and reference pictures (only things the user wrote or the pictures show) and how each of them looks at the background_blur level; out_of_focus_lights, if given, says the shape of the blurred lights. The place stays recognisable. Never write millimetres, f-numbers or the word "lens". The user\'s own shot size wins over shot_size.',
       '9. List in "missing" only what the user did NOT describe in any words — something the user wrote, even in other words, is described and is not listed. The things to check: where the camera sees the subject from, camera height and angle, shot size, where the subject is in the frame, light (sources and direction), camera movement. Something camera_added_by_app or optics_added_by_app gives counts as described. Do not fill them in yourself; the user decides.',

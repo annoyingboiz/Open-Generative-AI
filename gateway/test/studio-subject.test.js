@@ -43,7 +43,7 @@ test('Adapt pictures and the place hint (docs/ux/51 §2)', async () => {
   const file = (tag, role, extra = {}) => ({ tag, kind: 'file', role, url: `/media/u1/${tag}.jpg`, ...extra });
   const el = (tag, kind) => ({ tag, kind: 'element', element: { kind }, url: `/media/e/${tag}.jpg` });
   const tags = [file('start', 'first'), el('char_anna', 'character'), file('img1', 'reference'), el('loc_bar', 'place'), file('img2', 'reference'), file('img3', 'reference', { unused: true })];
-  assert.deepEqual(adaptPictures(tags).map((t) => t.tag), ['img1', 'loc_bar', 'img2'], 'up to 4 that are not a character; no frames, no unused');
+  assert.deepEqual(adaptPictures(tags).map((t) => t.tag), ['char_anna', 'img1', 'loc_bar', 'img2'], 'every reference and element up to 16; no frames, no unused');
   const look = { on: true, focal: 85, subject: 'person' };
   const refs = [file('img1', 'reference')];
   assert.equal(placeHintNeeded({ prompt: 'A woman at the bar.', look, tags: refs }), true);

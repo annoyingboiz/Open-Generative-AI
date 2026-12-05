@@ -284,7 +284,7 @@ export function SettingsPanel({ open, onClose, modelName, params, values, setVal
         <label className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-border p-3">
           <span className="min-w-0">
             <span className="block text-base font-medium">Auto-direct</span>
-            <span className="block text-xs text-muted-foreground">With a camera look, the prompt goes through Adapt first: focus, distance and shot size are written with your scene's own objects. Uses the text model chosen in Adapt; the final prompt is in the result's details.</span>
+            <span className="block text-xs text-muted-foreground">Before sending, the prompt goes through Adapt: the scene is written in the model's structure from your references, and with a camera look the focus, distance and shot size are written with the scene's own objects. Text model: the one chosen in Adapt (GPT-6.2 Astra by default); the final prompt is in the result's details.</span>
           </span>
           <Switch checked={direct.value} onCheckedChange={direct.onChange} aria-label="Auto-direct" />
         </label>

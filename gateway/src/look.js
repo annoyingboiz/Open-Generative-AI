@@ -214,7 +214,8 @@ const SHOT_WORDS = [
   ['full', /\b(full[- ]body|full[- ]length|full shot|wide shot|long shot|head to (?:toe|feet))\b/i],
 ];
 export const shotFromText = (text) => {
-  const line = String(text || '').split('\n').find((l) => /^\s*(?:framing\b|FRAMING\b)/i.test(l)) || String(text || '');
+  // Only the author's own framing line: "a close-up photograph" in the action is not the shot size (Codex x84).
+  const line = String(text || '').split('\n').find((l) => /^\s*(?:framing\b|FRAMING\b)/i.test(l)) || '';
   return SHOT_WORDS.find(([, re]) => re.test(line))?.[0] || null;
 };
 export function blurShare({ focal = 35, n, shot = 'waist', camera = 'modern', behind = 3 } = {}) {
@@ -250,7 +251,7 @@ export function cameraDistance({ focal = 35, shot = 'waist', camera = 'modern' }
   const m = (24 / crop) / ((SHOT_HEIGHT_M[shot] || 1) * 1000);
   return Math.max(0.5, Math.round(((f * (1 + m)) / m / 1000) * 2) / 2);
 }
-const metres = (d) => (d === 1 ? 'one metre' : `${String(d).replace(/\.5$/, ' and a half').replace(/^1 and a half$/, 'one and a half')} metres`);
+const metres = (d) => (d === 0.5 ? 'half a metre' : d === 1 ? 'one metre' : d === 1.5 ? 'one and a half metres' : `${String(d).replace(/\.5$/, ' and a half')} metres`);
 // What the lens does to the blurred lights, only where the background is soft enough to show it (5.12, lens research 03).
 export const BOKEH_SHAPE = {
   anamorphic: 'out-of-focus lights are tall vertical ovals',

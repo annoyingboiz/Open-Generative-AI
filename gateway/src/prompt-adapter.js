@@ -230,6 +230,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       if (out2 && lost2.length < lost.length) { out = out2; lost = lost2; r = r2; }
     }
     if (!out?.prompt) throw new AdaptError('The text model returned nothing usable. Try again or pick another text model.', 424);
+    // Plain text: still carrying most of what was written (Codex x84 — an answer that drops the user's details is not
+    // a rewrite). Shorter on purpose only when things were left out for the shot size.
+    if (!json && typed.length > 300 && out.prompt.trim().length < typed.length * (out.leftOut?.length ? 0.3 : 0.5)) throw new AdaptError('The text model left out part of your prompt. Try again or pick another text model.', 424);
     if (json) {
       // Only the object goes into the prompt: no code fence, no comment, no text around it.
       const parsed = jsonObjectIn(out.prompt);

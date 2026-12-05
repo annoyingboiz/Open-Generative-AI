@@ -1138,29 +1138,9 @@ export async function buildApp(config, { logger = true } = {}) {
           if (meta) meta.canvas = { source: frameUrl, sourceCopy: phoneFiles.sourceCopy, canvas: phoneFiles.canvas, scale: CANVAS_SCALE };
         }
       } else if (dz?.look && !resolved.tool) {
-        // Auto-direct (5.12, "automatic prompt direction" like Higgsfield's studio): with a look on, the prompt first
-        // goes through Adapt with the optics brief, so the background, distance and shot are written with the scene's
-        // own objects. Seedance video only (the optics are tuned there); plain text prompts only. A failure keeps the
-        // typed prompt (the engine words still go on) and is noted on the job.
-        const fam = resolved.variant?.family;
-        let directedOk = false;
-        if (dz.direct && typeof dz.direct === 'object' && dz.direct.on === true && resolved.variant?.kind === 'video' && typedPrompt && typedPrompt.trim() && !/^\s*[{[]/.test(typedPrompt)
-          && adapter.memoFor(fam, 'video')?.id === 'seedance' && !hasStartFrame(resolved.variant, requestBody)) {
-          const t0 = Date.now();
-          try {
-            const r = await adapter.adapt(req.user, { prompt: typedPrompt, model: { family: fam, kind: 'video' }, look: dz.look, as: 'text',
-              context: dz.direct.context && typeof dz.direct.context === 'object' ? dz.direct.context : {},
-              llm: typeof dz.direct.llm === 'string' && dz.direct.llm.length < 200 ? dz.direct.llm : undefined });
-            if (r?.prompt && !(r.lostTags || []).length) {
-              if (meta) meta.directed = { from: typedPrompt.slice(0, 8000), llm: r.llm || null, ms: Date.now() - t0, optics: r.optics || null, missing: r.missing || null };
-              typedPrompt = r.prompt;
-              directedOk = true;
-            } else if (meta) meta.directed = { skipped: r?.lostTags?.length ? `dropped ${r.lostTags.join(', ')}` : 'empty answer' };
-          } catch (error) {
-            app.log.warn(`auto-direct: ${error.message}`);
-            if (meta) meta.directed = { error: String(error.message || error).slice(0, 200) };
-          }
-        }
+        // Auto-direct (5.12) runs in the studio before sending (one Adapt call for a ×N batch, its own timeout); a
+        // directed prompt already says the focus with the scene's own objects, so the engine adds none on top.
+        const directedOk = dz.directed === true;
         const built = finalPrompt(resolved, typedPrompt || '', dz.look, requestBody, { directed: directedOk });
         if (built.look) {
           if (built.prompt.trim()) requestBody.prompt = built.prompt;

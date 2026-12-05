@@ -11,7 +11,7 @@ import { useDzQuote, DZ_SPENT_EVENT } from "./DzPrice.jsx";
 import { useDzHistory, dzLibrary } from "../dzLibrary.js";
 import { useDzContext } from "../dzContext.js";
 import { dzOpenUpscale, dzUpscaleSpec, dzIsOwnImage, dzVideoUpscaleSpec, dzOpenVideoUpscale } from "../dzCatalog.js";
-import { DzAdaptButton, adaptForget, LLM_KEY } from "./DzAdapt.jsx";
+import { DzAdaptButton, adaptForget, LLM_KEY, opticsLook } from "./DzAdapt.jsx";
 import { dzSetStudioState, DZ_INSERT_EVENT } from "../dzStudioState.js";
 import DzLikeButton, { DzPendingTile, DzAudioTile } from "./DzLikeButton.jsx";
 import DrawModal from "./DrawModal.jsx";
@@ -896,12 +896,34 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
   // studio's own — onRequestId(i, id), onResult(i, res), onError(i, message).
   const generate = useCallback(async (opts = {}) => {
     if (!canRun || !variant) return;
+    // Auto-direct (5.12, like Higgsfield's automatic prompt direction): with a camera look on a Seedance video, the
+    // prompt goes through Adapt once (its own request, rate-limited and timed out there), and every job of a ×N batch
+    // gets the same rewrite. Adapt gets the optics worked out on the server and writes them with the scene's objects.
+    // Anything wrong (a slow or failed text model, a dropped @tag) → the typed prompt goes, with the engine's words.
+    let sendPrompt = prompt;
+    let sendBody = body;
+    let directed = null;
+    if (look && autoDirect && kind === "video" && /seedance/i.test(String(entry?.family || "")) && prompt.trim() && !jsonPrompt && !(merged.attached.first || []).length) {
+      const t0 = Date.now();
+      try {
+        const llm = (() => { try { return localStorage.getItem(LLM_KEY) || undefined; } catch { return undefined; } })();
+        const r = await fetch("/dz/api/prompt/adapt", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(90_000),
+          body: JSON.stringify({ prompt, model: adaptModel, context: adaptContext, llm, as: "text", look: opticsLook(look) || undefined }) });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && typeof j.prompt === "string" && j.prompt.trim() && !(j.lostTags || []).length) {
+          sendPrompt = j.prompt;
+          sendBody = buildBody(variant, { prompt: composePrompt(withLead(translateTags(j.prompt, tags), framesLead(tags, variant))), values: bodyValues, attached: merged.attached, elements: elementSpec ? activeElements : [] });
+          directed = { from: prompt.slice(0, 8000), llm: j.llm || null, ms: Date.now() - t0, costUsd: j.costUsd ?? null, optics: j.optics || null, missing: Array.isArray(j.missing) ? j.missing.slice(0, 8) : null };
+        }
+      } catch { /* the typed prompt goes */ }
+    }
     const meta = {
       ...(opts.meta || {}),
       kind,
       entryKey: entry.key,
       modelName: `${entry.familyName} · ${entry.providerName}`,
-      prompt,
+      prompt: sendPrompt,
+      ...(directed ? { directed } : {}),
       values,
       camera,
       move: kind === "video" ? move : "",
@@ -912,7 +934,7 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
       // The result returns to this shot or group, wherever the user is meanwhile (package 05, §3).
       ...(target ? { target: { board: target.board, id: target.id, kind: target.kind, step: kind === "video" ? "video" : "frame" }, targetName: target.name || "" } : {}),
     };
-    const request = { endpoint: variant.model.endpoint, ...body };
+    const request = { endpoint: variant.model.endpoint, ...sendBody };
     // ×N: the same request N times, each its own job and result card.
     // ×N: each job knows its place ("2 of 4" on the tile, package 03 §3.3).
     const batchId = Math.random().toString(36).slice(2, 10);
@@ -923,8 +945,8 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
       setTimeout(() => window.dispatchEvent(new Event(DZ_SPENT_EVENT)), 2500);
       try {
         const res = await dzWithMeta({ studio: mode, meta: count > 1 ? { ...meta, batch: { id: batchId, n: count, i } } : meta, look, ...(texturePreset ? { texture: texValue } : {}),
-          // The server decides whether it applies (Seedance, a look, no start frame); the text model is the one chosen for Adapt.
-          ...(look && autoDirect && kind === "video" ? { direct: { on: true, llm: (() => { try { return localStorage.getItem(LLM_KEY) || undefined; } catch { return undefined; } })(), context: adaptContext } } : {}) },
+          // The prompt was directed: the server adds no focus words of its own on top of Adapt's.
+          ...(directed ? { directed: true } : {}) },
           () => dzGenerate(apiKey, opts.onRequestId ? { ...request, onRequestId: (id) => opts.onRequestId(i, id) } : request));
         onGenerationEnd?.();
         if (opts.onResult) opts.onResult(i, res);
@@ -942,7 +964,7 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
       }
     };
     await Promise.all(Array.from({ length: count }, one));
-  }, [canRun, variant, kind, entry, prompt, values, camera, move, look, used, body, count, apiKey, onGenerationStart, onGenerationEnd, onGenerationComplete, onGenerationError, target, texValue, texturePreset, autoDirect, adaptContext]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [canRun, variant, kind, entry, prompt, values, camera, move, look, used, body, count, apiKey, onGenerationStart, onGenerationEnd, onGenerationComplete, onGenerationError, target, texValue, texturePreset, autoDirect, adaptContext, adaptModel, jsonPrompt, merged, tags, bodyValues, elementSpec, activeElements]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const applyResult = (item, how) => {
     if (how === "animate" && fixedKind === "image") {

@@ -2,6 +2,7 @@
 // notes of the chosen image/video model (src/prompt-memos/*.md — short notes
 // from the official guides, editable in the repo). The user sees the result,
 // edits it and only then generates; nothing is rewritten without the button.
+import { opticsBrief, cleanLook } from './look.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,9 @@ const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'prompt-memo
 const TAG_RE = /(^|[^\p{L}\p{N}_@])@([a-z][a-z0-9_]*)(?![\p{L}\p{N}_])/giu;
 const MAX_PROMPT = 12_000;
 
-const MAX_REF_IMAGES = 2;
+// Up to 4 reference pictures (the text-model limit, llm.js MAX_IMAGES): Adapt names the real details of the
+// place and the objects from them; every other reference still goes by its name and tag.
+const MAX_REF_IMAGES = 4;
 
 export class AdaptError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
@@ -82,6 +85,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     if (ctx.aspect) out.aspect_ratio = clean(ctx.aspect, 20);
     if (typeof ctx.audio === 'boolean') out.sound = ctx.audio ? 'on: the model can make sound (a setting, not a description; write sound only from what the user gave)' : 'sound is off — write no audio';
     if (ctx.camera) out.camera_added_by_app = clean(ctx.camera, 300);
+    if (ctx.optics && typeof ctx.optics === 'object') out.optics_added_by_app = ctx.optics;
     const refTags = (Array.isArray(ctx.tags) ? ctx.tags : []).filter((t) => /^[a-z][a-z0-9_]*$/i.test(String(t?.tag || ''))).slice(0, 40);
     if (refTags.length) out.references = refTags.map((t) => ({ tag: `@${t.tag}`, is: clean(t.label, 80) }));
     const untagged = Number(ctx.untaggedReferences) || 0;
@@ -109,7 +113,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       '',
       '7. If pictures are attached to this message, they are the user\'s reference images (a place, an object…), in the order of reference_images in the context. Use what you see in them to name the real details the user refers to (which counter, which lamp), never to invent new subjects or to choose where the subject is.',
       '8. If the chosen shot size leaves something the user wrote outside the frame, drop it or rewrite it as seen from inside the frame (a hand pouring from above becomes "a thin stream pours from above the top edge of the frame"), and list each such thing in "left_out" in a few words.',
-      '9. List in "missing" only what the user did NOT describe in any words — something the user wrote, even in other words, is described and is not listed. The things to check: where the camera sees the subject from, camera height and angle, shot size, where the subject is in the frame, light (sources and direction), camera movement. Something camera_added_by_app gives counts as described. Do not fill them in yourself; the user decides.',
+      '10. If optics_added_by_app is given (the app worked it out from the chosen camera settings), write it into the shot\'s framing (the Framing line or the shot\'s framing sentence): the shot size (if shot_frame is given, use its frame edges), the camera distance, and how the background looks at this focus — name what is actually behind the subject in the user\'s scene and reference pictures (only things the user wrote or the pictures show) and how each of them looks at the background_blur level; out_of_focus_lights, if given, says the shape of the blurred lights. The place stays recognisable. Never write millimetres, f-numbers or the word "lens". The user\'s own shot size wins over shot_size.',
+      '9. List in "missing" only what the user did NOT describe in any words — something the user wrote, even in other words, is described and is not listed. The things to check: where the camera sees the subject from, camera height and angle, shot size, where the subject is in the frame, light (sources and direction), camera movement. Something camera_added_by_app or optics_added_by_app gives counts as described. Do not fill them in yourself; the user decides.',
       '',
       'Before you answer, check every detail of your prompt (time of day, light, colour, camera, shot size, background, props, sound, small actions): if it is not in the user\'s text, in camera_added_by_app or in the reference pictures the user points to, delete it.',
       '',
@@ -168,7 +173,11 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     if (!memo) throw new AdaptError('No prompting notes for this kind of model.', 500);
     // The model's name from our own catalog, not from the request.
     const modelName = clean(familyName(family) || memo.name, 80);
-    const ctx = body.context && typeof body.context === 'object' ? body.context : {};
+    const ctx0 = body.context && typeof body.context === 'object' ? body.context : {};
+    // The optics of the chosen look (shot, distance, background blur, bokeh shape), worked out here — never trusted from
+    // the client: Adapt writes them with the scene's own objects (5.12).
+    const optics = body.look ? opticsBrief(cleanLook(body.look), String(body.prompt || ''), memo.id) : null;
+    const ctx = { ...ctx0, optics: optics || undefined };
     // The camera look is not part of the rewrite: the server merges it into
     // the rewritten prompt's camera / style blocks on every send (src/look.js).
     const prompt = typed;
@@ -246,6 +255,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       ...(imagesNote ? { imagesNote } : {}),
       format: json ? 'json' : 'text',
       memo: { id: memo.id, name: memo.name, generic: memo.generic, blocks: memo.blocks },
+      ...(optics ? { optics } : {}),
       llm: r.model, costUsd: r.costUsd == null ? null : Math.round(cost * 1e6) / 1e6, ms,
     };
   }

@@ -11,7 +11,7 @@ import { useDzQuote, DZ_SPENT_EVENT } from "./DzPrice.jsx";
 import { useDzHistory, dzLibrary } from "../dzLibrary.js";
 import { useDzContext } from "../dzContext.js";
 import { dzOpenUpscale, dzUpscaleSpec, dzIsOwnImage, dzVideoUpscaleSpec, dzOpenVideoUpscale } from "../dzCatalog.js";
-import { DzAdaptButton, adaptForget } from "./DzAdapt.jsx";
+import { DzAdaptButton, adaptForget, LLM_KEY } from "./DzAdapt.jsx";
 import { dzSetStudioState, DZ_INSERT_EVENT } from "../dzStudioState.js";
 import DzLikeButton, { DzPendingTile, DzAudioTile } from "./DzLikeButton.jsx";
 import DrawModal from "./DrawModal.jsx";
@@ -432,6 +432,10 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
   const [move, setMove] = useState(saved.move || "");
   // Texture filter before generating (handoff 17, §6): applies to film and video cameras.
   const [texture, setTexture] = useState(() => ({ on: saved.texture?.on !== false, strength: Number.isFinite(Number(saved.texture?.strength)) ? Number(saved.texture.strength) : TEXTURE_DEFAULT }));
+  // Auto-direct (5.12): with a look on, Seedance video prompts first go through Adapt with the optics worked out from
+  // the camera settings (like Higgsfield's automatic prompt direction). On by default; one switch in Settings.
+  const [autoDirect, setAutoDirectState] = useState(() => { try { return localStorage.getItem("dz_auto_direct") !== "0"; } catch { return true; } });
+  const setAutoDirect = (on) => { setAutoDirectState(on); try { localStorage.setItem("dz_auto_direct", on ? "1" : "0"); } catch { /* optional */ } };
   // Digital noise for Modern and Phone (5.12): a separate setting, off by default.
   const [noise, setNoise] = useState(() => ({ on: saved.noise?.on === true, strength: Number.isFinite(Number(saved.noise?.strength)) ? Number(saved.noise.strength) : TEXTURE_DEFAULT }));
   const [count, setCount] = useState(saved.count || 1); // ×1–4: same request, several results
@@ -918,7 +922,9 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
       // The job is booked against the limit when the server takes it (a second or two).
       setTimeout(() => window.dispatchEvent(new Event(DZ_SPENT_EVENT)), 2500);
       try {
-        const res = await dzWithMeta({ studio: mode, meta: count > 1 ? { ...meta, batch: { id: batchId, n: count, i } } : meta, look, ...(texturePreset ? { texture: texValue } : {}) },
+        const res = await dzWithMeta({ studio: mode, meta: count > 1 ? { ...meta, batch: { id: batchId, n: count, i } } : meta, look, ...(texturePreset ? { texture: texValue } : {}),
+          // The server decides whether it applies (Seedance, a look, no start frame); the text model is the one chosen for Adapt.
+          ...(look && autoDirect && kind === "video" ? { direct: { on: true, llm: (() => { try { return localStorage.getItem(LLM_KEY) || undefined; } catch { return undefined; } })(), context: adaptContext } } : {}) },
           () => dzGenerate(apiKey, opts.onRequestId ? { ...request, onRequestId: (id) => opts.onRequestId(i, id) } : request));
         onGenerationEnd?.();
         if (opts.onResult) opts.onResult(i, res);
@@ -936,7 +942,7 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
       }
     };
     await Promise.all(Array.from({ length: count }, one));
-  }, [canRun, variant, kind, entry, prompt, values, camera, move, look, used, body, count, apiKey, onGenerationStart, onGenerationEnd, onGenerationComplete, onGenerationError, target, texValue, texturePreset]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [canRun, variant, kind, entry, prompt, values, camera, move, look, used, body, count, apiKey, onGenerationStart, onGenerationEnd, onGenerationComplete, onGenerationError, target, texValue, texturePreset, autoDirect, adaptContext]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const applyResult = (item, how) => {
     if (how === "animate" && fixedKind === "image") {
@@ -1104,7 +1110,7 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); generate(); }
   };
 
-  return { subject, placeHint, cfg, fixedKind, saved, kindState, setKind, kind, modelByKind, setModelByKind, valuesByKind, setValuesByKind, prompt, setPrompt, camera, setCamera, move, setMove, count, setCount, texture: texValue, setTexture: setTexValue, texturePreset, attached, setAttached, uploadingRole, setUploadingRole, elements, setElements, elementLists, uploads, setUploads, elementMaxRef, busy, setBusy, drawOpen, setDrawOpen, promptRef, attachedRef, catalogReady, setCatalogReady, entries, entry, storedValues, slotRoles, plan, used, unusedCount, nativeElements, canUseElements, activeElements, merged, variant, elementSpec, elementPairs, elementFilesUsed, elementsUsed, elementMax, params, values, syntax, missing, tags, nativeDropped, trimmed, finalPrompt, unsent, look, usedTags, jsonPrompt, adaptModel, adaptContext, adaptScope, needsPrompt, canRun, body, quoteBody, price, priceLoading, quoteFor, bothHint, ratioSent: ratioFixed, sentOpen, setSentOpen, sentPreview, setValue, pickModel, ctx, kindFilter, setKindFilter, viewing, setViewing, showKind, history, sel, addFiles, addUrls, removeFile, insertAtCursor, generate, applyResult, reuse, mention, setMention, mentionOptions, readMention, pickMention, onPromptKey, mode, openForEdit, focusSeq, sendable, touched, touch, bringOn, addr, target };
+  return { subject, placeHint, cfg, fixedKind, saved, kindState, setKind, kind, modelByKind, setModelByKind, valuesByKind, setValuesByKind, prompt, setPrompt, camera, setCamera, move, setMove, count, setCount, texture: texValue, setTexture: setTexValue, texturePreset, autoDirect, setAutoDirect, attached, setAttached, uploadingRole, setUploadingRole, elements, setElements, elementLists, uploads, setUploads, elementMaxRef, busy, setBusy, drawOpen, setDrawOpen, promptRef, attachedRef, catalogReady, setCatalogReady, entries, entry, storedValues, slotRoles, plan, used, unusedCount, nativeElements, canUseElements, activeElements, merged, variant, elementSpec, elementPairs, elementFilesUsed, elementsUsed, elementMax, params, values, syntax, missing, tags, nativeDropped, trimmed, finalPrompt, unsent, look, usedTags, jsonPrompt, adaptModel, adaptContext, adaptScope, needsPrompt, canRun, body, quoteBody, price, priceLoading, quoteFor, bothHint, ratioSent: ratioFixed, sentOpen, setSentOpen, sentPreview, setValue, pickModel, ctx, kindFilter, setKindFilter, viewing, setViewing, showKind, history, sel, addFiles, addUrls, removeFile, insertAtCursor, generate, applyResult, reuse, mention, setMention, mentionOptions, readMention, pickMention, onPromptKey, mode, openForEdit, focusSeq, sendable, touched, touch, bringOn, addr, target };
 }
 
 export default function DzCreateStudio({ apiKey, onGenerationStart, onGenerationEnd, onGenerationComplete, onGenerationError, droppedFiles, onFilesHandled, mode = "create" }) {

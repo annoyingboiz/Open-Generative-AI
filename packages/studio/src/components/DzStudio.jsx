@@ -1080,12 +1080,13 @@ export function ComposerRow({ engine, cp, light, kindSwitch = false, pop, setPop
 
 // Settings, Adapt and "what goes to the model" for that row.
 export function ComposerPanels({ engine, cp, panel, setPanel, onAdaptUse, adaptText = engine.prompt, sentRequests = null }) {
-  const { entry, kind, values, setValue, setValuesByKind, adaptModel, adaptContext, look, adaptScope, variant, quoteBody, finalPrompt, merged, elementSpec, activeElements, missing, sentOpen, setSentOpen, texture, setTexture, texturePreset } = engine;
+  const { entry, kind, values, setValue, setValuesByKind, adaptModel, adaptContext, look, adaptScope, variant, quoteBody, finalPrompt, merged, elementSpec, activeElements, missing, sentOpen, setSentOpen, texture, setTexture, texturePreset, autoDirect, setAutoDirect } = engine;
   const { settingsParams } = cp;
   return (
     <>
       <SettingsPanel open={panel === "settings"} onClose={() => setPanel(null)} modelName={entry?.familyName} params={settingsParams} values={values} setValue={setValue}
         texture={texturePreset ? { preset: texturePreset, value: texture, onChange: setTexture } : null}
+        direct={kind === "video" && /seedance/i.test(String(entry?.family || "")) ? { value: autoDirect, onChange: setAutoDirect } : null}
         onReset={() => setValuesByKind((prev) => { const next = { ...(prev[kind] || {}) }; for (const p of settingsParams) delete next[p.key]; return { ...prev, [kind]: next }; })} />
       <AdaptPanel open={panel === "adapt"} onClose={() => setPanel(null)} prompt={adaptText} model={adaptModel} context={adaptContext} look={look} scope={adaptScope}
         request={variant ? { endpoint: variant.model.endpoint, body: quoteBody ? { ...quoteBody } : null } : null}

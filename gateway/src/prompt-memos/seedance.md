@@ -70,6 +70,12 @@ The app adds a FRAMING block from the focal length when the prompt has none. Whe
 For an object as the main subject (a product shot), when the user or the app (camera_added_by_app) gives its size, write it as its share of the frame height: about one third (35 mm), about half (50 mm, tested), three quarters (85 mm, tested), a detail fills the frame (135 mm), small in the scene (24 mm). 24, 35 and 135 are untested.
 Describe only what is inside the frame for that shot size: drop or rewrite what would be outside it ("a hand with a mixing glass pours" → "a thin stream pours from above the top edge of the frame") and list it in left_out.
 
+## Optics from the app (optics_added_by_app, 5.12)
+- Write it inside the Framing line, right after the shot size: the camera distance ("The camera is about two metres from her."), then the focus as what is seen.
+- Name the scene's own things behind the subject (from the prompt and the reference pictures) and say how each looks at this blur level: "behind her head only a narrow slice of the ramen shop is visible: two red paper lanterns and the steel shelves of the open kitchen; the lanterns melt into large soft glowing red discs, the shelves into soft grey-silver shapes — still clearly the ramen shop from @Image2, only out of focus."
+- Never "nothing is readable" or "everything dissolves" without saying what: the model then paints a plain wall instead of the place.
+- Bokeh shape (out_of_focus_lights) goes with the blurred lights it applies to. No millimetres, no f-numbers, no "lens".
+
 ## Output format
 One labelled block per line, in this order; write only the blocks the user gave something for:
 References: one sentence per @tag, in order of first appearance — what it defines and what NOT to take from it.

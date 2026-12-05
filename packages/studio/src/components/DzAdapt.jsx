@@ -22,8 +22,9 @@ export async function post(url, body) {
 // Adapt results (package 07, F2). One result per input, kept per composer.
 // The input is exactly what the adapter gets: the prompt, the target model
 // (family + kind), the context (mode, duration, aspect, audio, camera words, the
-// attached files and elements by tag), the text model and the format. The camera
-// look is not sent (the server adds it on every send), so it is not part of it.
+// attached files and elements by tag), the text model and the format. The optical part of the camera
+// look (aperture, focal, shot, lens, camera) is sent since 5.12 — the server turns it into the optics brief
+// Adapt writes with the scene's own objects — so it is part of the key; the rest of the look is added on send.
 // The scope is the composer: a tool tab (Image, Video, Studio) or one shot / group.
 // v4: Adapt no longer adds shot details and lists what is missing (4.12): old results are not reused.
 const RESULTS_KEY = "dz_adapt_results_v4";
@@ -40,8 +41,10 @@ function hash(str) { // cyrb53: a short, stable key for a long input
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
-export function adaptInputKey({ prompt, model, context, llm, as }) {
-  return hash(JSON.stringify([String(prompt ?? ""), model?.family || "", model?.kind || "", context ?? null, llm || "", as || "text"]));
+// The look fields that change the optics brief (gateway look.js opticsBrief).
+export const opticsLook = (look) => (look && look.on !== false ? { on: true, camera: look.camera || null, lens: look.lens || null, focal: look.focal || null, aperture: look.aperture || null, shot: look.shot || null, subject: look.subject || null } : null);
+export function adaptInputKey({ prompt, model, context, llm, as, look = null }) {
+  return hash(JSON.stringify([String(prompt ?? ""), model?.family || "", model?.kind || "", context ?? null, llm || "", as || "text", opticsLook(look)]));
 }
 // { [scope]: { [format]: { [inputKey]: rec } } }, rec: { key, result, at, used?, usedKey? }
 // usedKey: the input once the result is in the prompt ("Use this"), so it shows as in use.
@@ -96,8 +99,8 @@ export function adaptForget(scope) {
 // call; another input → it runs by itself and "Use this" waits (`current` is false)
 // until the result for this input is there. A call already running for an input is
 // joined, not repeated; Regenerate (`run(true)`) always makes a new one.
-export function useAdaptResult({ active, loaded, scope, prompt, model, context, llm, as }) {
-  const currentKey = adaptInputKey({ prompt, model, context, llm, as });
+export function useAdaptResult({ active, loaded, scope, prompt, model, context, llm, as, look = null }) {
+  const currentKey = adaptInputKey({ prompt, model, context, llm, as, look });
   // key: the input the result on screen belongs to; saved: the kept record shown (null for a fresh run).
   const [state, setState] = useState({ busy: false, error: "", result: null, key: null, saved: null });
   const [text, setText] = useState("");
@@ -112,7 +115,7 @@ export function useAdaptResult({ active, loaded, scope, prompt, model, context, 
     try {
       let call = force ? null : inflight.current.get(key);
       if (!call) {
-        const made = post("/dz/api/prompt/adapt", { prompt, model, context, llm: llm || undefined, as: format });
+        const made = post("/dz/api/prompt/adapt", { prompt, model, context, llm: llm || undefined, as: format, look: opticsLook(look) || undefined });
         call = made;
         inflight.current.set(key, made);
         // Kept for its own input even if the screen moved on meanwhile; a newer call for the same input wins.
@@ -153,7 +156,7 @@ export function useAdaptResult({ active, loaded, scope, prompt, model, context, 
   const use = (finalText) => {
     if (!current) return false;
     const src = state.saved || { key: currentKey, result: state.result };
-    adaptRemember(scope, as, { key: src.key, result: src.result, used: finalText, usedKey: adaptInputKey({ prompt: finalText, model, context, llm, as }) });
+    adaptRemember(scope, as, { key: src.key, result: src.result, used: finalText, usedKey: adaptInputKey({ prompt: finalText, model, context, llm, as, look }) });
     return true;
   };
   return { currentKey, state, setState, text, setText, run, use, current, inUse, saved: state.saved };
@@ -196,7 +199,7 @@ function AdaptDialog({ prompt, model, context, look, request, scope, onClose, on
   const chosen = options.some((o) => o.value === llmId) ? llmId : def || options[0]?.value || "";
   // Text or JSON out: starts as your prompt is, switch to compare.
   const [as, setAs] = useState(() => (/^\s*[{[]/.test(prompt || "") ? "json" : "text"));
-  const { state, setState, text, setText, run, use: keep, current } = useAdaptResult({ active: true, loaded, scope, prompt, model, context, llm: chosen, as });
+  const { state, setState, text, setText, run, use: keep, current } = useAdaptResult({ active: true, loaded, scope, prompt, model, context, llm: chosen, as, look });
   const [notes, setNotes] = useState(null); // { name, body, sources } when shown
   const [myDefault, setMyDefault] = useState(null); // set here: the new default
   const currentDefault = myDefault || def;
@@ -250,7 +253,7 @@ function AdaptDialog({ prompt, model, context, look, request, scope, onClose, on
             </div>
           )}
 
-          {look && <p className="text-muted-foreground">Your camera look (camera, lens, light, era, move) is not rewritten: on every send the server adds it into this model's camera and style blocks — see “Sent to the model” below.</p>}
+          {look && <p className="text-muted-foreground">Focus, distance and shot size from your camera settings are written into the prompt with your scene's own objects; the rest of the look (camera, lens colour, light, era, move) is added on every send — see “Sent to the model” below.</p>}
           <details className="rounded-xl border border-border px-4 py-2">
             <summary className="cursor-pointer text-muted-foreground">Your prompt</summary>
             <p className="mt-2 whitespace-pre-wrap">{prompt}</p>

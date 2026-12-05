@@ -261,6 +261,36 @@ export const BOKEH_SHAPE = {
 export const dofLevel = (share) => (share == null ? null : DOF_LEVELS.find((l) => share >= l.min));
 const MODEL_STEP_UP = { soft: 'strong', strong: 'dissolved' };
 export const modelLevel = (level) => (level && MODEL_STEP_UP[level.id] ? DOF_LEVELS.find((l) => l.id === MODEL_STEP_UP[level.id]) : level);
+// What the optics give for this frame, for the text-model layer (Adapt) to write with the scene's own objects (5.12:
+// naming what is behind the subject — "two red lanterns and the steel shelves" — kept the place, gave more blur and a
+// closer frame than generic words). Seedance only (the calculator is tuned there). Null when there is nothing to say.
+const LEVEL_GUIDE = {
+  dissolved: 'very strong: only the subject is sharp; each thing behind the subject melts into smooth soft shapes of its own colour, lights into large glowing discs; the place stays recognisable by its colours and lights',
+  strong: 'strong: the subject is sharp; the things behind are soft blurry shapes of their own colours, lights become large glowing discs; their details are unreadable but the place is recognisable',
+  soft: 'clear: the subject is sharp; the things behind are clearly soft, their larger shapes still read, small details do not; small lights become soft discs',
+  slight: 'slight: the subject is sharp; the background is only a little soft and clearly readable',
+  sharp: 'none: everything from the subject to the far background is sharp',
+};
+export function opticsBrief(look, userText = '', family = null) {
+  const l = cleanLook(look);
+  if (!l || l.on === false || family !== 'seedance') return null;
+  const ap = APERTURES.find((a) => a.f === l.aperture);
+  if (!ap && !l.focal) return null;
+  const cam = cameraOf(l.camera);
+  const subject = l.subject || 'person';
+  const authorShot = shotFromText(userText);
+  const shot = l.shot || authorShot || (l.focal && subject === 'person' ? FOCAL_SHOT[l.focal] : null) || 'waist';
+  const out = { shot_size: SHOTS.find((x) => x.id === shot)?.label || shot };
+  if (!authorShot && !l.shot && l.focal && subject === 'person') out.shot_frame = SHOTS.find((x) => x.id === shot)?.framing;
+  if (l.focal) out.camera_distance = metres(cameraDistance({ focal: l.focal, shot, camera: cam?.id || 'modern' }));
+  if (ap) {
+    const level = modelLevel(dofLevel(blurShare({ focal: l.focal || 35, n: ap.n, shot, camera: cam?.id || 'modern' })));
+    out.background_blur = LEVEL_GUIDE[level.id];
+    const lensId = byId(LENSES, l.lens)?.id;
+    if (['dissolved', 'strong', 'soft'].includes(level.id) && BOKEH_SHAPE[lensId]) out.out_of_focus_lights = BOKEH_SHAPE[lensId];
+  }
+  return out;
+}
 
 export const ERAS = [
   { id: '1920s', label: '1920s', text: '1920s period: black-and-white silent-film look, flicker, vignetting, period costumes and sets' },
@@ -771,8 +801,15 @@ function labeledLook(text, look, opts) {
       // Focus goes where the examples put it (5.12: Dreamina canvases, ByteDance, Higgsfield's guide): in the
       // shot's own framing line, next to the frame, never as a line after everything. Not if they wrote a FOCUS.
       if (blocks.FOCUS && opts.family === 'seedance' && intoLabeledBlock(out, 'FOCUS', '') === null) {
-        out = intoLabeledBlock(out, label, blocks.FOCUS);
-        delete blocks.FOCUS;
+        // Their framing already says how the focus looks (written by hand or by Adapt with the scene's own objects):
+        // ours would repeat it in general words. Same for the camera distance.
+        const theirs = (String(text).split('\n').find((x) => /^\s*framing\s*:/i.test(x)) || '');
+        if (/\b(focus|out-of-focus|bokeh|blur|blurred|blurry|defocus|depth of field)\b/i.test(theirs)) delete blocks.FOCUS;
+        else {
+          if (/\b(metres?|meters?) (?:away )?from\b/i.test(theirs)) blocks.FOCUS = blocks.FOCUS.replace(/The camera is about [^.]+ from the subject\. ?/, '');
+          out = intoLabeledBlock(out, label, blocks.FOCUS);
+          delete blocks.FOCUS;
+        }
       }
       continue;
     }

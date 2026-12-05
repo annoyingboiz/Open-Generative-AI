@@ -273,12 +273,22 @@ function SettingControl({ p, value, onChange }) {
   return <Input value={value ?? ""} placeholder={p.default != null ? String(p.default) : ""} onChange={(e) => onChange(e.target.value)} aria-label={p.title} />;
 }
 
-export function SettingsPanel({ open, onClose, modelName, params, values, setValue, onReset, texture = null }) {
+export function SettingsPanel({ open, onClose, modelName, params, values, setValue, onReset, texture = null, direct = null }) {
   return (
     <StudioPanel open={open} onClose={onClose} title="Settings" width={560} resetLabel="Reset to defaults" onReset={onReset}
       aside={<span className="truncate text-sm text-muted-foreground">{modelName}</span>}>
       {/* Texture filter (handoff 17, §6): for film and video cameras, whatever the model. */}
       {texture?.preset && <TextureControl className="mb-4 rounded-xl border border-border p-3" preset={texture.preset} value={texture.value} onChange={texture.onChange} />}
+      {/* Auto-direct (5.12): with a camera look, the prompt is rewritten with the scene's own objects before it is sent. */}
+      {direct && (
+        <label className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-border p-3">
+          <span className="min-w-0">
+            <span className="block text-base font-medium">Auto-direct</span>
+            <span className="block text-xs text-muted-foreground">With a camera look, the prompt goes through Adapt first: focus, distance and shot size are written with your scene's own objects. Uses the text model chosen in Adapt; the final prompt is in the result's details.</span>
+          </span>
+          <Switch checked={direct.value} onCheckedChange={direct.onChange} aria-label="Auto-direct" />
+        </label>
+      )}
       <p className="mb-3 text-sm text-muted-foreground">These are the settings {modelName || "this model"} has. Another model shows its own list.</p>
       {params.length === 0 && <p className="py-6 text-center text-muted-foreground">This model has no other settings.</p>}
       <div className="divide-y divide-border">
@@ -333,7 +343,7 @@ export function AdaptPanel({ open, onClose, prompt, model, context, look, reques
   const [notes, setNotes] = useState(null);
   const llmAnchor = useRef(null);
   useEffect(() => { try { if (llmId) localStorage.setItem(LLM_KEY, llmId); } catch { /* optional */ } }, [llmId]);
-  const { state, text, setText, run, use: keep, current, inUse, saved } = useAdaptResult({ active: open, loaded, scope, prompt, model, context, llm: chosen, as });
+  const { state, text, setText, run, use: keep, current, inUse, saved } = useAdaptResult({ active: open, loaded, scope, prompt, model, context, llm: chosen, as, look });
   // In use: your prompt is the kept result (as you used it), for the same input.
   const status = inUse ? "inUse" : null;
   const use = () => { if (keep(text)) onUse(text); };

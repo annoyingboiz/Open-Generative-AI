@@ -142,10 +142,10 @@ test('reference pictures go to a text model that sees them; "left out for this s
     context: { tags: [{ tag: 'img1', label: 'Reference' }, { tag: 'img2', label: 'Reference' }], images: ['/media/u1/glass.jpg', '/media/u1/bar.jpg', '/media/u1/third.jpg', 'https://evil.example/x.jpg'], imageLabels: ['@img1', '@img2'] } });
   let llm = mk();
   let r = await createPromptAdapter({ llm }).adapt({ id: 1 }, body(undefined));
-  assert.deepEqual(llm.calls[0].images, ['/media/u1/glass.jpg', '/media/u1/bar.jpg'], 'at most 2, own media only');
+  assert.deepEqual(llm.calls[0].images, ['/media/u1/glass.jpg', '/media/u1/bar.jpg', '/media/u1/third.jpg'], 'at most 4, own media only');
   assert.match(llm.calls[0].system, /reference images/);
   assert.match(llm.calls[0].prompt, /"reference_images"/);
-  assert.equal(r.imagesSeen, 2);
+  assert.equal(r.imagesSeen, 3);
   assert.deepEqual(r.leftOut, ["the bartender's hand", 'the stools']);
   assert.deepEqual(r.missing, ['camera height', 'light'], 'what the user did not describe comes back, not filled in');
   assert.match(llm.calls[0].system, /Do not invent shot details/);
@@ -169,5 +169,23 @@ test('reference pictures go to a text model that sees them; "left out for this s
   // The person's own list (quickList, with their ChatGPT models) decides vision when there is one.
   llm = mk({ quickList: async () => ({ default: 'chatgpt:gpt-x', models: [{ id: 'chatgpt:gpt-x', vision: true }] }) });
   r = await createPromptAdapter({ llm }).adapt({ id: 1 }, body(undefined));
-  assert.equal(r.imagesSeen, 2);
+  assert.equal(r.imagesSeen, 3);
+});
+
+test('optics brief (5.12): worked out on the server from the look, sent to the text model, never from the client', async () => {
+  const answer = JSON.stringify({ prompt: '@Image1 is the woman.\nFraming: head-and-shoulders shot, the red lanterns behind her soft discs.', changes: [], left_out: [], missing: [] });
+  const llm = fakeLlm([answer]);
+  const r = await createPromptAdapter({ llm }).adapt({ id: 1 }, { prompt: '@Image1 is the woman.\nFraming: head-and-shoulders shot.', model: { family: 'dz-seedance-2-5', kind: 'video' },
+    look: { on: true, camera: 'modern', lens: 'anamorphic', focal: 85, aperture: 'f/1.4' }, context: { optics: { background_blur: 'forged' } } });
+  assert.match(llm.calls[0].prompt, /"optics_added_by_app"/);
+  assert.doesNotMatch(llm.calls[0].prompt, /forged/, 'the client\'s optics are ignored');
+  assert.match(llm.calls[0].prompt, /very strong: only the subject is sharp/);
+  assert.match(llm.calls[0].prompt, /tall vertical ovals/);
+  assert.match(llm.calls[0].prompt, /"camera_distance": "2 metres"/);
+  assert.match(llm.calls[0].system, /optics_added_by_app is given/);
+  assert.equal(r.optics.shot_size, 'head and shoulders');
+  // Kling: no optics brief (the calculator is tuned on Seedance).
+  const llm2 = fakeLlm([answer]);
+  await createPromptAdapter({ llm: llm2 }).adapt({ id: 1 }, { prompt: 'A woman.', model: { family: 'dz-kling-4', kind: 'video' }, look: { on: true, focal: 85, aperture: 'f/1.4' } });
+  assert.doesNotMatch(llm2.calls[0].prompt, /optics_added_by_app/);
 });

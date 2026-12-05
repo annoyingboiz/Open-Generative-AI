@@ -376,3 +376,13 @@ test('optics (5.12): camera distance from frame + focal, bokeh shape per lens on
   assert.doesNotMatch(rl(txt, cl({ on: true, lens: 'anamorphic', focal: 85, aperture: 'f/11' }), { kind: 'video', memo }), /vertical ovals/, 'sharp background: no bokeh to shape');
   assert.doesNotMatch(rl('A.', cl({ on: true, aperture: 'f/1.4' }), { kind: 'video', memo }), /metres from/, 'no focal chosen: no distance');
 });
+
+test('the author\'s framing already describes the focus: no engine focus words on top (5.12)', async () => {
+  const { renderLook: rl, cleanLook: cl } = await import('../src/look.js');
+  const memo = loadMemos().find((m) => m.id === 'seedance');
+  const out = rl('A.\nFraming: head-and-shoulders shot; the lanterns behind her melt into soft red discs, out of focus.\nCamera: locked-off.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo });
+  assert.doesNotMatch(out, /Aperture wide open|metres from the subject/);
+  const out2 = rl('A.\nFraming: head-and-shoulders shot, the camera about 2 metres from her.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo });
+  assert.match(out2, /Aperture wide open/);
+  assert.doesNotMatch(out2, /The camera is about 2 metres from the subject/, 'their distance kept, ours not repeated');
+});

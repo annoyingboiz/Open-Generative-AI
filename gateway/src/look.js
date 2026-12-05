@@ -193,17 +193,54 @@ const FOCUS_STEPS = [
   // scene's own objects; this is the same wording without them.
   { max: Infinity, text: 'Deep focus. Everything in the frame is equally sharp, from the subject to the far background. The background is not blurred at all.' },
 ];
-// Seedance (optics rounds 1–3 vs Higgsfield, 4.12): four steps. f/1.4–f/2 in the doc wording (BP45, L63);
-// f/4–f/5.6 in the doc's three-layer "natural depth of field" form (BP46). f/2.8 and f/8+ as tested.
-const SEEDANCE_FOCUS_STEPS = [
-  // Optics round 3 (4.12): the doc wording (BP45 + L63) matched Higgsfield f/1.4 on a fully described scene.
-  { max: 2, text: 'Shallow depth of field, wide aperture: the subject stays sharp while everything behind the subject, lights included, becomes soft, circular bokeh.' },
-  // f/2.8 (Codex x80): the old step here ("fully defocused … unreadable") blurred more than f/1.4's.
-  // Now between f/2 and f/4. Untested.
-  { max: 2.8, text: 'Shallow depth of field: the subject is sharp; the background is clearly soft, its larger shapes still recognizable, small lights become soft discs.' },
-  { max: 5.6, text: 'Natural depth of field: the subject is sharp; the background is softly out of focus, its shapes still recognizable; the near foreground slightly soft.' },
-  FOCUS_STEPS[2],
+// Seedance: no fixed steps any more — the optics calculator below (5.12) picks the words.
+
+// ── Depth of field from the optics (5.12) ─────────────────────────────────────
+// How soft the background really is, from the thin-lens formula: shot size (how much of the person the frame
+// holds → camera distance for this focal length), focal length, aperture and the camera's frame size, with the
+// background a few metres behind. Result: the blur disc as a share of the frame width, then a level the model
+// gets in words (what is seen, never numbers). Medium 50 mm f/1.4 ≈ 1.4 % (clearly soft), close-up 85 mm f/1.4 ≈ 8 %
+// (dissolved), full body 24 mm f/1.4 ≈ 0.3 % (slight), any small-format camera ≈ sharp.
+// Person height inside the frame per shot size (m); the frame's short side covers about this much.
+const SHOT_HEIGHT_M = { full: 2.0, knees: 1.4, waist: 1.0, 'head-shoulders': 0.6, face: 0.35 };
+// Frame size against full frame (36 × 24 mm): Super 35 1.4, 16 mm 2.8, Super 8 5.5, camcorders 7, phones 6.
+const CROP = { modern: 1, 'film-35': 1.4, 'film-16': 2.8, 'super-8': 5.5, dv: 7, vhs: 7, phone: 6 };
+// Shot size the author already wrote (their Framing line), so the blur follows their frame, not a default.
+const SHOT_WORDS = [
+  ['face', /\b(extreme close-?up|face close-?up|close-?up of (?:her|his|the) face|the face fills)/i],
+  ['head-shoulders', /\b(head[- ]and[- ]shoulders|medium close-?up|chest[- ]up|close-?up)\b/i],
+  ['waist', /\b(waist[- ]up|medium shot|mid shot|from the waist)\b/i],
+  ['knees', /\b(knees[- ]up|cowboy shot|medium wide|medium-wide)\b/i],
+  ['full', /\b(full[- ]body|full[- ]length|full shot|wide shot|long shot|head to (?:toe|feet))\b/i],
 ];
+export const shotFromText = (text) => {
+  const line = String(text || '').split('\n').find((l) => /^\s*(?:framing\b|FRAMING\b)/i.test(l)) || String(text || '');
+  return SHOT_WORDS.find(([, re]) => re.test(line))?.[0] || null;
+};
+export function blurShare({ focal = 35, n, shot = 'waist', camera = 'modern', behind = 3 } = {}) {
+  if (!(n > 0)) return null;
+  const crop = CROP[camera] || 1;
+  const f = focal / crop; // the real focal length on that smaller frame, same picture
+  const m = (24 / crop) / ((SHOT_HEIGHT_M[shot] || 1) * 1000); // magnification: frame height / person height
+  const s = (f * (1 + m)) / m; // subject distance, mm
+  const d = s + behind * 1000;
+  const c = ((f * f) / n) * (d - s) / (d * (s - f)); // blur disc on the frame, mm
+  return (100 * c) / (36 / crop);
+}
+// Levels in words (Seedance, docs/research/hf-pilot/controls 5.12): the strongest wording follows Higgsfield's own
+// Seedance guide ("aperture wide open, thin focus … dissolved into bokeh"), the softer ones the doc form
+// (subject sharp + what the background looks like).
+export const DOF_LEVELS = [
+  { id: 'dissolved', min: 3.5, text: 'Aperture wide open, very thin focus: only the subject is sharp; everything behind dissolves completely into smooth soft colour shapes and lights into large glowing discs; nothing in the background is readable.' },
+  { id: 'strong', min: 1.6, text: 'Aperture wide open, thin focus: the subject is sharp; everything behind dissolves into soft blurry shapes and lights into large glowing discs; background details unreadable.' },
+  { id: 'soft', min: 0.7, text: 'Shallow focus: the subject is sharp; the background is clearly soft, its larger shapes still read but its small details do not; small lights become soft discs.' },
+  { id: 'slight', min: 0.25, text: 'Natural depth of field: the subject is sharp; the background is only slightly soft and clearly readable.' },
+  { id: 'sharp', min: -1, text: 'Deep focus: everything from the subject to the far background is sharp.' },
+];
+// With a soft background the reference picture of the place (always sharp) pulls toward a sharp copy: say what to
+// take from it. Untested on its own (5.12: no measurable gain alone; part of the softest combination).
+export const DOF_PLACE = 'The place from the references keeps its layout, materials and colours, but in this shot it is the out-of-focus background.';
+export const dofLevel = (share) => (share == null ? null : DOF_LEVELS.find((l) => share >= l.min));
 
 export const ERAS = [
   { id: '1920s', label: '1920s', text: '1920s period: black-and-white silent-film look, flicker, vignetting, period costumes and sets' },
@@ -619,7 +656,7 @@ function noLens(t) {
 }
 const join = (...xs) => xs.map((x) => dot(x)).filter(Boolean).join(' ');
 
-export function lookBlocks(look, { family = null, framing = false, framed = false, ratio = null, words: w = null, motionLine = '' } = {}) {
+export function lookBlocks(look, { family = null, framing = false, framed = false, ratio = null, words: w = null, motionLine = '', userText = '' } = {}) {
   const b = Object.fromEntries(BLOCK_ORDER.map((k) => [k, []]));
   const on = look.on !== false;
   const cam = on ? cameraOf(look.camera) : null;
@@ -643,7 +680,12 @@ export function lookBlocks(look, { family = null, framing = false, framed = fals
     const close = shot === 'face' || shot === 'head-shoulders' || CLOSE_OBJECT.has(objShot);
     if (framing && close && (!look.move || look.move === 'static')) b.CAMERA.push(HOLD_CLOSE);
     const ap = on ? APERTURES.find((a) => a.f === look.aperture) : null;
-    if (ap) b.FOCUS.push((family === 'seedance' ? SEEDANCE_FOCUS_STEPS : FOCUS_STEPS).find((s) => ap.n <= s.max).text);
+    if (ap && family === 'seedance') {
+      // Seedance: the blur the optics give for this frame (5.12), not one phrase per f-number.
+      const share = blurShare({ focal: look.focal || 35, n: ap.n, shot: look.shot || shotFromText(userText) || shot || 'waist', camera: cam?.id || 'modern' });
+      const level = dofLevel(share);
+      b.FOCUS.push(level.text, ['dissolved', 'strong', 'soft'].includes(level.id) && /@(?:image|img)\d|reference/i.test(userText) ? DOF_PLACE : null);
+    } else if (ap) b.FOCUS.push(FOCUS_STEPS.find((s) => ap.n <= s.max).text);
     if (family === 'seedance' && on && shot === 'face') b.FOCUS.push(EYES_SHARP);
     // Seedance drifts in angle and shot size between runs where Higgsfield holds the frame the prompt
     // asks for (optics round 1, 4.12): the frame the prompt gives stays, whatever the look adds.
@@ -677,7 +719,7 @@ export function lookBlocks(look, { family = null, framing = false, framed = fals
 export const PHONE_FROM_FRAME = 'Handheld. The video is filmed on a phone held in one hand. The whole picture shakes slightly all the time: small quick jitters up, down, left and right. The frame is never still, and the horizon tilts a little to the left and to the right. No phone or other device is visible in the picture.';
 
 function labeledLook(text, look, opts) {
-  const blocks = lookBlocks(look, opts);
+  const blocks = lookBlocks(look, { ...opts, userText: text });
   let out = String(text || '').replace(/\s+$/, '');
   const extra = [];
   // The user's own CAMERA block (e.g. "Slow dolly out"): our "never moves back" line could contradict it.
@@ -698,6 +740,21 @@ function labeledLook(text, look, opts) {
       // Their framing, not ours: the "hold the close framing" and eye lines were for ours.
       if (blocks.CAMERA) blocks.CAMERA = blocks.CAMERA.replace(HOLD_CLOSE, '').replace(/\s{2,}/g, ' ').trim();
       if (blocks.FOCUS) blocks.FOCUS = blocks.FOCUS.replace(EYES_SHARP, '').replace(/\s{2,}/g, ' ').trim();
+      // Focus goes where the examples put it (5.12: Dreamina canvases, ByteDance, Higgsfield's guide): in the
+      // shot's own framing line, next to the frame, never as a line after everything. Not if they wrote a FOCUS.
+      if (blocks.FOCUS && opts.family === 'seedance' && intoLabeledBlock(out, 'FOCUS', '') === null) {
+        out = intoLabeledBlock(out, label, blocks.FOCUS);
+        delete blocks.FOCUS;
+      }
+      continue;
+    }
+    // Our own FRAMING: the focus joins it (same reason).
+    if (label === 'FRAMING' && blocks.FOCUS && opts.family === 'seedance' && intoLabeledBlock(out, 'FOCUS', '') === null) {
+      blocks.FRAMING = `${t} ${blocks.FOCUS}`;
+      delete blocks.FOCUS;
+      const merged0 = intoLabeledBlock(out, label, blocks.FRAMING);
+      if (merged0 === null) extra.push(`${label} ${blocks.FRAMING}`);
+      else out = merged0;
       continue;
     }
     const merged = intoLabeledBlock(out, label, t);

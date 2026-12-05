@@ -20,7 +20,8 @@ test('look: each model gets it in its place', () => {
   // Block mode (docs/ux/43 §3, 44 §C): the user's text stays, the look below in labelled blocks.
   const seed = renderLook('Subject: a woman\nCamera: medium shot', look, { kind: 'video', memo: memos.seedance, ratio: '16:9' });
   assert.match(seed, /^Subject: a woman\nCamera: medium shot\. Start from exactly the camera angle, camera height and shot size the prompt describes\. Slow dolly-in toward the subject\.$/m, 'the user\'s Camera: block gets the frame lock and the move');
-  assert.match(seed, /^FOCUS Shallow depth of field: the subject is sharp; the background is clearly soft/m, 'f/2.8 sits between f/2 and f/4 on Seedance (Codex x80)');
+  assert.match(seed, /^FRAMING Waist-up shot\..* Natural depth of field: the subject is sharp; the background is only slightly soft/m, 'Seedance: focus from the optics (35 mm film, 50 mm, f/2.8, waist-up ≈ 0.4 %), inside the framing line (5.12)');
+  assert.doesNotMatch(seed, /^FOCUS /m);
   assert.match(seed, /^STYLE Soft highlight roll-off.*Oval out-of-focus highlights in the background, slight softening at the frame corners, slightly muted colours\. Warm low golden-hour.*1970s period/m);
   assert.match(seed, /^TECH Shot on 35mm motion-picture colour negative film\. The picture fills the whole 16:9 frame edge to edge, no black bars, no border, no pillarbox or letterbox, square corners\.$/m);
   const kling = renderLook('A woman walks.', look, { kind: 'video', memo: memos.kling });
@@ -225,8 +226,13 @@ test('block mode (docs/ux/43 §3, 44 §C): FRAMING from shot size or focal, user
   assert.doesNotMatch(an, /\blens\b|50\s?mm/i);
   // Seedance: four focus steps (optics round 1, 4.12); Kling keeps three.
   const sd = (look) => renderLook('A.', cleanLook(look), { kind: 'video', memo: memos.seedance, ratio: '16:9' });
-  assert.match(sd({ on: true, aperture: 'f/1.4' }), /^FOCUS Shallow depth of field, wide aperture: the subject stays sharp/m);
-  assert.match(sd({ on: true, aperture: 'f/2.8' }), /^FOCUS Shallow depth of field: the subject is sharp; the background is clearly soft/m);
+  // Seedance (5.12): the blur the optics give — default 35 mm, waist-up, modern: f/1.4 ≈ 0.9 % soft, f/2.8 ≈ 0.45 % slight.
+  assert.match(sd({ on: true, aperture: 'f/1.4' }), /^FOCUS Shallow focus: the subject is sharp; the background is clearly soft/m);
+  assert.match(sd({ on: true, aperture: 'f/2.8' }), /^FOCUS Natural depth of field: the subject is sharp; the background is only slightly soft/m);
+  assert.match(sd({ on: true, focal: 85, aperture: 'f/1.4' }), /^FRAMING Head-and-shoulders shot\..*Aperture wide open, very thin focus/m, 'close + long + wide open: dissolved, inside FRAMING');
+  assert.match(sd({ on: true, camera: 'super-8', focal: 50, aperture: 'f/1.4' }), /Natural depth of field/, 'a small film frame barely blurs even at f/1.4');
+  assert.match(sd({ on: true, focal: 24, aperture: 'f/1.4' }), /^FRAMING Full-body shot\..*Natural depth of field/m);
+  assert.match(sd({ on: true, focal: 50, aperture: 'f/11' }), /Deep focus: everything from the subject to the far background is sharp\./);
   // Lexicon v1 (4.12): perspective in words for wide and long focal lengths, none for 35/50; never mm.
   assert.match(sd({ on: true, focal: 24 }), /^FRAMING Full-body shot\..*Wide-angle perspective: the camera is close to the subject/m);
   assert.match(sd({ on: true, focal: 135 }), /^FRAMING Face close-up\..*Telephoto perspective: the camera is far from the subject/m);
@@ -248,10 +254,10 @@ test('block mode (docs/ux/43 §3, 44 §C): FRAMING from shot size or focal, user
   assert.doesNotMatch(sd({ on: true, camera: 'film-35', lens: 'anamorphic' }), /barrel/i);
   assert.doesNotMatch(k('A.', { on: true, camera: 'dv', lens: 'anamorphic' }), /slight barrel/i);
   // Face close-up: the eyes stay sharp.
-  assert.match(sd({ on: true, focal: 135, aperture: 'f/1.4' }), /^FOCUS .*Both eyes stay sharp\./m);
+  assert.match(sd({ on: true, focal: 135, aperture: 'f/1.4' }), /^FRAMING Face close-up\..*Both eyes stay sharp\./m);
   assert.doesNotMatch(sd({ on: true, focal: 50, aperture: 'f/1.4' }), /Both eyes/);
   assert.match(sd({ on: true, aperture: 'f/4' }), /^FOCUS Natural depth of field/m);
-  assert.match(sd({ on: true, aperture: 'f/11' }), /^FOCUS Deep focus\./m);
+  assert.match(sd({ on: true, aperture: 'f/11' }), /^FOCUS Deep focus/m);
   assert.match(sd({ on: true, camera: 'super-8' }), /^TECH Super 8 film look, filmed in widescreen\./m);
   assert.match(renderLook('A.', cleanLook({ on: true, camera: 'dv' }), { kind: 'video', memo: memos.seedance, ratio: '9:16' }), /^TECH Early-2000s consumer MiniDV camcorder look\. The picture fills the whole 9:16 frame/m, 'no widescreen in portrait');
   assert.equal(sd({ on: true, lens: 'clean' }), 'A.', 'Clean (the Studio default) alone adds nothing, no frame lock either');
@@ -335,4 +341,26 @@ test('person / object / not set (docs/ux/50 §4, 51 §3): focal default follows 
   const client = lookForClient({ framing: true });
   assert.equal(client.focalObjects[85], 'about three quarters of the frame');
   assert.ok(client.subjectWords.person.includes('woman') && client.subjectWords.object.includes('glass'));
+});
+
+test('depth of field from the optics (5.12): shot size, focal, aperture, frame size; focus inside the author\'s Framing line', async () => {
+  const { blurShare, dofLevel, shotFromText, renderLook: rl, cleanLook: cl, DOF_PLACE } = await import('../src/look.js');
+  const lvl = (o) => dofLevel(blurShare(o)).id;
+  assert.equal(lvl({ focal: 50, n: 1.4, shot: 'waist' }), 'soft');
+  assert.equal(lvl({ focal: 50, n: 4, shot: 'waist' }), 'slight');
+  assert.equal(lvl({ focal: 50, n: 11, shot: 'waist' }), 'sharp');
+  assert.equal(lvl({ focal: 85, n: 1.4, shot: 'face' }), 'dissolved');
+  assert.equal(lvl({ focal: 24, n: 1.4, shot: 'full' }), 'slight');
+  assert.ok(blurShare({ focal: 85, n: 1.4, shot: 'waist' }) > blurShare({ focal: 50, n: 1.4, shot: 'waist' }), 'same frame, longer focal: more blur');
+  assert.ok(blurShare({ focal: 50, n: 1.4, shot: 'waist', camera: 'phone' }) < 0.25, 'a phone barely blurs');
+  assert.equal(shotFromText('Subject: x\nFraming: CLOSE-UP, 85mm, head and shoulders'), 'head-shoulders');
+  assert.equal(shotFromText('Framing: waist-up shot'), 'waist');
+  const memo = loadMemos().find((m) => m.id === 'seedance');
+  const txt = '@Image1 is the woman. @Image2 is the ramen shop.\nSubject: the woman.\nFraming: waist-up shot, central composition.\nCamera: eye-level, locked-off.\nSound: ambience.';
+  const out = rl(txt, cl({ on: true, camera: 'modern', focal: 50, aperture: 'f/1.4' }), { kind: 'video', memo });
+  assert.match(out, /^Framing: waist-up shot, central composition\. Shallow focus: .* out-of-focus background\.$/m, 'in the author\'s Framing line, with the place line (references named)');
+  assert.doesNotMatch(out, /^FOCUS /m);
+  assert.ok(!rl('A woman eats.', cl({ on: true, focal: 50, aperture: 'f/1.4' }), { kind: 'video', memo }).includes(DOF_PLACE), 'no references, no place line');
+  const close = rl(txt.replace('waist-up shot', 'head-and-shoulders shot'), cl({ on: true, camera: 'modern', focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo });
+  assert.match(close, /^Framing: head-and-shoulders shot.*very thin focus/m, 'the author\'s frame decides the blur, not the focal default');
 });

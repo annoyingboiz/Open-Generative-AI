@@ -104,3 +104,8 @@ test('texture: digital noise (Modern, Phone) — per pixel, shadows, more at nig
   await applyTexture(src, dst, 'noise', 60, info);
   assert.equal((await videoInfo(dst)).width, 640);
 });
+
+test('texture: digital noise is weaker on a smaller picture, not coarser', () => {
+  const amp = (h) => Number(textureGraph('noise', 60, { width: Math.round(h * 16 / 9), height: h, fps: 24 }).graph.match(/noise=c0s=(\d+)/)[1]);
+  assert.ok(amp(480) < amp(720) && amp(720) < amp(1080));
+});

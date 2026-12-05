@@ -200,7 +200,9 @@ export function textureGraph(preset, strength, info, mods = null) {
   }
 
   if (p.noise) {
-    const amp = r2(p.noise.amp * s);
+    // Sensor noise is per pixel of the sensor: a smaller picture averages several sensor pixels into one, so its
+    // noise is weaker (σ in proportion to the picture size; tuned at 720 lines), never coarser.
+    const amp = r2(p.noise.amp * s * Math.max(0.5, Math.min(1.5, k)));
     const [nn, g] = [label(), label()];
     const chroma = Math.round(Math.min(30, amp * 1.6));
     chains.push(`color=c=0x808080:s=${w}x${h}:r=${fps},format=yuv420p,noise=c0s=${Math.min(100, Math.round(amp * 1.7))}:c0f=t:c1s=${chroma}:c1f=t:c2s=${chroma}:c2f=t,gblur=sigma=${r2(0.4 * k)}[${nn}]`);

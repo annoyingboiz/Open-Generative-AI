@@ -73,6 +73,7 @@ test('each model gets the target in its own terms', () => {
   assert.equal(videoUpscaleBody('atlas', 'tencent/video/upscaler', { video_url: 'v', target: '4k' }, info).template, 'seedance2-enhance-4k');
   assert.equal(videoUpscaleBody('atlas', 'tencent/video/upscaler', { video_url: 'v', target: '4k' }, info).resolution, '4k');
   assert.equal(videoUpscaleBody('atlas', 'tencent/video/upscaler', { video_url: 'v', target: '2k' }, info).resolution, '1440p');
+  assert.equal(videoUpscaleBody('atlas', 'tencent/video/upscaler', { video_url: 'v', target: '4k' }, { ...info, fps: 23.976 }).fps, 24, 'a whole number, the source rate');
   assert.throws(() => videoUpscaleBody('atlas', 'google/gemini-omni-1.2-flash/video-upscale', { video_url: 'v', target: '2k' }, info), /can't make 2K/);
   const gm = videoUpscaleBody('atlas', 'google/gemini-omni-1.2-flash/video-upscale', { video_url: 'v', target: '4k' }, info);
   assert.equal(gm.video, 'v');

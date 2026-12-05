@@ -139,8 +139,9 @@ export function videoUpscaleBody(providerId, endpoint, body = {}, info = null) {
       break;
     }
     case 'tencent':
-      // Atlas now refuses it without `resolution` (720p / 1080p / 1440p / 4k — 5.12 test), though its page lists only `template`.
-      Object.assign(out, { video_url: src, template: `${pick('style')}-enhance-${target}`.replace('restore-enhance', 'restore').replace('smallface-enhance', 'smallface'), resolution: { '1080p': '1080p', '2k': '1440p', '4k': '4k' }[target] });
+      // Atlas now refuses it without `resolution` (720p / 1080p / 1440p / 4k) and a whole-number `fps` (1–100) — 5–6.12
+      // tests — though its page lists only `template` and calls fps optional. fps: the source's own rate.
+      Object.assign(out, { video_url: src, template: `${pick('style')}-enhance-${target}`.replace('restore-enhance', 'restore').replace('smallface-enhance', 'smallface'), resolution: { '1080p': '1080p', '2k': '1440p', '4k': '4k' }[target], fps: Math.max(1, Math.min(100, Math.round(Number(info?.fps) || 24))) });
       break;
     case 'gemini-omni':
       if (info) {

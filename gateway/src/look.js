@@ -568,7 +568,7 @@ export function reshootPrompt(look, { ratio = null, ref = '@img1', subject = nul
 
 // opts.framed: a video made from a start frame (§4): no camera, lens or aperture
 // words; KEEP_FRAME instead. opts.ratio: the ratio sent (for the fill-frame line).
-export function renderLook(prompt, look, { kind = 'video', memo = null, framed = false, ratio = null, keepFirstLine = false } = {}) {
+export function renderLook(prompt, look, { kind = 'video', memo = null, framed = false, ratio = null, keepFirstLine = false, directed = false } = {}) {
   const raw = String(prompt ?? '');
   if (!look) return raw;
   const family = memo?.id || null;
@@ -635,7 +635,7 @@ export function renderLook(prompt, look, { kind = 'video', memo = null, framed =
   }
 
   // Block mode (Kling, Seedance): the user's text as it is, the look in labelled blocks below.
-  if (rule.place === 'labeled' && kind === 'video') return labeledLook(text, look, { family, framing: rule.framing, framed: fromFrame, ratio, words: w, motionLine, keepFirstLine });
+  if (rule.place === 'labeled' && kind === 'video') return labeledLook(text, look, { family, framing: rule.framing, framed: fromFrame, ratio, words: w, motionLine, keepFirstLine, directed });
 
   let out = camText ? placeCamera(text, camText) : text;
   // Any other model: the camera's sentence goes where its camera words go, before the lens and move.
@@ -778,6 +778,8 @@ export const PHONE_FROM_FRAME = 'Handheld. The video is filmed on a phone held i
 
 function labeledLook(text, look, opts) {
   const blocks = lookBlocks(look, { ...opts, userText: text });
+  // Auto-direct wrote the optics with the scene's own objects (5.12): ours would repeat them in general words.
+  if (opts.directed && opts.family === 'seedance') delete blocks.FOCUS;
   let out = String(text || '').replace(/\s+$/, '');
   const extra = [];
   // The user's own CAMERA block (e.g. "Slow dolly out"): our "never moves back" line could contradict it.
@@ -804,7 +806,7 @@ function labeledLook(text, look, opts) {
         // Their framing already says how the focus looks (written by hand or by Adapt with the scene's own objects):
         // ours would repeat it in general words. Same for the camera distance.
         const theirs = (String(text).split('\n').find((x) => /^\s*framing\s*:/i.test(x)) || '');
-        if (/\b(focus|out-of-focus|bokeh|blur|blurred|blurry|defocus|depth of field)\b/i.test(theirs)) delete blocks.FOCUS;
+        if (opts.directed || /\b(focus|out-of-focus|bokeh|blur|blurred|blurry|defocus|depth of field|sharp|soft|softens?|melts?|discs?)\b/i.test(theirs)) delete blocks.FOCUS;
         else {
           if (/\b(metres?|meters?) (?:away )?from\b/i.test(theirs)) blocks.FOCUS = blocks.FOCUS.replace(/The camera is about [^.]+ from the subject\. ?/, '');
           out = intoLabeledBlock(out, label, blocks.FOCUS);

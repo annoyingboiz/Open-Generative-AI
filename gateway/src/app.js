@@ -916,7 +916,7 @@ export async function buildApp(config, { logger = true } = {}) {
   // lens, focal, aperture, filter, era, light, move) in this model's words and
   // place (src/look.js, memo frontmatter "look"). With a start frame: no camera,
   // lens or aperture words (handoff 17, §4). `body`: the studio body (start frame, ratio).
-  function finalPrompt(resolved, prompt, rawLook, body = {}) {
+  function finalPrompt(resolved, prompt, rawLook, body = {}, { directed = false } = {}) {
     const variant = resolved?.variant;
     const look = cleanLook(rawLook);
     if (!variant || !look || variant.model?.hasPrompt === false) return { prompt, look: null, memo: null };
@@ -925,7 +925,7 @@ export async function buildApp(config, { logger = true } = {}) {
     const framed = hasStartFrame(variant, body);
     // Seedance 2.5 frames inside the references: the studio's first line names the frames (L42-L45) and stays first.
     const keepFirstLine = Boolean(framed && variant.model?.dzFramesAsRefs);
-    return { prompt: renderLook(prompt, look, { kind: variant.kind, memo, framed, keepFirstLine, ratio: body.aspect_ratio || body.ratio || null }), look, memo, framed };
+    return { prompt: renderLook(prompt, look, { kind: variant.kind, memo, framed, keepFirstLine, directed, ratio: body.aspect_ratio || body.ratio || null }), look, memo, framed };
   }
 
   function providerBodyFor(resolved, providerId, modelId, body) {
@@ -1143,6 +1143,7 @@ export async function buildApp(config, { logger = true } = {}) {
         // own objects. Seedance video only (the optics are tuned there); plain text prompts only. A failure keeps the
         // typed prompt (the engine words still go on) and is noted on the job.
         const fam = resolved.variant?.family;
+        let directedOk = false;
         if (dz.direct && typeof dz.direct === 'object' && dz.direct.on === true && resolved.variant?.kind === 'video' && typedPrompt && typedPrompt.trim() && !/^\s*[{[]/.test(typedPrompt)
           && adapter.memoFor(fam, 'video')?.id === 'seedance' && !hasStartFrame(resolved.variant, requestBody)) {
           const t0 = Date.now();
@@ -1153,13 +1154,14 @@ export async function buildApp(config, { logger = true } = {}) {
             if (r?.prompt && !(r.lostTags || []).length) {
               if (meta) meta.directed = { from: typedPrompt.slice(0, 8000), llm: r.llm || null, ms: Date.now() - t0, optics: r.optics || null, missing: r.missing || null };
               typedPrompt = r.prompt;
+              directedOk = true;
             } else if (meta) meta.directed = { skipped: r?.lostTags?.length ? `dropped ${r.lostTags.join(', ')}` : 'empty answer' };
           } catch (error) {
             app.log.warn(`auto-direct: ${error.message}`);
             if (meta) meta.directed = { error: String(error.message || error).slice(0, 200) };
           }
         }
-        const built = finalPrompt(resolved, typedPrompt || '', dz.look, requestBody);
+        const built = finalPrompt(resolved, typedPrompt || '', dz.look, requestBody, { directed: directedOk });
         if (built.look) {
           if (built.prompt.trim()) requestBody.prompt = built.prompt;
           if (meta) meta.look = built.look;

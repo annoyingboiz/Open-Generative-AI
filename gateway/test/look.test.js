@@ -386,3 +386,12 @@ test('the author\'s framing already describes the focus: no engine focus words o
   assert.match(out2, /Aperture wide open/);
   assert.doesNotMatch(out2, /The camera is about 2 metres from the subject/, 'their distance kept, ours not repeated');
 });
+
+test('auto-directed prompt: no engine focus words at all (5.12)', async () => {
+  const { renderLook: rl, cleanLook: cl } = await import('../src/look.js');
+  const memo = loadMemos().find((m) => m.id === 'seedance');
+  const txt = 'A.\nFraming: head-and-shoulders shot; the kitchen softens into smooth shapes.\nCamera: locked-off.';
+  assert.doesNotMatch(rl(txt, cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo }), /Aperture wide open/, '"softens" counts as a focus description');
+  assert.doesNotMatch(rl('A woman eats.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo, directed: true }), /Aperture wide open|FOCUS/);
+  assert.match(rl('A woman eats.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo }), /Aperture wide open/);
+});

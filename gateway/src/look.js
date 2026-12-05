@@ -231,7 +231,9 @@ export function blurShare({ focal = 35, n, shot = 'waist', camera = 'modern', be
 // Seedance guide ("aperture wide open, thin focus … dissolved into bokeh"), the softer ones the doc form
 // (subject sharp + what the background looks like).
 export const DOF_LEVELS = [
-  { id: 'dissolved', min: 3.5, text: 'Aperture wide open, very thin focus: only the subject is sharp; everything behind dissolves completely into smooth soft colour shapes and lights into large glowing discs; nothing in the background is readable.' },
+  // "Nothing readable" made Seedance drop the place reference for a plain wall (5.12, close-up F1a/F2a): the place stays
+  // recognisable by its colours and lights.
+  { id: 'dissolved', min: 3.5, text: 'Aperture wide open, very thin focus: only the subject is sharp; everything behind melts into smooth soft colour shapes and lights into large glowing discs, the place still recognisable by its colours and lights.' },
   { id: 'strong', min: 1.6, text: 'Aperture wide open, thin focus: the subject is sharp; everything behind dissolves into soft blurry shapes and lights into large glowing discs; background details unreadable.' },
   { id: 'soft', min: 0.7, text: 'Shallow focus: the subject is sharp; the background is clearly soft, its larger shapes still read but its small details do not; small lights become soft discs.' },
   { id: 'slight', min: 0.25, text: 'Natural depth of field: the subject is sharp; the background is only slightly soft and clearly readable.' },
@@ -240,6 +242,22 @@ export const DOF_LEVELS = [
 // With a soft background the reference picture of the place (always sharp) pulls toward a sharp copy: say what to
 // take from it. Untested on its own (5.12: no measurable gain alone; part of the softest combination).
 export const DOF_PLACE = 'The place from the references keeps its layout, materials and colours, but in this shot it is the out-of-focus background.';
+// Camera distance for the frame (5.12, close-up F3: frame edges + distance gave the closest frame). Seedance reads
+// distances in words well (Higgsfield's guide: "camera 4 meters from the face"). Rounded to half a metre.
+export function cameraDistance({ focal = 35, shot = 'waist', camera = 'modern' } = {}) {
+  const crop = CROP[camera] || 1;
+  const f = focal / crop;
+  const m = (24 / crop) / ((SHOT_HEIGHT_M[shot] || 1) * 1000);
+  return Math.max(0.5, Math.round(((f * (1 + m)) / m / 1000) * 2) / 2);
+}
+const metres = (d) => (d === 1 ? 'one metre' : `${String(d).replace(/\.5$/, ' and a half').replace(/^1 and a half$/, 'one and a half')} metres`);
+// What the lens does to the blurred lights, only where the background is soft enough to show it (5.12, lens research 03).
+export const BOKEH_SHAPE = {
+  anamorphic: 'out-of-focus lights are tall vertical ovals',
+  'vintage-anamorphic': 'out-of-focus lights are tall vertical ovals with soft glowing edges',
+  'vintage-prime': 'toward the frame edges the out-of-focus lights stretch into curved cat\'s-eye shapes that swirl around the centre',
+  petzval: 'the out-of-focus background swirls in a circle around the centre of the frame',
+};
 export const dofLevel = (share) => (share == null ? null : DOF_LEVELS.find((l) => share >= l.min));
 const MODEL_STEP_UP = { soft: 'strong', strong: 'dissolved' };
 export const modelLevel = (level) => (level && MODEL_STEP_UP[level.id] ? DOF_LEVELS.find((l) => l.id === MODEL_STEP_UP[level.id]) : level);
@@ -688,7 +706,13 @@ export function lookBlocks(look, { family = null, framing = false, framed = fals
       // The model gives less blur than the words ask (5.12, 10 clips: "soft" words → slight, "strong" words → the
       // physics' soft): a soft or strong background is asked one step stronger. Slight and sharp stay as they are.
       const level = modelLevel(dofLevel(share));
-      b.FOCUS.push(level.text, ['dissolved', 'strong', 'soft'].includes(level.id) && /@(?:image|img)\d|reference/i.test(userText) ? DOF_PLACE : null);
+      const soft = ['dissolved', 'strong', 'soft'].includes(level.id);
+      const shotUsed = look.shot || shotFromText(userText) || shot || 'waist';
+      // The distance only when the focal length was chosen (it is what sets it).
+      const dist = look.focal ? `The camera is about ${metres(cameraDistance({ focal: look.focal, shot: shotUsed, camera: cam?.id || 'modern' }))} from the subject.` : null;
+      const lensId = on ? byId(LENSES, look.lens)?.id : null;
+      const shape = soft && BOKEH_SHAPE[lensId] ? `${BOKEH_SHAPE[lensId][0].toUpperCase()}${BOKEH_SHAPE[lensId].slice(1)}.` : null;
+      b.FOCUS.push(dist, level.text, shape, soft && /@(?:image|img)\d|reference/i.test(userText) ? DOF_PLACE : null);
     } else if (ap) b.FOCUS.push(FOCUS_STEPS.find((s) => ap.n <= s.max).text);
     if (family === 'seedance' && on && shot === 'face') b.FOCUS.push(EYES_SHARP);
     // Seedance drifts in angle and shot size between runs where Higgsfield holds the frame the prompt

@@ -358,9 +358,21 @@ test('depth of field from the optics (5.12): shot size, focal, aperture, frame s
   const memo = loadMemos().find((m) => m.id === 'seedance');
   const txt = '@Image1 is the woman. @Image2 is the ramen shop.\nSubject: the woman.\nFraming: waist-up shot, central composition.\nCamera: eye-level, locked-off.\nSound: ambience.';
   const out = rl(txt, cl({ on: true, camera: 'modern', focal: 50, aperture: 'f/1.4' }), { kind: 'video', memo });
-  assert.match(out, /^Framing: waist-up shot, central composition\. Aperture wide open, thin focus: .* out-of-focus background\.$/m, 'in the author\'s Framing line, with the place line (references named)');
+  assert.match(out, /^Framing: waist-up shot, central composition\. The camera is about 2 metres from the subject\. Aperture wide open, thin focus: .* out-of-focus background\.$/m, 'in the author\'s Framing line, with the place line (references named)');
   assert.doesNotMatch(out, /^FOCUS /m);
   assert.ok(!rl('A woman eats.', cl({ on: true, focal: 50, aperture: 'f/1.4' }), { kind: 'video', memo }).includes(DOF_PLACE), 'no references, no place line');
   const close = rl(txt.replace('waist-up shot', 'head-and-shoulders shot'), cl({ on: true, camera: 'modern', focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo });
   assert.match(close, /^Framing: head-and-shoulders shot.*very thin focus/m, 'the author\'s frame decides the blur, not the focal default');
+});
+
+test('optics (5.12): camera distance from frame + focal, bokeh shape per lens only when the background is soft', async () => {
+  const { cameraDistance, renderLook: rl, cleanLook: cl } = await import('../src/look.js');
+  assert.equal(cameraDistance({ focal: 85, shot: 'head-shoulders' }), 2);
+  assert.equal(cameraDistance({ focal: 24, shot: 'waist' }), 1);
+  const memo = loadMemos().find((m) => m.id === 'seedance');
+  const txt = 'A.\nFraming: head-and-shoulders shot.';
+  assert.match(rl(txt, cl({ on: true, lens: 'anamorphic', focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo }), /tall vertical ovals/);
+  assert.match(rl(txt, cl({ on: true, lens: 'vintage-prime', focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo }), /cat's-eye/);
+  assert.doesNotMatch(rl(txt, cl({ on: true, lens: 'anamorphic', focal: 85, aperture: 'f/11' }), { kind: 'video', memo }), /vertical ovals/, 'sharp background: no bokeh to shape');
+  assert.doesNotMatch(rl('A.', cl({ on: true, aperture: 'f/1.4' }), { kind: 'video', memo }), /metres from/, 'no focal chosen: no distance');
 });

@@ -384,7 +384,7 @@
    "id": "palette.warm-film",
    "area": "palette",
    "control": "Warm film",
-   "text": "warm analog film color, soft amber tones, gentle grain",
+   "text": "warm analog film color, soft amber tones",
    "status": "untested",
    "evidence": "HF reference set 4.12"
   },
@@ -504,7 +504,7 @@
    "id": "era.1970s",
    "area": "era",
    "control": "1970s",
-   "text": "1970s period: warm faded film color, soft grain, period costumes, cars and interiors",
+   "text": "1970s period: warm faded film color, period costumes, cars and interiors",
    "status": "untested",
    "evidence": "HF reference set 4.12"
   },

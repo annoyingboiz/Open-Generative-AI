@@ -31,15 +31,24 @@ export const TEXTURE_LENSES = ['anamorphic', 'vintage-anamorphic', 'vintage-prim
 const r2 = (x) => Math.round(x * 100) / 100;
 const even = (x) => Math.max(2, Math.round(x / 2) * 2);
 
-// Film formats. grain: luma grain amplitude (8-bit levels, σ, at mid-grey, strength 60);
-// size: grain clump size in pixels on a 720-line picture (frame size relative to Super 35).
+// Film formats (measured against real scans at 720 lines, docs/research/server-look/08 and 10).
+// grain: luma grain amplitude (8-bit levels at mid-grey, strength 60); size: grain clump size in pixels on a
+// 720-line picture, a share of the frame (clumps grow with the picture, so the look is the same at any size);
+// chroma: share of colour grain (tuned so colour/brightness grain in the 8-bit file is ≈1.0 on 35 mm, ≈1.3 on 16 mm,
+// ≈1.2 on Super 8, as measured on real scans: the three dye layers grain on their own);
+// flicker: frame-to-frame brightness wobble (σ of the frame mean, share of it: real 35 mm ≈ 0.3 %, 16 mm ≈ 0.5 %,
+// Super 8 1–2 %); halation: the red ring around
+// the brightest points (none on 35 mm negative — its anti-halation layer — strong on 16 mm and Super 8).
 const FILM = {
-  '35mm': { grain: 6.5, size: 1.0 },
-  '16mm': { grain: 7.5, size: 1.6 },
-  '8mm': { grain: 7, size: 2.3 },
+  '35mm': { stock: { day: 0.85, night: 1.25 }, grain: 5.0, size: 1.8, chroma: 0.63, flicker: 0.003, halation: { opacity: 0.12, sigma: 3, threshold: 0.8 } },
+  '16mm': { stock: { day: 0.75, night: 1.4 }, grain: 5.2, size: 2.1, chroma: 0.68, flicker: 0.005, halation: { opacity: 0.75, sigma: 3.5, threshold: 0.78 } },
+  '8mm': { stock: { day: 0.85, night: 1.7 }, grain: 6.85, size: 2.6, chroma: 0.53, flicker: 0.015, halation: { opacity: 0.55, sigma: 4, threshold: 0.78 } },
 };
-// Night / tungsten scenes are shot on fast stock (500T): coarser; daylight scenes on 50D/250D: finer.
-const STOCK = { day: 0.8, night: 1.15 };
+// stock: night / tungsten scenes are shot on fast stock (200T/500T), daylight scenes on 50D/250D. Measured: Super 8
+// 500T/200T reach ×1.7–1.8 of 50D; on 35 mm 500T is only a little grainier than 250D (modern T-grain stock).
+// Fast stock also halates more.
+const STOCK = { day: 1, night: 1 }; // the light names a stock (look.js); the amounts are per format (FILM.stock)
+const STOCK_HALATION = { day: 0.85, night: 1.6 };
 
 // Effects that move with time use the frame number n (expressions are evaluated per frame).
 // "Random" weave: two sines of unrelated speeds, steady enough to read as a film gate.
@@ -57,8 +66,18 @@ const HASH = 'abs(mod(sin(X*12.9898+Y*78.233+N*37.719)*43758.5453,1))';
 // Back to the source rate after 18 fps: NTSC rates exactly (videoInfo rounds 24000/1001 to 23.98).
 const rational = (fps) => ({ 23.98: '24000/1001', 29.97: '30000/1001', 59.94: '60000/1001' }[Math.round(fps * 100) / 100] || String(fps));
 
+// Flicker as hue's brightness (eq moves brightness in coarse steps of ~3.6 levels; hue in steps of 1 level ≈ 1 % of
+// a mid-grey mean). Below one level: some frames ±1 level, as often as the σ asks; above: an even spread.
+const flickerExpr = (sigma) => {
+  const lv = sigma * 100;
+  if (!(lv > 0.05)) return null;
+  if (lv < 0.9) { const pr = Math.min(0.5, lv * lv / 2).toFixed(3); return `hue=b='0.02*(gt(random(1),1-${pr})-lt(random(0),${pr}))'`; }
+  return `hue=b='${(lv / 16.4).toFixed(4)}*(random(1)*2-1)'`;
+};
+
 const clean = (mods) => ({
   lens: TEXTURE_LENSES.includes(mods?.lens) ? mods.lens : null,
+  digital: mods?.digital === 'phone' ? 'phone' : null,
   stock: STOCK[mods?.stock] ? mods.stock : null,
 });
 
@@ -68,7 +87,7 @@ export function textureProfile(preset, strength, mods) {
   if (!TEXTURE_PRESETS.includes(preset) || !(s > 0)) return null;
   const m = clean(mods);
   const film = FILM[preset] || null;
-  const stock = film && m.stock ? STOCK[m.stock] : 1;
+  const stock = film && m.stock ? film.stock[m.stock] : 1;
   // Vignette (vignette filter angle): only here, never in the prompt (5.12, Denis): the model draws a projector
   // gate (black rounded sides) at random instead of a lens falloff. One: the strongest of camera and lens.
   // Super 8 near Higgsfield's corners (corner/centre ≈ 0.85 in the matrix), 16 mm gentle.
@@ -78,13 +97,20 @@ export function textureProfile(preset, strength, mods) {
   // Halation: only on film, the film's own faint halo (35 mm negative keeps it tight: remjet). The Diffusion /
   // Halation filter's glow is the model's (5.12, Denis: its words give the visible red halo; the server one
   // barely showed and doubled it).
-  const halation = film ? (preset === '35mm' ? { opacity: 0.22, sigma: 5, threshold: 0.75 } : { opacity: 0.12, sigma: 6, threshold: 0.78 }) : null;
+  const halation = film ? { ...film.halation, opacity: film.halation.opacity * (m.stock ? STOCK_HALATION[m.stock] : 1) } : null;
   return {
     s,
-    grain: film ? { amp: film.grain * stock, size: film.size * (m.stock === 'night' ? 1.15 : 1) } : null,
+    grain: film ? { amp: film.grain * stock, size: film.size * (m.stock === 'night' ? 1.15 : 1), chroma: film.chroma } : null,
+    flicker: film ? film.flicker : 0,
     // Digital sensor noise: per pixel (slightly soft after demosaicing), strongest in the shadows, more at night
     // (high ISO), a little colour noise. Not film grain: no clumps, no mid-tone peak.
-    noise: preset === 'noise' ? { amp: 3.2 * (m.stock === 'night' ? 1.4 : m.stock === 'day' ? 0.8 : 1) } : null,
+    // Tape / camcorder noise (measured, atlas 08): not per pixel — the camera's chain blurs it to clumps of 1.4–2 px on a
+    // 720-line picture; VHS has weak brightness noise and strong colour noise, DV moderate noise of both.
+    tape: preset === 'dv' ? { amp: 4.2, size: 2.6, chroma: 0.25 } : preset === 'vhs' ? { amp: 3.2, size: 2.1, chroma: 2.8, smear: 6 } : null,
+    // Modern matches a large-sensor camera at high ISO (A7S III: σ 1.8–5.2, measured). A phone's noise is far weaker
+    // and smeared by its noise reduction (iPhone night: σ 0.6–1.7, clumps 0.8–1.4 px): its look is sharpening, HDR and
+    // lifted shadows — the model's words — not noise.
+    noise: preset === 'noise' ? { amp: (m.digital === 'phone' ? 2.4 : 3.2) * (m.stock === 'night' ? 1.4 : m.stock === 'day' ? 0.8 : 1), blur: m.digital === 'phone' ? 0.75 : 0.4 } : null,
     halation,
     // Glow of the filter and of vintage lenses: in the prompt only (their words already ask for it; no double).
     mist: null,
@@ -105,6 +131,9 @@ export function textureGraph(preset, strength, info, mods = null) {
   const h = even(info.height);
   const fps = Number(info.fps) > 0 ? Number(info.fps) : 24;
   const k = Math.min(w, h) / 720; // pixel effects scale with the picture (tuned at 720p)
+  // Colour noise survives the 4:2:0 colour halving better on big clumps (a big picture): the same share reads stronger
+  // as the picture grows (colour/brightness 1.0 at 720p → 1.8 at 4K, measured). Scaled so it stays put.
+  const cfix = Math.pow(k, -0.25);
   const chains = [];
   let n = 0;
   const label = () => `t${n++}`;
@@ -159,15 +188,16 @@ export function textureGraph(preset, strength, info, mods = null) {
     const sd = Math.min(1, Math.min(720 / w, 480 / h));
     const share = 1 - (1 - sd) * Math.min(1, s);
     main.push(...(share < 0.98 ? [`scale=${even(w * share)}:${even(h * share)}:flags=area`, 'format=yuv411p', 'format=yuv420p', `scale=${w}:${h}:flags=bicubic`] : ['format=yuv411p', 'format=yuv420p']),
-      `curves=all='0/0 ${r2(0.86 - 0.04 * Math.min(s, 1.5))}/0.95 0.93/1 1/1'`,
-      `unsharp=5:5:${r2(1.6 * Math.min(s, 1.6))}:5:5:0`,
-      `noise=c0s=${r2(7 * s)}:c0f=t:c1s=${r2(3 * s)}:c1f=t:c2s=${r2(3 * s)}:c2f=t`);
+      // Highlights clip hard and flat (the camcorder's knee), the main mark of DV next to its colour.
+      `curves=all='0/0 ${r2(0.8 - 0.04 * Math.min(s, 1.5))}/0.94 ${r2(0.88 - 0.03 * Math.min(s, 1.5))}/1 1/1'`,
+      `unsharp=5:5:${r2(1.6 * Math.min(s, 1.6))}:5:5:0`);
   } else if (preset === 'vhs') {
     // ≈240 lines of brightness, colour far softer and late (bleeds right), edge ringing, tape noise, faint lines.
     const lines = even(Math.max(240, w * (1 - (1 - 330 / 1280) * Math.min(s, 1.3))));
     main.push(`scale=${lines}:${h}:flags=area`, `unsharp=3:3:${r2(0.9 * Math.min(s, 1.5))}:3:3:0`, 'format=yuv410p', 'format=yuv420p', `scale=${w}:${h}:flags=bicubic`,
       `chromashift=cbh=${Math.round(4 * s * k)}:crh=${Math.round(4 * s * k)}`,
-      `noise=c0s=${r2(11 * s)}:c0f=t:c1s=${r2(5 * s)}:c1f=t:c2s=${r2(5 * s)}:c2f=t`,
+      // Colour smeared sideways far more than brightness (VHS colour ≈ 40 lines): a wide horizontal blur on U and V only.
+      `gblur=sigma=${r2(5 * Math.min(s, 1.5) * k)}:sigmaV=${r2(0.4 * k)}:planes=6`,
       `drawgrid=w=iw:h=${Math.max(2, Math.round(3 * k))}:t=1:c=black@${r2(Math.min(0.3, 0.08 * s))}`);
   }
   if (p.vignette > 0) main.push(`vignette=angle=${r2(Math.min(1.1, p.vignette * Math.min(s, 1.5)))}`);
@@ -187,15 +217,31 @@ export function textureGraph(preset, strength, info, mods = null) {
     const gw = even(w / size);
     const gh = even(h / size);
     const rate = preset === '8mm' ? 18 : fps;
-    // Scaling up averages the noise down by about the clump size; make it back up so the strength holds.
-    const amp = r2(p.grain.amp * s * Math.min(3, Math.sqrt(size)) * 1.35 * fade);
+    // Scaling the clump noise up smooths it by a fixed share (bicubic: σ × 0.82 for any ratio above ~1.3), so it is
+    // made back up by that share. Not by the clump size: that grows with the picture and made 4K grain three times
+    // stronger than 720p (atlas 09) — the same strength must look the same at any size.
+    const amp = r2(p.grain.amp * s * (size > 1.15 ? 1.21 : 1) * fade);
     const [gn, g] = [label(), label()];
     // Colour grain (dye clouds): its own noise at the same clump size and timing, far weaker than the brightness grain.
-    const chroma = Math.round(Math.min(40, amp * 0.5));
-    chains.push(`color=c=0x808080:s=${gw}x${gh}:r=${rate},format=yuv420p,noise=c0s=${Math.min(100, Math.round(amp * 1.7))}:c0f=t:c1s=${chroma}:c1f=t:c2s=${chroma}:c2f=t,scale=${w}:${h}:flags=bicubic${size < 1.3 ? `,gblur=sigma=${r2(0.45 * k)}` : ''}[${gn}]`);
+    // Colour noise as strong as the brightness noise, scaled in the table below (the noise filter rounds weak strengths
+    // to almost nothing, which made colour grain jump between none and too much).
+    const chroma = Math.min(100, Math.round(amp * 1.7));
+    chains.push(`color=c=0x808080:s=${gw}x${gh}:r=${rate},format=yuv444p,noise=c0s=${Math.min(100, Math.round(amp * 1.7))}:c0f=t:c1s=${chroma}:c1f=t:c2s=${chroma}:c2f=t,scale=${w}:${h}:flags=bicubic${size < 1.3 ? `,gblur=sigma=${r2(0.45 * k)}` : ''},format=yuv420p[${gn}]`);
     // x: the picture, y: the grain (brightness mean 126, colour 128). T: the picture's brightness 0–1 on a TV-range scale.
     const T = 'clip((x-16)/219,0,1)';
-    chains.push(`[${cur}][${gn}]lut2=c0='clip(x+(y-126)*0.6*(0.3+2.8*${T}*(1-${T})),0,255)':c1='clip(x+(y-128)*0.25,0,255)':c2='clip(x+(y-128)*0.25,0,255)':shortest=1[${g}]`);
+    chains.push(`[${cur}][${gn}]lut2=c0='clip(x+(y-126)*0.6*(0.3+2.8*${T}*(1-${T})),0,255)':c1='clip(x+(y-128)*${r2(0.6 * p.grain.chroma * cfix)},0,255)':c2='clip(x+(y-128)*${r2(0.6 * p.grain.chroma * cfix)},0,255)':shortest=1[${g}]`);
+    cur = g;
+  }
+
+  if (p.tape) {
+    const size = Math.max(1, p.tape.size * k);
+    const amp = r2(p.tape.amp * s * (size > 1.15 ? 1.21 : 1));
+    const [tn, g] = [label(), label()];
+    chains.push(`color=c=0x808080:s=${even(w / size)}x${even(h / size)}:r=${fps},format=yuv444p,noise=c0s=${Math.min(100, Math.round(amp * 1.7))}:c0f=t:c1s=${Math.min(100, Math.round(amp * 1.7))}:c1f=t:c2s=${Math.min(100, Math.round(amp * 1.7))}:c2f=t,scale=${w}:${h}:flags=bicubic${p.tape.smear ? `,gblur=sigma=${r2(p.tape.smear * k)}:sigmaV=${r2(0.5 * k)}:planes=6` : ''},format=yuv420p[${tn}]`);
+    // A little more in the shadows than in the highlights (the signal is weaker there); colour noise by its own share
+    // (on VHS smeared sideways into streaks, like the colour itself).
+    const T = 'clip((x-16)/219,0,1)';
+    chains.push(`[${cur}][${tn}]lut2=c0='clip(x+(y-126)*0.6*(1.15-0.4*${T}),0,255)':c1='clip(x+(y-128)*${r2(0.6 * p.tape.chroma * cfix)},0,255)':c2='clip(x+(y-128)*${r2(0.6 * p.tape.chroma * cfix)},0,255)':shortest=1[${g}]`);
     cur = g;
   }
 
@@ -205,7 +251,7 @@ export function textureGraph(preset, strength, info, mods = null) {
     const amp = r2(p.noise.amp * s * Math.max(0.5, Math.min(1.5, k)));
     const [nn, g] = [label(), label()];
     const chroma = Math.round(Math.min(30, amp * 1.6));
-    chains.push(`color=c=0x808080:s=${w}x${h}:r=${fps},format=yuv420p,noise=c0s=${Math.min(100, Math.round(amp * 1.7))}:c0f=t:c1s=${chroma}:c1f=t:c2s=${chroma}:c2f=t,gblur=sigma=${r2(0.4 * k)}[${nn}]`);
+    chains.push(`color=c=0x808080:s=${w}x${h}:r=${fps},format=yuv420p,noise=c0s=${Math.min(100, Math.round(amp * 1.7))}:c0f=t:c1s=${chroma}:c1f=t:c2s=${chroma}:c2f=t,gblur=sigma=${r2(p.noise.blur * k)}[${nn}]`);
     // Shadows carry the noise (a sensor's read noise shows where the signal is low), highlights nearly clean.
     const T = 'clip((x-16)/219,0,1)';
     chains.push(`[${cur}][${nn}]lut2=c0='clip(x+(y-126)*(0.25+1.6*(1-${T})*(1-${T})),0,255)':c1='clip(x+(y-128)*0.5,0,255)':c2='clip(x+(y-128)*0.5,0,255)':shortest=1[${g}]`);
@@ -215,7 +261,7 @@ export function textureGraph(preset, strength, info, mods = null) {
   if (preset === '8mm') {
     // Flicker, gate weave, then moving dust and scratches (made here, new every frame — never in the picture model).
     const pw = label();
-    chains.push(`[${cur}]eq=brightness='${r2(0.03 * s)}*(random(1)*2-1)':eval=frame,${weave(2 * s * k, w, h).join(',') || 'null'}[${pw}]`);
+    chains.push(`[${cur}]${[flickerExpr(p.flicker * s), ...weave(2 * s * k, w, h)].filter(Boolean).join(',') || 'null'}[${pw}]`);
     const dw = even(w / 6);
     const dh = even(h / 6);
     chains.push(`color=c=black:s=${dw}x${dh}:r=18,format=gray,geq=lum='if(lt(${HASH},${(0.0005 * s).toFixed(5)}),255,0)',scale=${w}:${h}:flags=bilinear,gblur=sigma=${r2(1.1 * k)}[dust]`);
@@ -225,9 +271,11 @@ export function textureGraph(preset, strength, info, mods = null) {
     chains.push(`[${pw}][dirt]blend=all_mode=screen:shortest=1:c0_opacity=${r2(Math.min(1, 0.85 * s))}:c1_opacity=0:c2_opacity=0,fps=${rational(fps)}[out]`);
     return { graph: chains.join(';'), out: '[out]' };
   }
-  if (preset === '16mm') {
+  if (preset === '16mm' || preset === '35mm') {
+    // A faint flicker (16 mm ≈ 0.5 %, 35 mm ≈ 0.3 % of the mean, measured) and on 16 mm the gate weave.
     const o = label();
-    chains.push(`[${cur}]${weave(1 * s * k, w, h).join(',') || 'null'}[${o}]`);
+    const wv = preset === '16mm' ? weave(1 * s * k, w, h).join(',') : '';
+    chains.push(`[${cur}]${[flickerExpr(p.flicker * s), wv].filter(Boolean).join(',') || 'null'}[${o}]`);
     cur = o;
   }
   if (preset === 'vhs') {

@@ -85,9 +85,45 @@ test('texture: 8mm returns to an NTSC rate exactly; the anamorphic point mask wo
   assert.equal((g.match(/erosion/g) || []).length, 6, 'a fixed number of passes, whatever the size');
 });
 
-test('texture: 35 mm grain at 480p is weaker, not coarser (a clump is smaller than a pixel)', () => {
-  const amp = (h) => Number(textureGraph('35mm', 60, { width: Math.round(h * 16 / 9), height: h, fps: 24 }).graph.match(/noise=c0s=(\d+)/)[1]);
-  assert.ok(amp(480) < amp(720), `480p ${amp(480)} < 720p ${amp(720)}`);
+test('texture: film grain has the same strength at 720p, 1080p and 4K (it grew ×3 with the picture: atlas 09)', () => {
+  for (const preset of ['35mm', '16mm', '8mm']) {
+    const amp = (h) => Number(textureGraph(preset, 60, { width: Math.round(h * 16 / 9), height: h, fps: 24 }).graph.match(/noise=c0s=(\d+)/)[1]);
+    assert.equal(amp(1080), amp(720), `${preset} 1080p`);
+    assert.equal(amp(2160), amp(720), `${preset} 4K`);
+  }
+  const clump = (h) => /color=c=0x808080:s=(\d+)x(\d+)/.exec(textureGraph('16mm', 60, { width: Math.round(h * 16 / 9), height: h, fps: 24 }).graph).slice(1).map(Number);
+  assert.deepEqual(clump(2160), clump(720), 'clumps are a share of the frame: the same grain grid at any size');
+});
+
+test('texture: halation by format (none on 35 mm, strong on 16 mm, Super 8 between), more on fast stock; tape noise is not per pixel', async () => {
+  const { textureProfile } = await import('../src/texture.js');
+  const h = (p, mods) => textureProfile(p, 60, mods).halation.opacity;
+  assert.ok(h('35mm') < h('8mm') && h('8mm') < h('16mm'));
+  assert.ok(h('16mm', { stock: 'night' }) > h('16mm') && h('16mm', { stock: 'day' }) < h('16mm'));
+  for (const v of ['dv', 'vhs']) {
+    const g = textureGraph(v, 60, info).graph;
+    assert.doesNotMatch(g, /,noise=c0s=[\d.]+:c0f=t:c1s=[\d.]+:c1f=t:c2s=[\d.]+:c2f=t,drawgrid|unsharp=[^,]+,noise=/, `${v}: no per-pixel noise on the picture`);
+    assert.ok(textureProfile(v, 60).tape.size > 1.5, `${v}: clumps`);
+  }
+  assert.ok(textureProfile('vhs', 60).tape.chroma > textureProfile('dv', 60).tape.chroma, 'VHS: strong colour noise');
+  assert.match(textureGraph('vhs', 60, info).graph, /gblur=sigma=[\d.]+:sigmaV=[\d.]+:planes=6/, 'VHS colour smeared sideways');
+});
+
+test('texture: flicker in steps fine enough for 0.3 % (eq moves in ~3.6-level steps)', () => {
+  assert.doesNotMatch(textureGraph('8mm', 60, info).graph, /eq=brightness/);
+  assert.match(textureGraph('35mm', 60, info).graph, /hue=b='0\.02\*\(gt\(random\(1\),1-0\.045\)/);
+  assert.match(textureGraph('8mm', 60, info).graph, /hue=b='0\.0915\*\(random\(1\)\*2-1\)'/);
+});
+
+test('texture: Phone has its own, weaker and smoother sensor noise than Modern', async () => {
+  const { textureProfile } = await import('../src/texture.js');
+  const { textureModsOf } = await import('../src/look.js');
+  assert.deepEqual(textureModsOf({ camera: 'phone' }), { lens: null, stock: null, digital: 'phone' });
+  assert.equal(textureModsOf({ camera: 'modern' }), null);
+  const phone = textureProfile('noise', 60, { digital: 'phone' }).noise;
+  const modern = textureProfile('noise', 60).noise;
+  assert.ok(phone.amp < modern.amp && phone.blur > modern.blur);
+  assert.equal(textureProfile('35mm', 60, { digital: 'phone' }).noise, null, 'film ignores it');
 });
 
 test('texture: digital noise (Modern, Phone) — per pixel, shadows, more at night, no film effects', async () => {

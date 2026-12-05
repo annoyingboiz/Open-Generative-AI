@@ -85,7 +85,9 @@ export const textureModsOf = (look) => {
   // Digital noise (Modern, Phone) takes only the light: no lens effects on a digital camera's pass (yet).
   const lens = preset !== 'noise' && ['anamorphic', 'vintage-anamorphic', 'vintage-prime'].includes(look.lens) ? look.lens : null;
   const stock = NIGHT_LIGHTS.includes(look.light) ? 'night' : DAY_LIGHTS.includes(look.light) ? 'day' : null;
-  return lens || stock ? { lens, stock } : null;
+  // Phone: its own, weaker sensor noise (a phone's noise reduction), apart from Modern's.
+  const digital = preset === 'noise' && look.camera === 'phone' ? 'phone' : null;
+  return lens || stock || digital ? { lens, stock, ...(digital ? { digital } : {}) } : null;
 };
 // With a start frame (§4, rule 1): no camera, lens or aperture words, only this line.
 export const KEEP_FRAME = 'Keep the lens, focus, colour and image texture of the first frame unchanged for the whole clip.';
@@ -298,7 +300,7 @@ export const ERAS = [
   { id: '1940s', label: '1940s', text: '1940s period: black-and-white film noir contrast, period costumes, cars and sets' },
   { id: '1950s', label: '1950s', text: '1950s period: saturated Technicolor color, period costumes, cars and production design' },
   { id: '1960s', label: '1960s', text: '1960s period: soft pastel film color, period fashion and production design' },
-  { id: '1970s', label: '1970s', text: '1970s period: warm faded film color, soft grain, period costumes, cars and interiors' },
+  { id: '1970s', label: '1970s', text: '1970s period: warm faded film color, period costumes, cars and interiors' },
   { id: '1980s', label: '1980s', text: '1980s period: punchy saturated color, neon accents, period fashion and technology' },
   { id: '1990s', label: '1990s', text: '1990s period: slightly muted film color, period fashion, cars and technology' },
   { id: '2000s', label: '2000s', text: '2000s period: digital-era color, period fashion, phones and technology' },
@@ -324,7 +326,7 @@ export const LIGHTS = [
 // Colour palette and genre (redesign 01, Look panel). Left on Auto, the model decides.
 export const PALETTES = [
   { id: 'teal-orange', label: 'Teal and orange', text: 'teal-and-orange color grade, warm skin against cool shadows' },
-  { id: 'warm-film', label: 'Warm film', text: 'warm analog film color, soft amber tones, gentle grain' },
+  { id: 'warm-film', label: 'Warm film', text: 'warm analog film color, soft amber tones' },
   { id: 'noir', label: 'Noir', text: 'black-and-white noir grade, deep blacks, hard contrast' },
   { id: 'neon-night', label: 'Neon night', text: 'saturated neon palette, magenta and cyan accents in the dark' },
   { id: 'pastel', label: 'Pastel', text: 'soft pastel palette, light airy colors, low contrast' },

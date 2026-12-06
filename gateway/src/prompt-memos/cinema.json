@@ -30,7 +30,7 @@
     {
       "id": "L05",
       "index": "the user asks for midday or hard sun",
-      "card": "Sunlight illuminates <subject>'s face from <the upper left of the frame / straight from the front>: hard midday sun, almost overhead. The lit side of the face is bright, short shadows fall under the nose, brows and chin. <The named pale ground or wall> throws a little light back into the shadows.",
+      "card": "Hard direct light, sharp-edged shadows: sunlight illuminates <subject>'s face from <the upper left of the frame / straight from the front>, harsh midday sun almost overhead. The lit side of the face is bright, short shadows fall under the nose, brows and chin; <the named street or ground> shows crisp hard shadows. <The named pale ground or wall> throws a little light back into the shadows.",
       "status": "tested"
     },
     {

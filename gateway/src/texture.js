@@ -77,7 +77,7 @@ const flickerExpr = (sigma) => {
 
 const clean = (mods) => ({
   lens: TEXTURE_LENSES.includes(mods?.lens) ? mods.lens : null,
-  digital: mods?.digital === 'phone' ? 'phone' : null,
+  digital: ['phone', 'arri'].includes(mods?.digital) ? mods.digital : null,
   // The lens pass: f-number and focal length (from the look), the "lens does not cover the frame" and thorium options,
   // and a lens-only pass on a digital camera whose noise is off.
   n: Number(mods?.n) >= 1 && Number(mods?.n) <= 32 ? Number(mods.n) : null,
@@ -89,6 +89,10 @@ const clean = (mods) => ({
 });
 
 // The numbers a profile uses, for this preset, strength and look parts (also what the tests check).
+const PHONE_ALPHA = 0.83;
+const ARRI_AMP = 1.75;
+const ARRI_CHROMA = 0.65;
+
 // Lens pass (atlas, docs/research/server-look/07 and 10): what real lenses add, by f-number — corner falloff,
 // veiling glare (blacks lifted by scattered light), softness that grows toward the edges, barrel on wide anamorphics.
 // All of it fades as the lens is stopped down (o: 1 wide open at f/1.4, 0 from f/4). Measured: K35 and Zeiss Supreme
@@ -156,7 +160,15 @@ export function textureProfile(preset, strength, mods) {
     // Modern matches a large-sensor camera at high ISO (A7S III: σ 1.8–5.2, measured). A phone's noise is far weaker
     // and smeared by its noise reduction (iPhone night: σ 0.6–1.7, clumps 0.8–1.4 px): its look is sharpening, HDR and
     // lifted shadows — the model's words — not noise.
-    noise: preset === 'noise' && !m.noiseOff ? { amp: (m.digital === 'phone' ? 2.4 : 3.2) * (m.stock === 'night' ? 1.4 : m.stock === 'day' ? 0.8 : 1), blur: m.digital === 'phone' ? 0.75 : 0.4 } : null,
+    // ARRI (Alexa 35, low light, measured): weaker, coarser and softer, close to film grain (σ 0.5–1.9, clumps
+    // 1.15–1.64 px, colour 0.8–1.65) — made like grain, in clumps that are a share of the frame.
+    // alpha / beta: how the per-pixel noise and its blur follow the picture size, so the same setting reads the same at
+    // any size (a sensor's own noise is per pixel: finer and stronger per pixel on a bigger picture; a phone's noise
+    // reduction smears it in proportion to the picture).
+    noise: preset === 'noise' && !m.noiseOff ? {
+      ...(m.digital === 'phone' ? { amp: 2.4, blur: 0.75, alpha: PHONE_ALPHA, beta: 0.8 } : m.digital === 'arri' ? { amp: ARRI_AMP, clump: 2.0, chroma: ARRI_CHROMA } : { amp: 3.2, blur: 0.4, alpha: 0.8, beta: 0 }),
+      amp: (m.digital === 'phone' ? 2.4 : m.digital === 'arri' ? ARRI_AMP : 3.2) * (m.stock === 'night' ? (m.digital === 'arri' ? 1.2 : 1.4) : m.stock === 'day' ? 0.8 : 1),
+    } : null,
     halation,
     // Glow of the filter and of vintage lenses: in the prompt only (their words already ask for it; no double).
     mist: null,
@@ -335,13 +347,24 @@ export function textureGraph(preset, strength, info, mods = null) {
   if (p.noise) {
     // Sensor noise is per pixel of the sensor: a smaller picture averages several sensor pixels into one, so its
     // noise is weaker (σ in proportion to the picture size; tuned at 720 lines), never coarser.
-    const amp = r2(p.noise.amp * s * Math.max(0.5, Math.min(1.5, k)));
     const [nn, g] = [label(), label()];
-    const chroma = Math.round(Math.min(30, amp * 1.6));
-    chains.push(`color=c=0x808080:s=${w}x${h}:r=${fps},format=yuv420p,noise=c0s=${Math.min(100, Math.round(amp * 1.7))}:c0f=t:c1s=${chroma}:c1f=t:c2s=${chroma}:c2f=t,gblur=sigma=${r2(p.noise.blur * k)}[${nn}]`);
+    let cl = 0.5;
+    if (p.noise.clump) {
+      // ARRI: clumps, a share of the frame (as film grain), so the same at any size.
+      const size = Math.max(1, p.noise.clump * k);
+      const amp = r2(p.noise.amp * s * (size > 1.15 ? 1.21 : 1));
+      chains.push(`color=c=0x808080:s=${even(w / size)}x${even(h / size)}:r=${fps},format=yuv444p,noise=c0s=${Math.min(100, Math.round(amp * 1.7))}:c0f=t:c1s=${Math.min(100, Math.round(amp * 1.7))}:c1f=t:c2s=${Math.min(100, Math.round(amp * 1.7))}:c2f=t,scale=${w}:${h}:flags=bicubic,format=yuv420p[${nn}]`);
+      cl = r2(0.6 * p.noise.chroma * cfix);
+    } else {
+      const amp = r2(p.noise.amp * s * Math.pow(Math.max(1, k), p.noise.alpha) * (k < 1 ? Math.max(0.5, k) : 1));
+      const chroma = Math.round(Math.min(30 * Math.max(1, k), amp * 1.6));
+      // Colour noise per pixel survives the 4:2:0 halving better on a big picture: scaled back down so it stays put.
+      cl = r2(0.5 * Math.pow(Math.max(1, k), -0.6));
+      chains.push(`color=c=0x808080:s=${w}x${h}:r=${fps},format=yuv420p,noise=c0s=${Math.min(100, Math.round(amp * 1.7))}:c0f=t:c1s=${chroma}:c1f=t:c2s=${chroma}:c2f=t,gblur=sigma=${r2(p.noise.blur * Math.pow(Math.max(1, k), p.noise.beta) * (k < 1 ? k : 1))}[${nn}]`);
+    }
     // Shadows carry the noise (a sensor's read noise shows where the signal is low), highlights nearly clean.
     const T = 'clip((x-16)/219,0,1)';
-    chains.push(`[${cur}][${nn}]lut2=c0='clip(x+(y-126)*(0.25+1.6*(1-${T})*(1-${T})),0,255)':c1='clip(x+(y-128)*0.5,0,255)':c2='clip(x+(y-128)*0.5,0,255)':shortest=1[${g}]`);
+    chains.push(`[${cur}][${nn}]lut2=c0='clip(x+(y-126)*(0.25+1.6*(1-${T})*(1-${T})),0,255)':c1='clip(x+(y-128)*${cl},0,255)':c2='clip(x+(y-128)*${cl},0,255)':shortest=1[${g}]`);
     cur = g;
   }
 

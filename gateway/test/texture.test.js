@@ -142,6 +142,20 @@ test('texture: digital noise (Modern, Phone) — per pixel, shadows, more at nig
   assert.equal((await videoInfo(dst)).width, 640);
 });
 
+test('texture: digital noise reads the same at 720p and 4K; ARRI is its own, coarser and softer kind', async () => {
+  const { textureProfile } = await import('../src/texture.js');
+  const { textureModsOf, cleanLook } = await import('../src/look.js');
+  assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'modern', noise: 'arri' })), { lens: null, stock: null, digital: 'arri' });
+  assert.equal(textureModsOf(cleanLook({ on: true, camera: 'film-35', noise: 'arri' })), null, 'film: grain, not sensor noise');
+  const arri = textureProfile('noise', 60, { digital: 'arri' }).noise;
+  const mirrorless = textureProfile('noise', 60).noise;
+  assert.ok(arri.amp < mirrorless.amp && arri.clump > 1, 'ARRI: weaker, in clumps');
+  const amp = (h) => Number(textureGraph('noise', 60, { width: Math.round(h * 16 / 9), height: h, fps: 24 }).graph.match(/noise=c0s=(\d+)/)[1]);
+  assert.ok(amp(2160) > amp(720) * 2, 'per pixel: stronger on a bigger picture (finer), so the same once seen at one size');
+  const clump = (h) => /color=c=0x808080:s=(\d+)x/.exec(textureGraph('noise', 60, { width: Math.round(h * 16 / 9), height: h, fps: 24 }, { digital: 'arri' }).graph)[1];
+  assert.equal(clump(2160), clump(720), 'ARRI clumps: a share of the frame');
+});
+
 test('texture: digital noise is weaker on a smaller picture, not coarser', () => {
   const amp = (h) => Number(textureGraph('noise', 60, { width: Math.round(h * 16 / 9), height: h, fps: 24 }).graph.match(/noise=c0s=(\d+)/)[1]);
   assert.ok(amp(480) < amp(720) && amp(720) < amp(1080));

@@ -92,7 +92,8 @@ export const textureModsOf = (look) => {
   const focal = lens && Number(look.focal) > 0 ? (range ? Math.max(range[0], Math.min(range[1], Number(look.focal))) : Number(look.focal)) : null;
   const stock = NIGHT_LIGHTS.includes(look.light) ? 'night' : DAY_LIGHTS.includes(look.light) ? 'day' : null;
   // Phone: its own, weaker sensor noise (a phone's noise reduction), apart from Modern's.
-  const digital = preset === 'noise' && look.camera === 'phone' ? 'phone' : null;
+  // Modern: the noise kind — high-ISO mirrorless (default) or ARRI (coarse, soft, film-like; look.noise = 'arri').
+  const digital = preset === 'noise' ? (look.camera === 'phone' ? 'phone' : look.noise === 'arri' ? 'arri' : null) : null;
   const extra = { ...(n ? { n } : {}), ...(focal ? { focal } : {}), ...(lens && look.coverage === true ? { coverage: true } : {}), ...(lens && look.thorium === true ? { thorium: true } : {}), ...(digital ? { digital } : {}) };
   return lens || stock || digital ? { lens, stock, ...extra } : null;
 };
@@ -419,6 +420,8 @@ export function cleanLook(input) {
     // Lens options of the server pass (UI to come, docs/ux/ui-backlog-look.md B7–B8): set only when on.
     ...(raw.coverage === true ? { coverage: true } : {}),
     ...(raw.thorium === true ? { thorium: true } : {}),
+    // Digital noise kind for Modern (UI to come, docs/ux/ui-backlog-look.md B9): set only when ARRI.
+    ...(raw.noise === 'arri' ? { noise: 'arri' } : {}),
   };
   return out.on || out.filter || out.era || out.light || out.palette || out.genre || out.move || out.shot ? out : null;
 }

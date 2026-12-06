@@ -201,4 +201,12 @@ test('the DV knee clips the highlights without lifting the mid tones (comparison
   const clip = pts(1).find(([, y]) => y >= 1)[0];
   assert.ok(clip >= 0.85 && clip <= 0.9, `clips at ${clip}`);
   for (const [x, y] of pts(0.2)) assert.ok(Math.abs(y - x) <= 0.035, `weak strength stays near the diagonal: ${x} → ${y}`);
+  for (let k = 0; k <= 20; k++) {
+    const p = pts(k / 10);
+    p.forEach(([x, y], i) => {
+      assert.ok(x >= 0 && x <= 1 && y >= 0 && y <= 1, `in range at s=${k / 10}: ${x}/${y}`);
+      if (i) assert.ok(x > p[i - 1][0] && y >= p[i - 1][1], `increasing at s=${k / 10}: ${p[i - 1]} → ${x}/${y}`);
+    });
+  }
+  assert.ok(pts(0).every(([x, y]) => x === y), 'strength 0 is the identity');
 });

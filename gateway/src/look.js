@@ -341,6 +341,11 @@ export const HAS_FOCUS = /\b(?:in focus|out of focus|out-of-focus|focus|bokeh|bl
 export const HAS_SHAPE = /\b(?:ovals?|oval-shaped|cat'?s[- ]eyes?|swirl\w*)\b/i;
 export const HAS_PLACE_ROLE = /\b(?:out[- ]of[- ]focus|blurred|soft|defocused) (?:background|backdrop)\b|\bin this shot it is the\b|\b(?:background|place) (?:is|stays|remains) (?:out of focus|soft|blurred)\b/i;
 // The Seedance focus wording for this look, as separate parts (null where there is nothing to say).
+// "The only light is the lamp": the level wording's "lights into large glowing discs" invites the model to put lights
+// in the dark background (12.11: fairy lights behind the candles, city lights behind the bedside lamp). Dropped then.
+const ONLY_LIGHT = /\b(?:the only light|only light(?:ing)? (?:is|comes)|lit only by|no other lights?)\b/i;
+const withoutLights = (t) => t.replace(/ and lights into large glowing discs/, '').replace(/, lights into large glowing discs/, '').replace(/; small lights become soft discs/, '');
+export const onlyLight = (text) => ONLY_LIGHT.test(String(text || ''));
 export function focusParts(look, { userText = '', shot = null, placeTag = null } = {}) {
   const l = look || {};
   if (l.on === false) return null;
@@ -359,7 +364,7 @@ export function focusParts(look, { userText = '', shot = null, placeTag = null }
     soft,
     dist: l.focal ? `The camera is about ${metres(cameraDistance({ focal: l.focal, shot: shotUsed, camera: cam?.id || 'modern' }))} from the subject.` : null,
     // "Aperture wide open" only when it is (f/2 or wider): a soft background at f/4 comes from the frame, not the iris.
-    text: ap.n <= 2 ? level.text : level.text.replace(/^Aperture wide open, (\w)/, (_, c) => c.toUpperCase()),
+    text: (onlyLight(userText) ? withoutLights : (t) => t)(ap.n <= 2 ? level.text : level.text.replace(/^Aperture wide open, (\w)/, (_, c) => c.toUpperCase())),
     shape: soft && BOKEH_SHAPE[lensId] ? `${BOKEH_SHAPE[lensId][0].toUpperCase()}${BOKEH_SHAPE[lensId].slice(1)}.` : null,
     place: soft && refs ? placeLine(placeTag) : null,
   };
@@ -387,7 +392,7 @@ export function opticsBrief(look, userText = '', family = null) {
   if (l.focal) out.camera_distance = metres(cameraDistance({ focal: l.focal, shot, camera: cam?.id || 'modern' }));
   if (ap) {
     const level = modelLevel(dofLevel(blurShare({ focal: l.focal || 35, n: ap.n, shot, camera: cam?.id || 'modern' })));
-    out.background_blur = LEVEL_GUIDE[level.id];
+    out.background_blur = onlyLight(userText) ? LEVEL_GUIDE[level.id].replace(/, lights (?:into|become) large glowing discs/, '').replace(/; small lights become soft discs/, '') : LEVEL_GUIDE[level.id];
     // The tested sentence for this level, to be written word for word (12.06: Astra's own blur words alone blurred less).
     out.level_sentence = focusParts(l, { userText, shot })?.text || level.text;
     // Zones of the background by how far behind the subject they are (6.12, §3.3): things close behind blur less than

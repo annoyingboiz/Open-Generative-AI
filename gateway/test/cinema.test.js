@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { directorLayer, lightCards, DIRECTIONS, wordCount } from '../src/cinema.js';
 import { createPromptAdapter, loadMemos } from '../src/prompt-adapter.js';
-import { renderLook, handsAction, HANDS_ANCHOR, HOLD_PROMPT_FRAME } from '../src/look.js';
+import { renderLook, handsAction, HANDS_ANCHOR, HOLD_PROMPT_FRAME, focusParts, opticsBrief } from '../src/look.js';
 import { QC_KINDS } from '../src/qc.js';
 
 const CINEMA = JSON.parse(fs.readFileSync(new URL('../src/prompt-memos/cinema.json', import.meta.url), 'utf8'));
@@ -108,4 +108,14 @@ test('atlas build script: strict on malformed atlas', async () => {
   assert.match(run(core, card('L01', '✅') + '\n' + card('L01', '✅')), /twice/);
   assert.match(run(core, card('L01', '🧪')), /no tested/);
   assert.match(run(core, card('L01', '✅') + '\n### Notes\n'), /every ### heading/);
+});
+
+test('single light source: the blur wording does not invite lights in the background (12.11)', () => {
+  const look = { on: true, camera: 'modern', lens: 'clean', aperture: 'f/1.4' };
+  const only = 'Light: the only light is the candles on the table.';
+  assert.doesNotMatch(focusParts(look, { userText: only }).text, /glowing discs/);
+  assert.match(focusParts(look, { userText: 'A bar at night.' }).text, /glowing discs/);
+  const b = opticsBrief(look, only, 'seedance');
+  assert.doesNotMatch(b.background_blur, /glowing discs/);
+  assert.doesNotMatch(b.level_sentence, /glowing discs/);
 });

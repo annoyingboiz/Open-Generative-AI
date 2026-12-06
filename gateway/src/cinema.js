@@ -11,15 +11,15 @@ export const DIRECTIONS = ['cinematic', 'cinematic-trial'];
 const ALLOWED = { cinematic: ['tested', 'approved'], 'cinematic-trial': ['tested', 'approved', 'trial'] };
 
 export function lightCards(direction) {
-  const ok = ALLOWED[direction];
+  const ok = Object.hasOwn(ALLOWED, direction) ? ALLOWED[direction] : null;
   return ok ? CINEMA.light.filter((c) => ok.includes(c.status)) : [];
 }
 
 // The core instruction with its LIGHT SCHEMES list filled in, or null when the direction is unknown.
 export function directorLayer(direction) {
-  if (!ALLOWED[direction]) return null;
+  if (!Object.hasOwn(ALLOWED, direction)) return null;
   const list = lightCards(direction).map((c) => `- ${c.id}, for ${c.index}: ${c.card}`).join('\n');
-  return CINEMA.core.replace('<index>', list || '(none yet: use the rules above)');
+  return CINEMA.core.replaceAll('<index>', list || '(none yet: use the rules above)');
 }
 
 export const wordCount = (s) => String(s || '').split(/\s+/).filter(Boolean).length;

@@ -174,9 +174,11 @@ export const SHOTS = [
 ];
 // An action with the hands and an object (a cup to the lips, a phone, chopsticks): Seedance sometimes builds the
 // frame on the hands and cuts the head (12.09 day_K_1, 1 of 3 with the same text). Said next to the held frame (6.12).
-const HANDS_OBJECT = /\b(?:lifts?|lifting|raises?|raising|holds?|holding|brings?|bringing|sips?|sipping|drinks?|drinking|eats?|eating|pours?|pouring|types?|typing|scrolls?|scrolling)\b[^.]{0,60}\b(?:cup|mug|glass|bottle|phone|chopsticks|fork|spoon|bowl|book|shaker|jigger|knife|camera|cigarette|pen)s?\b/i;
+const HANDS_OBJECT = /\b(?:lifts?|lifting|raises?|raising|holds?|holding|brings?|bringing|sips?|sipping|drinks?|drinking|eats?|eating|pours?|pouring|types?|typing|scrolls?|scrolling)\b[^.,;!?]{0,40}\b(?:cup|mug|glass|bottle|phone|chopsticks|fork|spoon|bowl|book|shaker|jigger|knife|camera|cigarette|pen)s?\b/i;
+// The author asks the camera to follow the hands or the object: no anchor (Codex x92).
+const FOLLOWS_HANDS = /\b(?:camera|frame|shot)\b[^.]{0,40}\b(?:follows?|tracks?|reframes?|pans?|tilts?|moves?)\b[^.]{0,40}\b(?:hands?|cup|glass|phone|bottle|object)\b|\bclose-?up (?:of|on) (?:the |her |his |their )?(?:hands?|cup|glass|phone)\b/i;
 export const HANDS_ANCHOR = 'The frame does not follow the hands or what they hold: they move inside the frame.';
-export const handsAction = (text) => HANDS_OBJECT.test(String(text || ''));
+export const handsAction = (text) => HANDS_OBJECT.test(String(text || '')) && !FOLLOWS_HANDS.test(String(text || ''));
 export const HOLD_PROMPT_FRAME = 'Frame the shot exactly as the prompt describes: keep its camera angle, camera height and shot size for the whole clip, unless the prompt asks for a camera move.';
 export const HOLD_PROMPT_START = 'Start from exactly the camera angle, camera height and shot size the prompt describes.';
 export const HOLD_CLOSE = 'The camera never moves back and never zooms out. The framing is identical from the first frame to the last.';
@@ -716,7 +718,7 @@ export function renderLook(prompt, look, { kind = 'video', memo = null, framed =
       };
       // Block mode (Kling, Seedance): the same blocks as for plain text, as keys; no "lens", no mm.
       if (labeledJson) {
-        const blocks = lookBlocks(look, { family, framing: rule.framing, framed: fromFrame, ratio, words: w, motionLine, userText: text, placeTag });
+        const blocks = lookBlocks(look, { family, framing: rule.framing, framed: fromFrame, ratio, words: w, motionLine });
         const hasFraming = Object.keys(out).some((x) => x.toLowerCase() === 'framing');
         // Their own framing or camera: the "hold the close framing" line could contradict it.
         const hasCamera = Object.keys(value).some((x) => x.toLowerCase() === 'camera');

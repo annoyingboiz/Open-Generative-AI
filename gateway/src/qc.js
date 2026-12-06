@@ -17,7 +17,7 @@ const SYSTEM = [
   '- face: a melted, doubled or badly distorted face;',
   '- framing: the shot is clearly not the one the prompt asks for in all three frames (for example the prompt asks for a waist-up shot and the head is cut off by the top edge, or a close-up comes out as a wide shot);',
   '- other: objects fusing together, broken anatomy, garbled large text.',
-  'Do not report style choices: blur, grain, vignetting, colour, lighting, slightly tighter or looser framing, or things that are only slightly off.',
+  'Do not report style choices: blur, grain, vignetting, colour, lighting, slightly tighter or looser framing, a framing change the prompt asks for (a camera move, zoom, reframe or cut), or things that are only slightly off.',
   'Answer ONLY with JSON: {"issues":[{"kind":"extra-limb|extra-person|clothing|border|face|framing|other","frame":1|2|3,"note":"a few words"}]} — an empty list when the clip is clean.',
 ].join('\n');
 

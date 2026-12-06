@@ -125,7 +125,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       '',
       ...(direction ? [
         // The director layer is built from the cinema atlas (docs/research/cinema-atlas → scripts/build-cinema.mjs).
-        `12. The one exception to rule 1, for light, composition and realism only:\n${directorLayer(direction)}`,
+        `12. The one exception to rule 1, for light, composition and realism only. Light from this rule may create the Style line (or the light block) and counts as described, so it is not listed in "missing" — this overrides rules 4a and 9 for light.\n${directorLayer(direction)}`,
       ] : []),
       `Before you answer, check every detail of your prompt (time of day, light, colour, camera, shot size, background, props, sound, small actions): if it is not in the user\'s text, in camera_added_by_app or in the reference pictures the user points to${direction ? ', and it is not light, composition or realism added by rule 12' : ''}, delete it.`,
       '',

@@ -24,6 +24,7 @@ test('cinema atlas build: ideas never ship; trial cards only with cinematic-tria
   assert.doesNotMatch(directorLayer('cinematic'), new RegExp(`- ${trialOnly.id},`));
   assert.match(directorLayer('cinematic-trial'), new RegExp(`- ${trialOnly.id},`));
   assert.equal(directorLayer('noir'), null);
+  for (const bad of ['constructor', '__proto__', 'toString']) { assert.equal(directorLayer(bad), null, bad); assert.deepEqual(lightCards(bad), [], bad); }
   assert.doesNotMatch(directorLayer('cinematic-trial'), /<index>/);
 });
 
@@ -32,6 +33,8 @@ test('cinema core: the user wins, nothing is forbidden that the user did not ask
   assert.match(core, /user's own words first/);
   assert.match(core, /Never add exclusions the user did not ask for/);
   assert.match(core, /never write millimetres or f-numbers/);
+  assert.match(core, /level_sentence word for word/, 'the engine\'s focus words are kept, not dropped');
+  assert.doesNotMatch(core, /small reaction/, 'no small actions of its own (final check forbids them)');
   assert.doesNotMatch(core, /\bshe\b|\bher\b/i, 'cards and core speak of the subject, not of a woman');
   for (const c of CINEMA.light) assert.doesNotMatch(c.card, /\bshe\b/i, c.id);
 });
@@ -58,6 +61,9 @@ test('frame anchor: an action with the hands and an object keeps the frame off t
   assert.ok(handsAction('she lifts a cup of coffee to her lips'));
   assert.ok(handsAction('He is pouring the cocktail from the shaker.'));
   assert.ok(!handsAction('She walks along the street.'));
+  assert.ok(!handsAction('She holds her breath, while a phone lies on the table.'), 'another clause');
+  assert.ok(!handsAction('She lifts a cup; the camera follows her hands up to her lips.'), 'the author asks to follow the hands');
+  assert.ok(!handsAction('A close-up of her hands as she lifts the cup.'));
   const look = { on: true, camera: 'modern', lens: 'clean', focal: 50, aperture: 'f/2.8' };
   const memo = loadMemos().find((m) => m.id === 'seedance');
   const withCup = renderLook('Action: she lifts a cup of coffee to her lips and takes a slow sip.', look, { memo });
@@ -66,6 +72,29 @@ test('frame anchor: an action with the hands and an object keeps the frame off t
   assert.ok(walking.includes(HOLD_PROMPT_FRAME) && !walking.includes(HANDS_ANCHOR), walking);
 });
 
-test('QC knows a wrong shot size', () => {
+test('QC knows a wrong shot size, not an asked-for camera move', async () => {
   assert.ok(QC_KINDS.includes('framing'));
+  const src = fs.readFileSync(new URL('../src/qc.js', import.meta.url), 'utf8');
+  assert.match(src, /framing change the prompt asks for/);
+});
+
+test('atlas build script: strict on malformed atlas', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const run = (core, light) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-'));
+    fs.writeFileSync(path.join(d, 'core.md'), core); fs.writeFileSync(path.join(d, 'light.md'), light);
+    const out = path.join(d, 'out.json');
+    try { execFileSync(process.execPath, [new URL('../scripts/build-cinema.mjs', import.meta.url).pathname, d, out], { stdio: 'pipe' }); return JSON.parse(fs.readFileSync(out, 'utf8')); } catch (e) { return String(e.stderr || e.message); }
+  };
+  const card = (id, st) => `### ${id}. T\n- **Указатель:** \`x\`\n- **Карточка:** \`Some light.\`\n- **Статус:** ${st}\n`;
+  const core = '```\nCORE\n<index>\n```\n';
+  const ok = run(core, `# L\r\n\r\n${card('L01', '✅ ok')}\n${card('L02', '🧪 idea')}`);
+  assert.equal(typeof ok, 'object', ok); assert.deepEqual(ok.light.map((c) => c.id), ['L01']);
+  assert.match(run('```\nCORE <index> <index>\n```', card('L01', '✅')), /exactly one <index>/);
+  assert.match(run(core, card('L01', 'maybe')), /known status/);
+  assert.match(run(core, card('L01', '✅') + '\n' + card('L01', '✅')), /twice/);
+  assert.match(run(core, card('L01', '🧪')), /no tested/);
+  assert.match(run(core, card('L01', '✅') + '\n### Notes\n'), /every ### heading/);
 });

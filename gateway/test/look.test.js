@@ -185,11 +185,11 @@ test('camera pipeline (handoff 17): start frame, old cameras, per-model words, n
   assert.ok(BAD);
   // §5: the re-shoot prompt.
   const r = reshootPrompt(cleanLook({ on: true, camera: 'super-8' }), { ratio: '16:9' });
-  assert.match(r, /^Re-shoot the scene in @img1 as a frame of a Super 8 home movie: the same people, clothes, objects and place, same faces, same moment and pose\. Soft blurry detail.*No rounded corners, no sprocket holes\. The picture fills the whole 16:9 frame, no black bars, no border\.$/);
+  assert.match(r, /^Re-shoot the scene in @img1 as a frame of a Super 8 home movie: everything in the picture stays the same: its subjects, clothes, objects and place, same moment and pose\. Soft blurry detail.*No rounded corners, no sprocket holes\. The picture fills the whole 16:9 frame, no black bars, no border\.$/);
   assert.doesNotMatch(r, /dust|scratch|light leak/i, 'check 6');
   const ra = reshootPrompt(cleanLook({ on: true, camera: 'film-35', lens: 'anamorphic', aperture: 'f/16' }), { ratio: '9:16', ref: '@image1' });
   assert.match(ra, /^Re-shoot the scene in @image1 on 35mm motion-picture colour negative film with a spherical cinema lens through an anamorphic lens:/);
-  assert.match(ra, /Long thin horizontal blue lens flares.*Everything is sharp from the nearest object/);
+  assert.match(ra, /Where the picture has small bright lights, long thin horizontal blue lens flares.*Everything is sharp from the nearest object/);
   // Phone (§5.1): canvas extension, the generic prompt, lens and aperture ignored.
   const rp = reshootPrompt(cleanLook({ on: true, camera: 'phone', lens: 'anamorphic', aperture: 'f/1.4' }), { ratio: '16:9' });
   assert.match(rp, /^@img1 is a photo placed in the middle of a larger plain grey canvas\..*The picture fills the whole 16:9 frame\.$/);

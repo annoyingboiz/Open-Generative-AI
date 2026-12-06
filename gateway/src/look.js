@@ -681,7 +681,8 @@ function intoBlock(prompt, label, text) {
 // Never dust, scratches, hairs, light leaks, tracking bands or timestamps: the video
 // model turns them into real objects; the filter adds them (§5, hard rule).
 const RESHOOT_LENS = { anamorphic: true, 'vintage-anamorphic': true };
-const RESHOOT_ANAMORPHIC = 'Long thin horizontal blue lens flares stretch sideways from small light sources; faces stay clear of flares. Out-of-focus background lights are vertical ovals';
+// Only lights the picture has (Codex x94): no flare or oval without a light in the source picture.
+const RESHOOT_ANAMORPHIC = 'Where the picture has small bright lights, long thin horizontal blue lens flares stretch sideways from them, never across faces; any out-of-focus lights already in the background become vertical ovals';
 // Phone (§5.1): not a re-shoot — the frame is shrunk to 70 % on a grey canvas (canvas.js) and the
 // image model fills the grey around it. The prompt is the same for every scene; only the ratio changes.
 // Lens and aperture are ignored here: the extension keeps the look of the source.
@@ -702,7 +703,7 @@ export function reshootPrompt(look, { ratio = null, ref = '@img1', subject = nul
     look?.on !== false && ap && ap.n <= 2.8 ? 'Shallow depth of field, the background softly blurred' : '',
     look?.on !== false && ap && ap.n >= 8 ? 'Everything is sharp from the nearest object to the far background; no background blur at all' : ''].filter(Boolean);
   if (!camera && !looks.length) return null;
-  const same = subject ? `the same ${subject}` : 'the same people, clothes, objects and place, same faces';
+  const same = subject ? `the same ${subject}` : 'everything in the picture stays the same: its subjects, clothes, objects and place';
   const shape = /^\d+(\.\d+)?:\d+(\.\d+)?$/.test(String(ratio || '')) ? `${ratio} ` : '';
   return `Re-shoot the scene in ${ref}${camera ? ` ${camera}` : ''}: ${same}, same moment and pose. ${looks.map(dot).join(' ')} The picture fills the whole ${shape}frame, no black bars, no border.`;
 }

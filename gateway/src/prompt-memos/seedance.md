@@ -8,7 +8,7 @@ sources:
   - BytePlus ModelArk Seedance 2.5 tutorial and Create-video-task API reference
   - Higgsfield Seedance 2.5 / Cinema Studio 4.0 prompt examples (public blog)
   - Line-by-line extraction with rule numbers: docs/research/seedance-2.5/rules.md
-blocks: [References, Subject, Action, Scene, Style, Camera, Sound, Keep]
+blocks: [Subject, Action, References, Scene, Style, Camera, Sound, Keep]
 look: labeled
 look_framing: true
 look_camera: Camera
@@ -27,7 +27,8 @@ look_style: Style
 **Positive wording first (BP10).** Negatives are reliable only for subtitles and audio ("no subtitles", "no BGM"). Use the Keep line for what must not change.
 
 ## References
-- One line per reference, in the order the subjects **first appear on screen** (BP34): what it defines and what NOT to take from it (L10, L12): "@img1 defines the ceramic artist's face, hairstyle and green apron; do not use the image background." A picture of a place: "controls the place, materials and light only, not the camera angle" (Higgsfield form).
+- **No asset-binding line starts the prompt** (the only exception: the app's own frame / keyframe line, see Frames). A character or the main object from a picture is named in the Subject line by its role, like an actor: "Subject: The woman from @img1, in a white T-shirt." With a face picture and an outfit picture: "The actress from @img1, wearing the hairstyle, brown sweatshirt and accessories from @img2." This is the form of ByteDance's full examples ("The knight in Image 1", "Define the character in <Image 1> as Qin Xiulian", "Li Tian @Image3") and of Dreamina ("The same woman from @Image1 wearing the red jacket"). Our paid tests 12.15–12.22 (directional, small samples, no causal proof): with a leading "@img1 defines the woman's face and haircut…" line the light asked for on her face appeared in 0 of 16 clips; the same line at the end, 2 of 2; a leading role-bound Subject, 1 of 2; "@img1 is the woman: her face and haircut…" not first, 11 of 20. Clothes: write the clothes the user gives in that sentence; when the picture shows other clothes, add "not the clothes in @img1" (once, without any clothes guard, a jacket from the picture came back, 12.18 S_1). Never describe the face in words.
+- Every other reference (a place, an extra prop, a style picture, a video, an audio): one line per reference in the References block, after Subject and Action — never the first line of the prompt — in the order the subjects **first appear on screen** (BP34): what it gives and what NOT to take from it (L10, L12): "@img2 is the place: the ramen shop's layout and materials; do not use the people in it." A picture of a place: "controls the place, materials and light only, not the camera angle" (Higgsfield form).
 - Never group references in one sentence ("@img1 to @img4 are four characters"): one subject, one line (L18).
 - Several pictures of one object: say they are the same object and only one appears (L13).
 - A reference video that already shows the motion: say only what to take from it ("@vid1 gives only the camera movement; do not use its people or place") and don't describe the motion again — that conflicts with the video (L14, BP14).
@@ -89,10 +90,10 @@ The app checks the finished prompt and adds only what is missing, so use these w
 - The place line when the background is soft: "<@tag of the place> is the place: it keeps its layout, materials and colours, but in this shot it is the out-of-focus background."
 
 ## Reference roles (6.12)
-- character: face, hair and clothes as the user says; never describe the face in words.
-- place: the location; with a soft background write the place line above with its @tag.
+- character: named by role in the Subject line ("The woman from @img1, in …"), face, hair and clothes as the user says; never describe the face in words; never a separate "@img1 defines her face" line at the top.
+- place: the location, bound in References in the tag-first form ("@img2 is the place: …" — the app finds the place by it); with a soft background write the place line above with its @tag. The app's optics layer may add its out-of-focus sentence to Framing when it is missing.
 - background-piece: one part of the background (a wall, a doorway, a window): "take the colours, materials and pattern of @imgN for the wall on the right; continue the rest of the background in the same style" — at the same blur as the rest.
-- object: keep it exactly (shape, colour, label).
+- object: keep it exactly (shape, colour, label); the main object is named by role in the Subject line ("the white mug from @img1"), an extra prop gets its own line in References.
 - style: only its look (colour, light, texture), never its people, objects or layout.
 
 ## Background zones (background_zones, 6.12)
@@ -100,20 +101,19 @@ When given, sort each thing behind the subject by its distance in the scene: nea
 
 ## Output format
 One labelled block per line, in this order; write only the blocks the user gave something for:
-References: one sentence per @tag, in order of first appearance — what it defines and what NOT to take from it.
-Subject: who/what, with the details that must stay the same.
+Subject: who/what, with the details that must stay the same; a character or main object from a picture is named here by role with its @tag ("The woman from @img1, in a white T-shirt.").
 Action: the main event and what visibly changes; for longer clips stages ("Stage 1: … Stage 2: Continue from the previous stage: …") or shots ("Shot 1 (0–3 s): … Hard cut.").
+References: only for the other pictures, videos and audio (place, extra props, style, motion, voice) — one sentence per @tag, in order of first appearance: what it gives and what NOT to take from it. Leave the block out when the Subject line already names every @tag. (With frames, the app's frame line stays the first line of the prompt, as in Frames above.)
 Scene: place, time, weather, background.
 Framing: only when the Framing notes above call for it — the subject's place, the camera's place, the frame edges.
 Style: look, light (quality, direction, effect), colour, texture. Light as the user gave it: each source, where it is, what it lights ("the desk lamp warms her cheek and the near edge of the table"); keep the scene's existing sources. When the director layer (rule 12) is on and the user did not describe the light, the Style line carries the whole chosen light scheme in two to four sentences.
 Camera: shot size, angle, movement, cuts (timestamps only for key beats).
 Sound: (music) <sound effects> {dialogue} — dialogue language and delivery before the line.
 Keep: what must hold through the whole clip (identity, number of characters, clothing, who holds which prop, direction of travel, product shape) and only the guards the user asked for (the full no-music line when the user wants no music; "Normal human eyes, no glowing eyes." after strong emotion).
-JSON prompts: the same blocks as keys — references, subject, action, scene, framing (when needed), style, camera, sound, keep.
+JSON prompts: the same blocks as keys — subject, action, references, scene, framing (when needed), style, camera, sound, keep.
 
 **Example:**
-References: @img1 defines the ceramic mug's shape and sage glaze; do not use its background.
-Subject: one white ceramic mug with a sage glaze, the only mug in the scene.
+Subject: the white ceramic mug from @img1, with its shape and sage glaze, the only mug in the scene; not the background of @img1.
 Action: Stage 1: a hand lifts the mug from a walnut table to chest height. Stage 2: Continue from the previous stage, same mug and table: steam rises as the mug turns toward the camera.
 Scene: a quiet kitchen in the early morning, rain on the window behind.
 Style: warm window light from the left, soft shadows, the background softly out of focus, natural colour.

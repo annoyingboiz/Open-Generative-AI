@@ -438,6 +438,7 @@ test('reference roles and background zones (6.12)', async () => {
   assert.equal(placeTagOf('@Image1 is the woman. @Image2 is the ramen shop.'), '@Image2');
   assert.equal(placeTagOf('@image1 defines the woman. @image2 defines the cocktail bar, its shelves.'), '@image2');
   assert.equal(placeTagOf('@Image1 is the woman.'), null);
+  assert.equal(placeTagOf('Subject: The woman from @image1, in a white T-shirt.\nAction: she sits at the counter.\nReferences: @image2 is the place: the ramen shop\'s layout and materials; do not use the people in it.'), '@image2', 'role-bound character in Subject, place in References after it (12.22)');
   assert.equal(placeTagOf('anything', { image3: 'place' }), '@image3', 'a role set in the studio wins');
   assert.deepEqual(cleanRoles({ '@image1': 'character', image2: 'place', '@x y': 'place', '@image3': 'boss' }), { '@image1': 'character', '@image2': 'place' });
   const brief = opticsBrief(cl({ on: true, focal: 85, aperture: 'f/1.4' }), 'Framing: waist-up shot', 'seedance');

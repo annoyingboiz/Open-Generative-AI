@@ -129,7 +129,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       ] : []),
       `Before you answer, check every detail of your prompt (time of day, light, colour, camera, shot size, background, props, sound, small actions): if it is not in the user\'s text, in camera_added_by_app or in the reference pictures the user points to${direction ? ', and it is not light, composition or realism added by rule 12' : ''}, delete it.`,
       '',
-      'Answer ONLY with a JSON object: {"prompt": "<the rewritten prompt>", "changes": ["short note", "..."], "left_out": ["the bartender\'s hand", "..."], "missing": ["camera height", "..."]} — 1 to 4 very short notes in English about what you changed; "left_out" is empty when nothing was dropped or rewritten for the shot size; "missing" is empty when the user described all of rule 9.',
+      `Answer ONLY with a JSON object: {"prompt": "<the rewritten prompt>", "changes": ["short note", "..."], "left_out": ["the bartender\'s hand", "..."], "missing": ["camera height", "..."]${direction ? ', "scene": "<your scene brief from rule 12, one or two sentences>", "light_scheme": "<the scheme id you used, or user>"' : ''}} — `+'1 to 4 very short notes in English about what you changed; "left_out" is empty when nothing was dropped or rewritten for the shot size; "missing" is empty when the user described all of rule 9.',
       '',
       'Where the notes below say to give, add or describe a shot size, angle, camera, lens look, light, texture or sound, that means: say what the user gave in those words. Nothing the user did not give is added (rule 1); it goes to "missing" (rule 9).',
       '',
@@ -151,7 +151,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       return { prompt: typeof obj.prompt === 'string' ? obj.prompt : JSON.stringify(obj.prompt, null, 2), changes: Array.isArray(obj.changes) ? obj.changes.map(String).slice(0, 4) : [],
         leftOut: Array.isArray(obj.left_out) ? obj.left_out.map((x) => clean(x, 60)).filter(Boolean).slice(0, 6) : [],
         // null = the text model did not say (an old-style answer), not "everything was described".
-        missing: Array.isArray(obj.missing) ? obj.missing.map((x) => clean(x, 60)).filter(Boolean).slice(0, 6) : null };
+        missing: Array.isArray(obj.missing) ? obj.missing.map((x) => clean(x, 60)).filter(Boolean).slice(0, 6) : null,
+        // Director layer (6.12): what the model understood of the scene and which light scheme it took.
+        scene: typeof obj.scene === 'string' ? clean(obj.scene, 400) : null, lightScheme: typeof obj.light_scheme === 'string' ? clean(obj.light_scheme, 20) : null };
     }
     return t ? { prompt: t, changes: [], leftOut: [], missing: null } : null;
   }
@@ -267,6 +269,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       lostTags: lost.map((t) => `@${t}`),
       leftOut: out.leftOut || [],
       missing: Array.isArray(out.missing) ? out.missing : null,
+      ...(out.scene ? { scene: out.scene } : {}),
+      ...(out.lightScheme ? { lightScheme: out.lightScheme } : {}),
       imagesSeen: images.length,
       ...(imagesNote ? { imagesNote } : {}),
       format: json ? 'json' : 'text',

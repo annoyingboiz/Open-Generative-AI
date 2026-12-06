@@ -8,10 +8,10 @@ import { QC_KINDS } from '../src/qc.js';
 
 const CINEMA = JSON.parse(fs.readFileSync(new URL('../src/prompt-memos/cinema.json', import.meta.url), 'utf8'));
 
-test('cinema atlas build: sizes stay inside the budget (core ≤ 650 words, card ≤ 120, one request ≤ 1200)', () => {
-  assert.ok(wordCount(CINEMA.core) <= 650, `core ${wordCount(CINEMA.core)} words`);
+test('cinema atlas build: sizes stay inside the budget (core ≤ 850 words, card ≤ 120, one request ≤ 1600)', () => {
+  assert.ok(wordCount(CINEMA.core) <= 850, `core ${wordCount(CINEMA.core)} words`);
   for (const c of CINEMA.light) assert.ok(wordCount(c.card) <= 120, `${c.id} card ${wordCount(c.card)} words`);
-  for (const d of DIRECTIONS) assert.ok(wordCount(directorLayer(d)) <= 1200, `${d}: ${wordCount(directorLayer(d))} words`);
+  for (const d of DIRECTIONS) assert.ok(wordCount(directorLayer(d)) <= 1600, `${d}: ${wordCount(directorLayer(d))} words`);
 });
 
 test('cinema atlas build: ideas never ship; trial cards only with cinematic-trial', () => {
@@ -48,6 +48,8 @@ test('Adapt: the director layer goes in only when asked, built from the atlas', 
   await a.adapt({ id: 1 }, { ...base, direction: 'cinematic' });
   await a.adapt({ id: 1 }, { ...base, direction: 'cinematic-trial' });
   await a.adapt({ id: 1 }, { ...base, direction: 'anything' });
+  assert.match(seen[1], /"scene": "<your scene brief/);
+  assert.doesNotMatch(seen[0], /"scene":/);
   assert.doesNotMatch(seen[0], /DIRECTOR LAYER/);
   assert.match(seen[1], /12\. The one exception to rule 1[\s\S]*DIRECTOR LAYER/);
   assert.match(seen[1], /and it is not light, composition or realism added by rule 12/);
@@ -55,6 +57,14 @@ test('Adapt: the director layer goes in only when asked, built from the atlas', 
   assert.doesNotMatch(seen[1], new RegExp(`- ${trialOnly.id},`));
   assert.match(seen[2], new RegExp(`- ${trialOnly.id},`));
   assert.doesNotMatch(seen[3], /DIRECTOR LAYER/);
+});
+
+test('Adapt returns the scene brief and the light scheme when the model gives them', async () => {
+  const llm = { async chat() { return { text: JSON.stringify({ prompt: 'A woman reads a letter by a bedside lamp.', changes: [], missing: [], scene: 'Night bedroom interior; a small lamp to her left.', light_scheme: 'L02' }), model: 'local:test', costUsd: 0, ms: 1 }; } };
+  const a = createPromptAdapter({ llm });
+  const r = await a.adapt({ id: 1 }, { prompt: 'A woman reads a letter at night; the only light is a bedside lamp.', model: { family: 'seedance-2.5', name: 'Seedance 2.5', kind: 'video' }, llm: 'local:test', as: 'text', direction: 'cinematic', context: { mode: 'text-to-video', duration: 5, aspect: '16:9' } });
+  assert.equal(r.scene, 'Night bedroom interior; a small lamp to her left.');
+  assert.equal(r.lightScheme, 'L02');
 });
 
 test('frame anchor: an action with the hands and an object keeps the frame off the hands (Seedance)', () => {

@@ -3,6 +3,7 @@
 // from the official guides, editable in the repo). The user sees the result,
 // edits it and only then generates; nothing is rewritten without the button.
 import { opticsBrief, cleanLook, REF_ROLES, cleanRoles, placeTagOf } from './look.js';
+import { directorLayer, DIRECTIONS } from './cinema.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -122,10 +123,11 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       '11. References have roles when "role" is given (else infer them from the prompt): character — face, hair and clothes as the user says; place — the location: when background_blur is soft or stronger, write one sentence that names its @tag and says that in this shot it is the out-of-focus background, keeping its layout, materials and colours; background-piece — a part of the background (a wall, a doorway): take its colours, materials and pattern for that part and continue the rest of the background in the same style, at the same blur; object — keep it exactly; style — take only its look (colour, light, texture), never its people, objects or layout.',
       '9. List in "missing" only what the user did NOT describe in any words — something the user wrote, even in other words, is described and is not listed. The things to check: where the camera sees the subject from, camera height and angle, shot size, where the subject is in the frame, light (sources and direction), camera movement. Something camera_added_by_app or optics_added_by_app gives counts as described. Do not fill them in yourself; the user decides.',
       '',
-      ...(direction === 'cinematic' ? [
-        '12. Director layer (the person chose a cinematic camera look): as the director of photography, add light and atmosphere that fit the scene\'s own place, time of day and light sources — this is the one exception to rule 1. Use only sources that are already in the scene or follow from it (lamps, lanterns, bulbs, neon, windows, the sun, the sky); never change the time of day, the weather or the place, and never remove a source. Night or dim interiors: a warm backlight and rim from the practical lights behind the subject that edges her hair and shoulders, the lights behind glowing softly, a faint haze in the air where it is natural (a bar, a kitchen, a club, steam), deep shadows, the background darker than the subject. Day interiors: soft window light as the key or a gentle backlight from the window, a soft fill, the depth of the room falling a little darker and softer; no haze unless the place makes it (dust, steam, smoke). Day exteriors: the sun as a backlight or side light with a soft rim, the far distance a little softer and lighter from the air; no fog unless the weather has it. Write it in the Style line (or the light block of the notes) in a few concrete sentences; do not list it in "missing". The subject stays clearly lit and readable.',
+      ...(direction ? [
+        // The director layer is built from the cinema atlas (docs/research/cinema-atlas → scripts/build-cinema.mjs).
+        `12. The one exception to rule 1, for light, composition and realism only:\n${directorLayer(direction)}`,
       ] : []),
-      'Before you answer, check every detail of your prompt (time of day, light, colour, camera, shot size, background, props, sound, small actions): if it is not in the user\'s text, in camera_added_by_app or in the reference pictures the user points to, delete it.',
+      `Before you answer, check every detail of your prompt (time of day, light, colour, camera, shot size, background, props, sound, small actions): if it is not in the user\'s text, in camera_added_by_app or in the reference pictures the user points to${direction ? ', and it is not light, composition or realism added by rule 12' : ''}, delete it.`,
       '',
       'Answer ONLY with a JSON object: {"prompt": "<the rewritten prompt>", "changes": ["short note", "..."], "left_out": ["the bartender\'s hand", "..."], "missing": ["camera height", "..."]} — 1 to 4 very short notes in English about what you changed; "left_out" is empty when nothing was dropped or rewritten for the shot size; "missing" is empty when the user described all of rule 9.',
       '',
@@ -135,7 +137,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       memo.body,
       '',
       '--- Final check (this overrides the notes above) ---',
-      direction === 'cinematic' ? 'Only what the user wrote goes into the prompt, plus the director layer of rule 12 (light and atmosphere from the scene\'s own sources). No camera described by the user (and no camera_added_by_app) → no Camera block. No sound described → no Sound block (or the guard alone). No time of day, weather, background people or small actions of your own. Shot names: waist up = medium shot; chest up = medium close-up; face = close-up.' : 'Only what the user wrote goes into the prompt. No camera described by the user (and no camera_added_by_app) → no Camera block. No sound described → no Sound block (or the guard alone). No light, colour, time of day, weather, steam, background people or small actions of your own. Shot names: waist up = medium shot; chest up = medium close-up; face = close-up.',
+      direction ? 'Only what the user wrote goes into the prompt, plus the director layer of rule 12 (light, composition and realism from the scene\'s own sources and objects). No camera described by the user (and no camera_added_by_app) → no Camera block. No sound described → no Sound block (or the guard alone). No time of day, weather, background people or small actions of your own. Shot names: waist up = medium shot; chest up = medium close-up; face = close-up.' : 'Only what the user wrote goes into the prompt. No camera described by the user (and no camera_added_by_app) → no Camera block. No sound described → no Sound block (or the guard alone). No light, colour, time of day, weather, steam, background people or small actions of your own. Shot names: waist up = medium shot; chest up = medium close-up; face = close-up.',
     ].join('\n');
   }
 
@@ -195,8 +197,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     if (/^[[{]/.test(typed)) { try { original = JSON.parse(typed); } catch { original = null; } }
     // The answer's format: asked for (text / JSON), else the same as the prompt.
     const json = body.as === 'json' ? true : body.as === 'text' ? false : original != null;
-    // Director layer (test 12.09): cinematic light and atmosphere for a cinematic camera look; off unless asked.
-    const system = systemPrompt({ memo, modelName, kind, json, direction: body.direction === 'cinematic' ? 'cinematic' : null });
+    // Director layer (12.09–12.10): light, composition and realism from the cinema atlas; off unless asked.
+    // 'cinematic' = tested cards only; 'cinematic-trial' = plus the cards under test.
+    const system = systemPrompt({ memo, modelName, kind, json, direction: DIRECTIONS.includes(body.direction) ? body.direction : null });
     const userMsg = (extra = '') => `PROMPT:\n${prompt}\n\nCONTEXT (data):\n${JSON.stringify(contextBlock(ctx, tags, json), null, 2)}${extra}`;
     // Reference pictures (docs/ux/48 §1, 51 §2): up to 2 that are not a @char element, chosen by the studio.
     // Only to a text model that sees pictures; otherwise Adapt works from the names and says so.

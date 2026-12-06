@@ -13,7 +13,7 @@
       "id": "L02",
       "index": "night room lit by one lamp",
       "card": "The room is lit only by <the named lamp> at <its side of the frame>. It lights the side of each face turned toward it and <the nearby surfaces>; the sides turned away fall into shadow. <The named glossy things> show small reflections of the lamp. Beyond it the room is near-black, with no other lights anywhere and any window dark.",
-      "status": "trial"
+      "status": "tested"
     },
     {
       "id": "L03",
@@ -30,8 +30,8 @@
     {
       "id": "L05",
       "index": "the user asks for midday or hard sun",
-      "card": "Hard midday sun shines almost overhead from the upper left of the frame, straight onto <subject>'s face: the left side of the face is brightly lit, the nose casts a small hard shadow across the right cheek, and hard dark shadows sit under the brows and chin. <The existing pale pavement> throws a little light back into the shadows.",
-      "status": "trial"
+      "card": "Sunlight illuminates <subject>'s face from <the upper left of the frame / straight from the front>: hard midday sun, almost overhead. The lit side of the face is bright, short shadows fall under the nose, brows and chin. <The named pale ground or wall> throws a little light back into the shadows.",
+      "status": "tested"
     },
     {
       "id": "L06",
@@ -49,7 +49,7 @@
       "id": "L13",
       "index": "candles, fireplace or campfire",
       "card": "<The named candles> are the only light, at <their place in the frame>. Warm candlelight flickers gently on the faces and hands turned toward the flames; the sides turned away stay in deep shadow. <Nearby surfaces> catch a faint warm glow, and <the named glass or metal> shows small reflections of the flames. Beyond the circle of light, deep darkness and no other lights.",
-      "status": "trial"
+      "status": "tested"
     },
     {
       "id": "L14",

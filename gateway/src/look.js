@@ -377,6 +377,8 @@ export function opticsBrief(look, userText = '', family = null) {
   if (ap) {
     const level = modelLevel(dofLevel(blurShare({ focal: l.focal || 35, n: ap.n, shot, camera: cam?.id || 'modern' })));
     out.background_blur = LEVEL_GUIDE[level.id];
+    // The tested sentence for this level, to be written word for word (12.06: Astra's own blur words alone blurred less).
+    out.level_sentence = focusParts(l, { userText, shot })?.text || level.text;
     // Zones of the background by how far behind the subject they are (6.12, §3.3): things close behind blur less than
     // the far wall. Only when the zones differ (a sharp or barely soft background is one zone).
     const zones = BACKGROUND_ZONES.map(([name, behind]) => [name, modelLevel(dofLevel(blurShare({ focal: l.focal || 35, n: ap.n, shot, camera: cam?.id || 'modern', behind })))]);

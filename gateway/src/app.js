@@ -34,7 +34,7 @@ import { createElements, ElementError } from './elements.js';
 import { createLlm, LlmError } from './llm.js';
 import { createChatGpt } from './chatgpt.js';
 import { createPromptAdapter, AdaptError } from './prompt-adapter.js';
-import { cleanLook, renderLook, lookHints, lookAdvice, cameraOf, textureOf, textureModsOf, reshootPrompt, isCanvasCamera, CANVAS_SCALE, framingConflict } from './look.js';
+import { cleanLook, renderLook, lookHints, lookAdvice, cameraOf, textureOf, textureModsOf, reshootPrompt, isCanvasCamera, CANVAS_SCALE, framingConflict, placeTagOf, cleanRoles } from './look.js';
 import { makeCanvas, uprightPng, centreSsim, compositeBack, DRIFT_SSIM } from './canvas.js';
 import { applyTexture, lensProfile, TEXTURE_DEFAULT, TEXTURE_OFF_BY_DEFAULT } from './texture.js';
 import { measureColorShift, applyColorShift, sourceUrlOf, shiftWords, matchedExt, COLOR_ALGO, COLOR_MIN_SHIFT } from './color-match.js';
@@ -926,7 +926,7 @@ export async function buildApp(config, { logger = true } = {}) {
   // lens, focal, aperture, filter, era, light, move) in this model's words and
   // place (src/look.js, memo frontmatter "look"). With a start frame: no camera,
   // lens or aperture words (handoff 17, §4). `body`: the studio body (start frame, ratio).
-  function finalPrompt(resolved, prompt, rawLook, body = {}, { directed = false } = {}) {
+  function finalPrompt(resolved, prompt, rawLook, body = {}, { directed = false, roles = null } = {}) {
     const variant = resolved?.variant;
     const look = cleanLook(rawLook);
     if (!variant || !look || variant.model?.hasPrompt === false) return { prompt, look: null, memo: null };
@@ -935,7 +935,7 @@ export async function buildApp(config, { logger = true } = {}) {
     const framed = hasStartFrame(variant, body);
     // Seedance 2.5 frames inside the references: the studio's first line names the frames (L42-L45) and stays first.
     const keepFirstLine = Boolean(framed && variant.model?.dzFramesAsRefs);
-    return { prompt: renderLook(prompt, look, { kind: variant.kind, memo, framed, keepFirstLine, directed, ratio: body.aspect_ratio || body.ratio || null }), look, memo, framed };
+    return { prompt: renderLook(prompt, look, { kind: variant.kind, memo, framed, keepFirstLine, directed, ratio: body.aspect_ratio || body.ratio || null, placeTag: placeTagOf(prompt, roles || {}) }), look, memo, framed };
   }
 
   function providerBodyFor(resolved, providerId, modelId, body) {
@@ -1031,7 +1031,7 @@ export async function buildApp(config, { logger = true } = {}) {
     if (!resolved?.variant) return reply.code(404).send({ error: 'Unknown model' });
     const { _dz: _ignored, ...body } = req.body?.body && typeof req.body.body === 'object' ? req.body.body : {};
     const typed = typeof body.prompt === 'string' ? body.prompt : '';
-    const built = finalPrompt(resolved, typed, req.body?.look, body);
+    const built = finalPrompt(resolved, typed, req.body?.look, body, { roles: req.body?.roles });
     if (built.look && built.prompt.trim()) body.prompt = built.prompt;
     const variant = resolved.variant;
     const sent = providerBodyFor(resolved, providerId, modelId, body);
@@ -1166,10 +1166,13 @@ export async function buildApp(config, { logger = true } = {}) {
         // Auto-direct (5.12) runs in the studio before sending (one Adapt call for a ×N batch, its own timeout); a
         // directed prompt already says the focus with the scene's own objects, so the engine adds none on top.
         const directedOk = dz.directed === true;
-        const built = finalPrompt(resolved, typedPrompt || '', dz.look, requestBody, { directed: directedOk });
+        const built = finalPrompt(resolved, typedPrompt || '', dz.look, requestBody, { directed: directedOk, roles: dz.roles });
         if (built.look) {
           if (built.prompt.trim()) requestBody.prompt = built.prompt;
           if (meta) meta.look = built.look;
+          // Reference roles as sent (6.12): kept with the item, so a test or a re-shoot knows what each picture was for.
+          const roles = cleanRoles(dz.roles);
+          if (meta && Object.keys(roles).length) meta.roles = roles;
         }
       }
       const body = providerBodyFor(resolved, providerId, modelId, requestBody);

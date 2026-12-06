@@ -428,3 +428,18 @@ test('frame edges for every shot size: panel or named size, author edges kept, p
   // An object as the subject: no person edges.
   assert.doesNotMatch(r('The glass.\nFraming: close-up of the glass.', { subject: 'object', focal: 85, aperture: 'f/4' }), /bottom edge at mid-chest/);
 });
+
+test('reference roles and background zones (6.12)', async () => {
+  const { placeTagOf, cleanRoles, opticsBrief, cleanLook: cl, renderLook: rl } = await import('../src/look.js');
+  assert.equal(placeTagOf('@Image1 is the woman. @Image2 is the ramen shop.'), '@Image2');
+  assert.equal(placeTagOf('@image1 defines the woman. @image2 defines the cocktail bar, its shelves.'), '@image2');
+  assert.equal(placeTagOf('@Image1 is the woman.'), null);
+  assert.equal(placeTagOf('anything', { image3: 'place' }), '@image3', 'a role set in the studio wins');
+  assert.deepEqual(cleanRoles({ '@image1': 'character', image2: 'place', '@x y': 'place', '@image3': 'boss' }), { '@image1': 'character', '@image2': 'place' });
+  const brief = opticsBrief(cl({ on: true, focal: 85, aperture: 'f/1.4' }), 'Framing: waist-up shot', 'seedance');
+  assert.ok(brief.background_zones && /slight/.test(brief.background_zones.near) && /very strong/.test(brief.background_zones.far), 'near blurs less than far');
+  assert.equal(opticsBrief(cl({ on: true, focal: 24, aperture: 'f/11' }), '', 'seedance').background_zones, undefined, 'one zone: none listed');
+  const memo = loadMemos().find((m) => m.id === 'seedance');
+  const out = rl('@Image1 is the woman. @Image2 is the ramen shop.\nFraming: head-and-shoulders shot.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo, placeTag: '@Image2' });
+  assert.match(out, /@Image2 is the place: it keeps its layout, materials and colours, but in this shot it is the out-of-focus background\./);
+});

@@ -2,7 +2,7 @@
 // notes of the chosen image/video model (src/prompt-memos/*.md — short notes
 // from the official guides, editable in the repo). The user sees the result,
 // edits it and only then generates; nothing is rewritten without the button.
-import { opticsBrief, cleanLook } from './look.js';
+import { opticsBrief, cleanLook, REF_ROLES, cleanRoles, placeTagOf } from './look.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -87,7 +87,12 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     if (ctx.camera) out.camera_added_by_app = clean(ctx.camera, 300);
     if (ctx.optics && typeof ctx.optics === 'object') out.optics_added_by_app = ctx.optics;
     const refTags = (Array.isArray(ctx.tags) ? ctx.tags : []).filter((t) => /^[a-z][a-z0-9_]*$/i.test(String(t?.tag || ''))).slice(0, 40);
-    if (refTags.length) out.references = refTags.map((t) => ({ tag: `@${t.tag}`, is: clean(t.label, 80) }));
+    // A role per reference (6.12): set in the studio (tags[].role or roles{}), else the place guessed from the prompt.
+    const roles = cleanRoles(ctx.roles);
+    const guessedPlace = placeTagOf(ctx.promptText || '', roles);
+    const roleOf = (t) => (REF_ROLES.includes(t.role) ? t.role : roles[`@${String(t.tag).toLowerCase()}`] || (guessedPlace && guessedPlace.toLowerCase() === `@${String(t.tag).toLowerCase()}` ? 'place' : undefined));
+    if (refTags.length) out.references = refTags.map((t) => ({ tag: `@${t.tag}`, is: clean(t.label, 80), ...(roleOf(t) ? { role: roleOf(t) } : {}) }));
+    else if (Object.keys(roles).length || guessedPlace) out.reference_roles = { ...(guessedPlace ? { [guessedPlace]: 'place' } : {}), ...roles };
     const untagged = Number(ctx.untaggedReferences) || 0;
     if (untagged > 0) out.untagged_reference_images = `${Math.min(untagged, 20)} attached without tags — refer to them in words (the first reference image…), never as @tags`;
     out.tags_in_prompt = tags.map((t) => `@${t}`);
@@ -113,7 +118,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       '',
       '7. If pictures are attached to this message, they are the user\'s reference images (a character, a place, an object, a wall…), in the order of reference_images in the context; several pictures can show the same character or place. Use what you see in them to name the real details the user refers to (which counter, which lamp, which wall goes on the left), never to invent new subjects or to choose where the subject is. A character\'s face comes from its picture: do not describe a face in words.',
       '8. If the chosen shot size leaves something the user wrote outside the frame, drop it or rewrite it as seen from inside the frame (a hand pouring from above becomes "a thin stream pours from above the top edge of the frame"), and list each such thing in "left_out" in a few words.',
-      '10. If optics_added_by_app is given (the app worked it out from the chosen camera settings), write it into the shot\'s framing (the Framing line or the shot\'s framing sentence): the shot size (if shot_frame is given, use its frame edges), the camera distance, and how the background looks at this focus — name what is actually behind the subject in the user\'s scene and reference pictures (only things the user wrote or the pictures show) and how each of them looks at the background_blur level; out_of_focus_lights, if given, says the shape of the blurred lights. The place stays recognisable. Never write millimetres, f-numbers or the word "lens". The user\'s own shot size wins over shot_size.',
+      '10. If optics_added_by_app is given (the app worked it out from the chosen camera settings), write it into the shot\'s framing (the Framing line or the shot\'s framing sentence): the shot size (if shot_frame is given, use its frame edges), the camera distance, and how the background looks at this focus — name what is actually behind the subject in the user\'s scene and reference pictures (only things the user wrote or the pictures show) and how each of them looks at the background_blur level; out_of_focus_lights, if given, says the shape of the blurred lights. The place stays recognisable. If background_zones is given, sort each thing behind the subject into near (about half a metre behind), middle (a metre or two) or far (the back wall and its lights) by where it is in the scene and pictures, and describe each at its zone\'s level. Never write millimetres, f-numbers or the word "lens". The user\'s own shot size wins over shot_size; keep its frame edges if shot_frame is given.',
+      '11. References have roles when "role" is given (else infer them from the prompt): character — face, hair and clothes as the user says; place — the location: when background_blur is soft or stronger, write one sentence that names its @tag and says that in this shot it is the out-of-focus background, keeping its layout, materials and colours; background-piece — a part of the background (a wall, a doorway): take its colours, materials and pattern for that part and continue the rest of the background in the same style, at the same blur; object — keep it exactly; style — take only its look (colour, light, texture), never its people, objects or layout.',
       '9. List in "missing" only what the user did NOT describe in any words — something the user wrote, even in other words, is described and is not listed. The things to check: where the camera sees the subject from, camera height and angle, shot size, where the subject is in the frame, light (sources and direction), camera movement. Something camera_added_by_app or optics_added_by_app gives counts as described. Do not fill them in yourself; the user decides.',
       '',
       'Before you answer, check every detail of your prompt (time of day, light, colour, camera, shot size, background, props, sound, small actions): if it is not in the user\'s text, in camera_added_by_app or in the reference pictures the user points to, delete it.',
@@ -177,7 +183,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // The optics of the chosen look (shot, distance, background blur, bokeh shape), worked out here — never trusted from
     // the client: Adapt writes them with the scene's own objects (5.12).
     const optics = body.look ? opticsBrief(cleanLook(body.look), String(body.prompt || ''), memo.id) : null;
-    const ctx = { ...ctx0, optics: optics || undefined };
+    const ctx = { ...ctx0, optics: optics || undefined, promptText: String(body.prompt || '') };
     // The camera look is not part of the rewrite: the server merges it into
     // the rewritten prompt's camera / style blocks on every send (src/look.js).
     const prompt = typed;

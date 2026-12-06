@@ -282,6 +282,32 @@ const LEVEL_GUIDE = {
   slight: 'slight: the subject is sharp; the background is only a little soft and clearly readable',
   sharp: 'none: everything from the subject to the far background is sharp',
 };
+// Reference roles (6.12, plan-phase1-finish §3.2): what a reference picture is for. Set by the person in the studio
+// (UI to come) or guessed from the prompt ("@Image2 is the ramen shop").
+export const REF_ROLES = ['character', 'place', 'background-piece', 'object', 'style'];
+const PLACE_WORDS = /\b(?:shop|store|restaurant|bar|pub|caf[eé]|diner|kitchen|room|bedroom|street|alley|office|studio|interior|apartment|flat|house|hall|club|lobby|corridor|place|location|setting|background|backdrop|forest|beach|park|city|square|stage|garage|warehouse|library|church|station|market)\b/i;
+const REF_PERSON_WORDS = /\b(?:woman|man|girl|boy|person|people|character|face|she|he|bartender|actor|actress|child|dog|cat)\b/i;
+// Roles the studio sent ({ "@image2": "place" }), cleaned: known roles and @tags only.
+export function cleanRoles(input) {
+  if (!input || typeof input !== 'object') return {};
+  const out = {};
+  for (const [k, v] of Object.entries(input).slice(0, 40)) {
+    const tag = `@${String(k).replace(/^@/, '').toLowerCase()}`;
+    if (/^@[a-z][a-z0-9_]{0,30}$/.test(tag) && REF_ROLES.includes(v)) out[tag] = v;
+  }
+  return out;
+}
+// The tag of the place's reference: from the roles, else the first "@tag is/defines … <a place word>" in the prompt.
+export function placeTagOf(text, roles = {}) {
+  const set = Object.entries(cleanRoles(roles)).find(([, r]) => r === 'place');
+  if (set) return set[0];
+  const re = /(@(?:image|img)\d+)\s*(?:is|defines|shows|=|:|—|-)\s*([^.;\n]{0,80})/gi;
+  for (const m of String(text || '').matchAll(re)) {
+    if (PLACE_WORDS.test(m[2]) && !REF_PERSON_WORDS.test(m[2])) return m[1];
+  }
+  return null;
+}
+
 // Frame edges of a shot size without its name ("Top edge … bottom edge at mid-chest."): added to a framing line that
 // names the shot but not where the frame ends (6.12, comparison 12.04: "head-and-shoulders close-up" alone came out
 // waist-up in about 5 of 9 clips; with the edges the close-ups of 11.93 held).
@@ -326,6 +352,9 @@ export const placeLine = (tag) => (tag
   ? `${tag} is the place: it keeps its layout, materials and colours, but in this shot it is the out-of-focus background.`
   : DOF_PLACE);
 
+// Near: things within about half a metre behind the subject (the counter at her elbow); middle: a metre or two
+// (shelves, a back counter); far: the back wall and its lights, four metres or more.
+export const BACKGROUND_ZONES = [['near', 0.5], ['middle', 1.5], ['far', 4]];
 export function opticsBrief(look, userText = '', family = null) {
   const l = cleanLook(look);
   if (!l || l.on === false || family !== 'seedance') return null;
@@ -341,6 +370,10 @@ export function opticsBrief(look, userText = '', family = null) {
   if (ap) {
     const level = modelLevel(dofLevel(blurShare({ focal: l.focal || 35, n: ap.n, shot, camera: cam?.id || 'modern' })));
     out.background_blur = LEVEL_GUIDE[level.id];
+    // Zones of the background by how far behind the subject they are (6.12, §3.3): things close behind blur less than
+    // the far wall. Only when the zones differ (a sharp or barely soft background is one zone).
+    const zones = BACKGROUND_ZONES.map(([name, behind]) => [name, modelLevel(dofLevel(blurShare({ focal: l.focal || 35, n: ap.n, shot, camera: cam?.id || 'modern', behind })))]);
+    if (new Set(zones.map(([, z]) => z.id)).size > 1) out.background_zones = Object.fromEntries(zones.map(([name, z]) => [name, LEVEL_GUIDE[z.id]]));
     const lensId = byId(LENSES, l.lens)?.id;
     if (['dissolved', 'strong', 'soft'].includes(level.id) && BOKEH_SHAPE[lensId]) out.out_of_focus_lights = BOKEH_SHAPE[lensId];
   }

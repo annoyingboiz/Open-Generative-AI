@@ -356,11 +356,11 @@ export function textureGraph(preset, strength, info, mods = null) {
       chains.push(`color=c=0x808080:s=${even(w / size)}x${even(h / size)}:r=${fps},format=yuv444p,noise=c0s=${Math.min(100, Math.round(amp * 1.7))}:c0f=t:c1s=${Math.min(100, Math.round(amp * 1.7))}:c1f=t:c2s=${Math.min(100, Math.round(amp * 1.7))}:c2f=t,scale=${w}:${h}:flags=bicubic,format=yuv420p[${nn}]`);
       cl = r2(0.6 * p.noise.chroma * cfix);
     } else {
-      const amp = r2(p.noise.amp * s * Math.pow(Math.max(1, k), p.noise.alpha) * (k < 1 ? Math.max(0.5, k) : 1));
+      const amp = r2(p.noise.amp * s * Math.pow(k, p.noise.alpha));
       const chroma = Math.round(Math.min(30 * Math.max(1, k), amp * 1.6));
       // Colour noise per pixel survives the 4:2:0 halving better on a big picture: scaled back down so it stays put.
-      cl = r2(0.5 * Math.pow(Math.max(1, k), -0.6));
-      chains.push(`color=c=0x808080:s=${w}x${h}:r=${fps},format=yuv420p,noise=c0s=${Math.min(100, Math.round(amp * 1.7))}:c0f=t:c1s=${chroma}:c1f=t:c2s=${chroma}:c2f=t,gblur=sigma=${r2(p.noise.blur * Math.pow(Math.max(1, k), p.noise.beta) * (k < 1 ? k : 1))}[${nn}]`);
+      cl = r2(Math.min(0.8, 0.5 * Math.pow(k, -0.6)));
+      chains.push(`color=c=0x808080:s=${w}x${h}:r=${fps},format=yuv420p,noise=c0s=${Math.min(100, Math.round(amp * 1.7))}:c0f=t:c1s=${chroma}:c1f=t:c2s=${chroma}:c2f=t,gblur=sigma=${r2(p.noise.blur * Math.pow(k, p.noise.beta))}[${nn}]`);
     }
     // Shadows carry the noise (a sensor's read noise shows where the signal is low), highlights nearly clean.
     const T = 'clip((x-16)/219,0,1)';

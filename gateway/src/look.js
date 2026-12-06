@@ -341,11 +341,15 @@ export const HAS_FOCUS = /\b(?:in focus|out of focus|out-of-focus|focus|bokeh|bl
 export const HAS_SHAPE = /\b(?:ovals?|oval-shaped|cat'?s[- ]eyes?|swirl\w*)\b/i;
 export const HAS_PLACE_ROLE = /\b(?:out[- ]of[- ]focus|blurred|soft|defocused) (?:background|backdrop)\b|\bin this shot it is the\b|\b(?:background|place) (?:is|stays|remains) (?:out of focus|soft|blurred)\b/i;
 // The Seedance focus wording for this look, as separate parts (null where there is nothing to say).
-// "The only light is the lamp": the level wording's "lights into large glowing discs" invites the model to put lights
-// in the dark background (12.11: fairy lights behind the candles, city lights behind the bedside lamp). Dropped then.
+// The level wording's "lights into large glowing discs" is written only when the scene has light sources (Denis,
+// 6.12: nothing is drawn that the scene does not have). Without lamps, signs, candles or screens in the text it made
+// Seedance put lights in the background (12.11: fairy lights behind candles, city lights behind a bedside lamp,
+// glowing street lamps in a day street). "The only light is the lamp" also means no lights behind.
 const ONLY_LIGHT = /\b(?:the only light|only light(?:ing)? (?:is|comes)|lit only by|no other lights?)\b/i;
+const LIGHT_SOURCES = /\b(?:lamps?|lanterns?|(?:light )?bulbs?|neon|candles?|chandeliers?|sconces?|streetlamps?|street ?lights?|lamp ?posts?|traffic lights?|headlights?|tail ?lights?|city lights|string lights|fairy lights|christmas lights|fluorescent|tubes? lights?|ceiling lights?|spotlights?|floodlights?|fireplace|campfire|bonfire|fire|screens?|monitors?|signs? (?:glow|lit)|lit signs?)\b/i;
 const withoutLights = (t) => t.replace(/ and lights into large glowing discs/, '').replace(/, lights into large glowing discs/, '').replace(/; small lights become soft discs/, '');
 export const onlyLight = (text) => ONLY_LIGHT.test(String(text || ''));
+export const sceneHasLights = (text) => LIGHT_SOURCES.test(String(text || '')) && !onlyLight(text);
 export function focusParts(look, { userText = '', shot = null, placeTag = null } = {}) {
   const l = look || {};
   if (l.on === false) return null;
@@ -364,7 +368,7 @@ export function focusParts(look, { userText = '', shot = null, placeTag = null }
     soft,
     dist: l.focal ? `The camera is about ${metres(cameraDistance({ focal: l.focal, shot: shotUsed, camera: cam?.id || 'modern' }))} from the subject.` : null,
     // "Aperture wide open" only when it is (f/2 or wider): a soft background at f/4 comes from the frame, not the iris.
-    text: (onlyLight(userText) ? withoutLights : (t) => t)(ap.n <= 2 ? level.text : level.text.replace(/^Aperture wide open, (\w)/, (_, c) => c.toUpperCase())),
+    text: (sceneHasLights(userText) ? (t) => t : withoutLights)(ap.n <= 2 ? level.text : level.text.replace(/^Aperture wide open, (\w)/, (_, c) => c.toUpperCase())),
     shape: soft && BOKEH_SHAPE[lensId] ? `${BOKEH_SHAPE[lensId][0].toUpperCase()}${BOKEH_SHAPE[lensId].slice(1)}.` : null,
     place: soft && refs ? placeLine(placeTag) : null,
   };
@@ -392,7 +396,7 @@ export function opticsBrief(look, userText = '', family = null) {
   if (l.focal) out.camera_distance = metres(cameraDistance({ focal: l.focal, shot, camera: cam?.id || 'modern' }));
   if (ap) {
     const level = modelLevel(dofLevel(blurShare({ focal: l.focal || 35, n: ap.n, shot, camera: cam?.id || 'modern' })));
-    out.background_blur = onlyLight(userText) ? LEVEL_GUIDE[level.id].replace(/, lights (?:into|become) large glowing discs/, '').replace(/; small lights become soft discs/, '') : LEVEL_GUIDE[level.id];
+    out.background_blur = !sceneHasLights(userText) ? LEVEL_GUIDE[level.id].replace(/, lights (?:into|become) large glowing discs/, '').replace(/; small lights become soft discs/, '') : LEVEL_GUIDE[level.id];
     // The tested sentence for this level, to be written word for word (12.06: Astra's own blur words alone blurred less).
     out.level_sentence = focusParts(l, { userText, shot })?.text || level.text;
     // Zones of the background by how far behind the subject they are (6.12, §3.3): things close behind blur less than

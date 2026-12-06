@@ -110,11 +110,13 @@ test('atlas build script: strict on malformed atlas', async () => {
   assert.match(run(core, card('L01', '✅') + '\n### Notes\n'), /every ### heading/);
 });
 
-test('single light source: the blur wording does not invite lights in the background (12.11)', () => {
+test('the blur wording asks for glowing discs only when the scene has light sources (12.11)', () => {
   const look = { on: true, camera: 'modern', lens: 'clean', aperture: 'f/1.4' };
   const only = 'Light: the only light is the candles on the table.';
   assert.doesNotMatch(focusParts(look, { userText: only }).text, /glowing discs/);
-  assert.match(focusParts(look, { userText: 'A bar at night.' }).text, /glowing discs/);
+  assert.match(focusParts(look, { userText: 'A bar at night, small warm bulbs on the back wall.' }).text, /glowing discs/);
+  assert.doesNotMatch(focusParts(look, { userText: 'A city street at midday, parked cars and shop fronts.' }).text, /glowing discs/, 'a day street without lamps');
+  assert.doesNotMatch(focusParts(look, { userText: 'A café by day with large windows; the window light warms her face.' }).text, /glowing discs/, 'the verb "light" is not a source');
   const b = opticsBrief(look, only, 'seedance');
   assert.doesNotMatch(b.background_blur, /glowing discs/);
   assert.doesNotMatch(b.level_sentence, /glowing discs/);

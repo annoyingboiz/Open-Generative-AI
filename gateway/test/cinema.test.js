@@ -118,6 +118,10 @@ test('the engine blur sentence never adds lights; the guide names only the scene
   assert.match(opticsBrief(look, 'A bar at night, small warm bulbs on the back wall.', 'seedance').background_blur, /only the lights the scene has behind the subject become large glowing discs/);
   assert.doesNotMatch(focusParts(look, { userText: 'A city street at midday, parked cars and shop fronts.' }).text, /glowing discs/, 'a day street without lamps');
   assert.doesNotMatch(focusParts(look, { userText: 'A café by day with large windows; the window light warms her face.' }).text, /glowing discs/, 'the verb "light" is not a source');
+  const day = 'A sunny city street, shop fronts and parked cars behind her.';
+  const close = { ...look, shot: 'head-shoulders' };
+  assert.doesNotMatch(focusParts(close, { userText: day, shot: 'head-shoulders' }).text, /\blights\b/, 'no "colours and lights" on a day street (12.22 dry run)');
+  assert.doesNotMatch(JSON.stringify(opticsBrief(close, day, 'seedance')), /\blights\b/);
   const b = opticsBrief(look, only, 'seedance');
   assert.doesNotMatch(b.background_blur, /glowing discs/);
   assert.doesNotMatch(b.level_sentence, /glowing discs/);

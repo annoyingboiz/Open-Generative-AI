@@ -352,7 +352,7 @@ export const HAS_PLACE_ROLE = /\b(?:out[- ]of[- ]focus|blurred|soft|defocused) (
 const ONLY_LIGHT = /\b(?:the only light|only light(?:ing)? (?:is|comes)|lit only by|no other lights?)\b/i;
 const LIGHT_SOURCES = /\b(?:lamps?|lamplight|lanterns?|(?:light ?)?bulbs?|lightbulbs?|neon (?:signs?|lights?|tubes?)|neon|candles?|candlelight|chandeliers?|sconces?|pendant lights?|desk lights?|table lights?|led strips?|leds?|practicals?|light fixtures?|streetlamps?|street ?lights?|lamp ?posts?|traffic lights?|headlights?|headlamps?|tail ?lights?|city lights|string lights|fairy lights|christmas lights|fluorescent (?:tubes?|lights?|lamps?)|tube lights?|ceiling lights?|spotlights?|floodlights?|torch(?:es)?|flashlights?|fireplace|firelight|campfire|bonfire|embers|flames?|(?:tv|television|computer|phone|laptop|cinema) screens?|screens? glow|monitors? glow|glowing (?:screens?|monitors?|signs?)|illuminated signs?|backlit signs?|lit signs?|signs? glow|projectors?|televisions?|tvs?)\b/i;
 const NEGATED = /\b(?:no|not|without|never|remove)\s+(?:\w+\s+){0,2}$/i;
-const withoutLights = (t) => t.replace(/ and lights into large glowing discs/, '').replace(/, lights into large glowing discs/, '').replace(/; small lights become soft discs/, '');
+const withoutLights = (t) => t.replace(/ and lights into large glowing discs/, '').replace(/, lights into large glowing discs/, '').replace(/; small lights become soft discs/, '').replace(/by its colours and lights/, 'by its colours and shapes');
 export const onlyLight = (text) => ONLY_LIGHT.test(String(text || ''));
 // A light source named in the text, not negated ("no lamps"), and not a single allowed source ("the only light is…").
 export function sceneHasLights(text) {
@@ -364,7 +364,7 @@ export function sceneHasLights(text) {
 }
 // The level guide for Adapt without the lights part when the scene has no light sources.
 const guideFor = (id, text) => {
-  const plain = LEVEL_GUIDE[id].replace(/, lights (?:into|become) large glowing discs/, '').replace(/; small lights become soft discs/, '');
+  const plain = LEVEL_GUIDE[id].replace(/, lights (?:into|become) large glowing discs/, '').replace(/; small lights become soft discs/, '').replace(/by its colours and lights/, 'by its colours and shapes');
   return sceneHasLights(text) && plain !== LEVEL_GUIDE[id] ? `${plain}; only the lights the scene has behind the subject become large glowing discs` : plain;
 };
 export function focusParts(look, { userText = '', shot = null, placeTag = null } = {}) {

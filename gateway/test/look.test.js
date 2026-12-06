@@ -472,3 +472,10 @@ test('12.06: no place line without a place among the references', async () => {
   const shop = rl('@Image1 is the woman. @Image2 is the ramen shop.\nFraming: waist-up shot.', cl({ on: true, aperture: 'f/1.4' }), { kind: 'video', memo });
   assert.match(shop, /@Image2 is the place: .*out-of-focus background\./);
 });
+
+test('dry run 12.07: a counter edge at the bottom of the frame is not a frame edge', async () => {
+  const { renderLook: rl, cleanLook: cl } = await import('../src/look.js');
+  const memo = loadMemos().find((m) => m.id === 'seedance');
+  const out = rl('A.\nFraming: Waist-up medium shot. The counter edge runs level across the bottom of the frame at her waist.', cl({ on: true, aperture: 'f/4' }), { kind: 'video', memo });
+  assert.match(out, /at her waist\. Top edge of the frame just above the head, bottom edge at the waist\./);
+});

@@ -318,7 +318,8 @@ export const shotEdges = (id) => {
 };
 // A framing text that already says where the frame ends: ours is not added.
 // "Fills the frame" alone is not an edge: it is the line that came out waist-up in 12.04.
-export const HAS_EDGES = /\b(?:top|bottom) edge\b|\bedges? of the frame\b|\bframe (?:just )?(?:above|below|at)\b/i;
+// (Dry run 7.12: "the counter edge runs level across the bottom of the frame at her waist" read as an edge — it is not.)
+export const HAS_EDGES = /\b(?:top|bottom) edge\b|\b(?:top|bottom) edges? of the frame\b/i;
 // Parts of the Seedance focus wording that are checked one by one (6.12: the engine fills only what a hand-written or
 // Auto-direct framing left out, instead of all or nothing).
 export const HAS_DISTANCE = /\b(?:metres?|meters?|half a metre)\s+(?:away|from)\b/i;

@@ -209,14 +209,15 @@ export function shotFromFace(faceTop, faceH, frameH) {
 // Generated clips are seconds long; anything over this is not checked (its frames would not fit).
 export const CUT_MAX_SECONDS = 120;
 
-// Black edges of one RGB frame: how far in from each side the rows/columns stay black (mean luma under 18/255 and flat),
+// Black edges of one RGB frame: how far in from each side the rows/columns stay black (near-pure black, see lineDark),
 // as a share of the picture; corners = share of the four corner squares (8 % of the width) that is black while the
 // middle of the edges is not (a round black frame, an iris). Values 0..1, two decimals.
 const BORDER_MIN = 0.02;
 const CORNER_MIN = 0.6;
 export function blackBorders(buf, w, h) {
   const lum = (x, y) => { const i = (y * w + x) * 3; return 0.2126 * buf[i] + 0.7152 * buf[i + 1] + 0.0722 * buf[i + 2]; };
-  const lineDark = (get, n) => { let sum = 0; let max = 0; for (let i = 0; i < n; i += 1) { const v = get(i); sum += v; if (v > max) max = v; } return sum / n < 18 && max < 48; };
+  // Near-pure black only (12.06: a dark bar top or ceiling at 10–40/255 read as a border): mean under 8, nothing over 28.
+  const lineDark = (get, n) => { let sum = 0; let max = 0; for (let i = 0; i < n; i += 1) { const v = get(i); sum += v; if (v > max) max = v; } return sum / n < 8 && max < 28; };
   const run = (count, isDark) => { let k = 0; while (k < count / 3 && isDark(k)) k += 1; return k; };
   const r2 = (x) => Math.round(x * 100) / 100;
   const top = run(h, (y) => lineDark((x) => lum(x, y), w));
@@ -226,10 +227,10 @@ export function blackBorders(buf, w, h) {
   const c = Math.max(4, Math.round(w * 0.08));
   let dark = 0; let all = 0;
   for (const [x0, y0] of [[0, 0], [w - c, 0], [0, h - c], [w - c, h - c]]) {
-    for (let y = y0; y < y0 + c; y += 2) for (let x = x0; x < x0 + c; x += 2) { all += 1; if (lum(x, y) < 18) dark += 1; }
+    for (let y = y0; y < y0 + c; y += 2) for (let x = x0; x < x0 + c; x += 2) { all += 1; if (lum(x, y) < 8) dark += 1; }
   }
   const mids = [lum(w >> 1, 2), lum(w >> 1, h - 3), lum(2, h >> 1), lum(w - 3, h >> 1)];
-  const cornerShare = mids.every((v) => v >= 18) ? dark / all : 0;
+  const cornerShare = mids.every((v) => v >= 30) ? dark / all : 0;
   return { top: r2(top / h), bottom: r2(bottom / h), left: r2(left / w), right: r2(right / w), corners: r2(cornerShare) };
 }
 

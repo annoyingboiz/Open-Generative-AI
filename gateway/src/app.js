@@ -144,9 +144,11 @@ export async function buildApp(config, { logger = true } = {}) {
     if (row.kind !== 'video') return null;
     let meta = null;
     try { meta = JSON.parse(row.meta_json || '{}'); } catch { meta = null; }
-    const mods = textureModsOf(meta?.look);
+    // Stored looks pass through cleanLook again: a client could write meta.look directly (Codex x87).
+    const look = cleanLook(meta?.look);
+    const mods = textureModsOf(look);
     // Camera on Auto with a lens or aperture: the digital pass, for its lens part.
-    const preset = textureOf(meta?.look) || (lensProfile(mods || {}) ? 'noise' : null);
+    const preset = textureOf(look) || (lensProfile(mods || {}) ? 'noise' : null);
     if (!preset) return null;
     const t = meta?.texture || {};
     // Digital noise (Modern, Phone) only when asked for; film and video textures are on unless turned off.
@@ -156,7 +158,8 @@ export async function buildApp(config, { logger = true } = {}) {
   };
   // A digital camera with its noise off still gets the lens pass (falloff, veil, soft edges by f-number): the noise
   // switch is the noise's alone. Film and video textures turned off stay clean, lens included.
-  const withLensOnly = (want) => (TEXTURE_OFF_BY_DEFAULT.includes(want.preset) && !want.on && lensProfile(want.mods || {}) ? { ...want, lensOnly: true } : want);
+  // Strength 0 with noise on = no noise, the lens still (Codex x87).
+  const withLensOnly = (want) => (TEXTURE_OFF_BY_DEFAULT.includes(want.preset) && !(want.on && want.strength > 0) && lensProfile(want.mods || {}) ? { ...want, lensOnly: true } : want);
   // Phone (§5.1): the canvas the model fills and an upright copy of the source for the check,
   // both job files (hidden from the library). Removed as soon as the response is sent unless
   // the job was sent (keep()); a sent job removes them once its result is checked.
@@ -1276,7 +1279,10 @@ export async function buildApp(config, { logger = true } = {}) {
       if (textureBusy.has(row.id)) return reply.code(409).send({ detail: 'The texture is still being applied.' });
       const st = Number(req.body?.strength);
       // The look parts the video was made with (stored with the texture; none on videos from before 4.12).
-      const want = withLensOnly({ preset: out.tex.preset, mods: out.tex.mods || null, on: req.body?.on !== false, strength: Number.isFinite(st) ? Math.max(0, Math.min(100, Math.round(st))) : out.tex.strength });
+      // The look parts from the video's own look (as the upscale does): older records stored mods without the f-number
+      // and focal length, which read as f/2.8 (Codex x87). Rows with no look keep what was stored.
+      const fresh = textureWanted(row);
+      const want = withLensOnly({ preset: out.tex.preset, mods: fresh ? fresh.mods : (out.tex.mods || null), on: req.body?.on !== false, strength: Number.isFinite(st) ? Math.max(0, Math.min(100, Math.round(st))) : out.tex.strength });
       textureBusy.add(row.id);
       let old = null;
       try { old = await texturize(out, want, (Number(out.tex.v) || 1) + 1); } finally { textureBusy.delete(row.id); }

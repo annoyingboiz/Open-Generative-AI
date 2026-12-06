@@ -164,6 +164,7 @@ test('texture: the lens pass follows the f-number (atlas 07/10): falloff, veil, 
   assert.equal(lensProfile({ lens: null }), null);
   assert.ok(Math.abs(vignetteAngle(1.1) - 0.4) < 1e-9 && vignetteAngle(0) === 0);
   assert.equal(textureProfile('noise', 60, { lens: 'vintage-prime', n: 2, noiseOff: true }).noise, null, 'lens only: no noise');
+  assert.equal(textureProfile('noise', 10, { lens: 'vintage-prime', n: 2 }).vignette, textureProfile('noise', 100, { lens: 'vintage-prime', n: 2 }).vignette, 'the noise strength leaves the lens alone');
   const g = textureGraph('35mm', 60, info, { lens: 'vintage-anamorphic', n: 1.4, focal: 28, coverage: true, thorium: true }).graph;
   assert.match(g, /lenscorrection=k1=0\.04/);
   assert.match(g, /maskedmerge/);

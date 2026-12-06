@@ -144,6 +144,7 @@ test('camera pipeline (handoff 17): start frame, old cameras, per-model words, n
   assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'modern', lens: 'vintage-prime', aperture: 'f/2', focal: 35, coverage: true, thorium: true })), { lens: 'vintage-prime', stock: null, n: 2, focal: 35, coverage: true, thorium: true });
   assert.deepEqual(textureModsOf(cleanLook({ on: true, aperture: 'f/1.4' })), { lens: 'clean', stock: null, n: 1.4 }, 'camera and lens on Auto, aperture set: a clean lens at that f-number');
   assert.equal(textureModsOf(cleanLook({ on: true, camera: 'phone', lens: 'vintage-prime' })).lens, null, 'a phone has its own lens');
+  assert.equal(textureModsOf(cleanLook({ on: true, lens: 'vintage-anamorphic', focal: 12 })).focal, 35, 'focal kept within the lens range');
   assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'phone', light: 'neon' })), { lens: null, stock: 'night', digital: 'phone' }, 'night: more sensor noise; Phone its own noise');
   // Kling: VHS and 8mm get colour and tone only, never the medium (it draws a 4:3 picture).
   for (const camera of ['vhs', 'super-8']) {

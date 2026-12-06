@@ -137,7 +137,9 @@ export function textureProfile(preset, strength, mods) {
   // In stops at the corners: Super 8 2.2, 16 mm 0.6 (the camera's own, as tuned before); the lens's by f-number.
   const lens = lensProfile(m);
   const camStops = preset === '8mm' ? 2.19 : preset === '16mm' ? 0.6 : 0;
-  const vigStops = Math.max(camStops, lens?.vig || 0) * Math.min(s, 1.5);
+  // On the digital pass the strength is the noise's alone: the lens keeps its own (Codex x87).
+  const lensS = preset === 'noise' ? 1 : Math.min(s, 1.5);
+  const vigStops = Math.max(camStops * Math.min(s, 1.5), (lens?.vig || 0) * lensS);
   // Halation: only on film, the film's own faint halo (35 mm negative keeps it tight: remjet). The Diffusion /
   // Halation filter's glow is the model's (5.12, Denis: its words give the visible red halo; the server one
   // barely showed and doubled it).
@@ -159,7 +161,7 @@ export function textureProfile(preset, strength, mods) {
     // Glow of the filter and of vintage lenses: in the prompt only (their words already ask for it; no double).
     mist: null,
     vignette: vignetteAngle(vigStops),
-    lens,
+    lens: lens ? { ...lens, s: lensS } : null,
     // Anamorphic: a thin horizontal streak from the brightest points only (blue on modern glass, amber on old).
     // Film only: on a camcorder an anamorphic lens is an adapter (barrel and soft edges in the prompt), no cinema flare.
     streak: film && (m.lens === 'anamorphic' || m.lens === 'vintage-anamorphic') ? { opacity: m.lens === 'anamorphic' ? 0.5 : 0.4, threshold: 0.85, tint: m.lens === 'anamorphic' ? 'blue' : 'amber' } : null,
@@ -189,7 +191,7 @@ export function textureGraph(preset, strength, info, mods = null) {
   // Lens first: it shapes the light before the film or sensor sees it.
   const L = p.lens;
   if (L) {
-    const ls = Math.min(s, 1.5);
+    const ls = L.s;
     const pre = [];
     // Barrel, then scaled up just enough to push the black corners it leaves out of the frame.
     if (L.barrel) pre.push(`lenscorrection=k1=${L.barrel}:i=bilinear`, `scale=${even(w * (1 + L.barrel * 1.1))}:${even(h * (1 + L.barrel * 1.1))}`, `crop=${w}:${h}`);

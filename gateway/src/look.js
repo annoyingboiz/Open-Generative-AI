@@ -87,7 +87,9 @@ export const textureModsOf = (look) => {
   // The phone's lens is its own (no lens pass).
   const lens = look.camera === 'phone' ? null : ['clean', 'anamorphic', 'vintage-anamorphic', 'vintage-prime'].includes(look.lens) ? look.lens : (!look.lens && look.aperture ? 'clean' : null);
   const n = lens ? APERTURES.find((a) => a.f === look.aperture)?.n || null : null;
-  const focal = lens && Number(look.focal) > 0 ? Number(look.focal) : null;
+  // Within the lens's own range (a 12 mm vintage anamorphic does not exist: no maximum barrel from a forged focal).
+  const range = byId(LENSES, lens)?.focal;
+  const focal = lens && Number(look.focal) > 0 ? (range ? Math.max(range[0], Math.min(range[1], Number(look.focal))) : Number(look.focal)) : null;
   const stock = NIGHT_LIGHTS.includes(look.light) ? 'night' : DAY_LIGHTS.includes(look.light) ? 'day' : null;
   // Phone: its own, weaker sensor noise (a phone's noise reduction), apart from Modern's.
   const digital = preset === 'noise' && look.camera === 'phone' ? 'phone' : null;

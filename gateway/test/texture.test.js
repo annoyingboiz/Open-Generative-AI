@@ -193,3 +193,12 @@ test('texture: the lens pass follows the f-number (atlas 07/10): falloff, veil, 
   assert.equal(i.width, 640);
   assert.ok(Math.abs(i.fps - 24) < 0.5);
 });
+
+test('the DV knee clips the highlights without lifting the mid tones (comparison 12.04)', async () => {
+  const { dvKnee } = await import('../src/texture.js');
+  const pts = (s) => dvKnee(s).split(' ').map((p) => p.split('/').map(Number));
+  for (const [x, y] of pts(1)) if (x <= 0.6) assert.ok(Math.abs(y - x) <= 0.02, `mid ${x} → ${y}`);
+  const clip = pts(1).find(([, y]) => y >= 1)[0];
+  assert.ok(clip >= 0.85 && clip <= 0.9, `clips at ${clip}`);
+  for (const [x, y] of pts(0.2)) assert.ok(Math.abs(y - x) <= 0.035, `weak strength stays near the diagonal: ${x} → ${y}`);
+});

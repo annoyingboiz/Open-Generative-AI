@@ -287,8 +287,10 @@ export function textureGraph(preset, strength, info, mods = null) {
     const sd = Math.min(1, Math.min(720 / w, 480 / h));
     const share = 1 - (1 - sd) * Math.min(1, s);
     main.push(...(share < 0.98 ? [`scale=${even(w * share)}:${even(h * share)}:flags=area`, 'format=yuv411p', 'format=yuv420p', `scale=${w}:${h}:flags=bicubic`] : ['format=yuv411p', 'format=yuv420p']),
-      // Highlights clip hard and flat (the camcorder's knee), the main mark of DV next to its colour.
-      `curves=all='0/0 ${r2(0.8 - 0.04 * Math.min(s, 1.5))}/0.94 ${r2(0.88 - 0.03 * Math.min(s, 1.5))}/1 1/1'`,
+      // Highlights clip hard and flat (the camcorder's knee), the main mark of DV next to its colour; shadows lifted a
+      // little. Below the knee the curve stays on the diagonal: the old two-point knee lifted every mid tone ×1.24
+      // (comparison 12.04: DV mean brightness 0.39 → 0.48). Atlas target: 3–9 % of the frame clipped.
+      `curves=all='${dvKnee(s)}'`,
       `unsharp=5:5:${r2(1.6 * Math.min(s, 1.6))}:5:5:0`);
   } else if (preset === 'vhs') {
     // ≈240 lines of brightness, colour far softer and late (bleeds right), edge ringing, tape noise, faint lines.
@@ -413,6 +415,15 @@ function run(bin, args, { timeoutMs = 10 * 60_000, nice = 10 } = {}) {
     p.on('error', (e) => { clearTimeout(timer); reject(e); });
     p.on('close', (code) => { clearTimeout(timer); if (code === 0) resolve(); else reject(new Error(err.trim().slice(-400) || `${bin} exit ${code}`)); });
   });
+}
+
+// DV knee as curve points at strength s: identity up to 0.6, then a steep knee that clips at 0.88 (s = 1), a 0.02
+// toe lift; weaker strengths move every point back toward the diagonal. Extra points keep the spline from sagging.
+export function dvKnee(s) {
+  const t = Math.min(Math.max(s, 0), 1);
+  const c = 0.88 - 0.02 * Math.max(0, Math.min(s, 1.5) - 1);
+  const pts = [[0, 0.02], [0.2, 0.21], [0.4, 0.405], [0.6, 0.6], [c - 0.18, c - 0.16], [c - 0.1, 0.88], [c - 0.04, 0.97], [c, 1]];
+  return [...pts.map(([x, y]) => `${r2(x)}/${r2(Math.min(1, x + (y - x) * t))}`), '1/1'].join(' ');
 }
 
 // clean → dst with the profile at this strength. info: { width, height, fps }; mods: { lens, stock }.

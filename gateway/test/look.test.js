@@ -217,7 +217,8 @@ test('block mode (docs/ux/43 §3, 44 §C): FRAMING from shot size or focal, user
   // The user's own blocks: words join them; the user's FRAMING wins over ours.
   const mine = k('SCENE Shop.\n\nCAMERA Fully static, locked-off.\n\nFRAMING Medium shot. @Image1 woman centered.\n\nTECH One continuous shot', { on: true, focal: 135, aperture: 'f/11', move: 'orbit', camera: 'dv' });
   assert.match(mine, /^CAMERA Fully static, locked-off\. Camera orbits around the subject in a smooth arc\.$/m);
-  assert.match(mine, /^FRAMING Medium shot\. @Image1 woman centered\.$/m);
+  // Their framing stays; the engine adds the frame edges of the size it names (6.12).
+  assert.match(mine, /^FRAMING Medium shot\. @Image1 woman centered\. Top edge of the frame just above the head, bottom edge at the waist\./m);
   assert.doesNotMatch(mine, /Face close-up/);
   assert.match(mine, /^TECH One continuous shot\. Amateur home video from the year 2000/m);
   assert.match(mine, /\n\nFOCUS Deep focus\..*\n\nSTYLE Standard-definition video/s);
@@ -362,7 +363,7 @@ test('depth of field from the optics (5.12): shot size, focal, aperture, frame s
   const memo = loadMemos().find((m) => m.id === 'seedance');
   const txt = '@Image1 is the woman. @Image2 is the ramen shop.\nSubject: the woman.\nFraming: waist-up shot, central composition.\nCamera: eye-level, locked-off.\nSound: ambience.';
   const out = rl(txt, cl({ on: true, camera: 'modern', focal: 50, aperture: 'f/1.4' }), { kind: 'video', memo });
-  assert.match(out, /^Framing: waist-up shot, central composition\. The camera is about 2 metres from the subject\. Aperture wide open, thin focus: .* out-of-focus background\.$/m, 'in the author\'s Framing line, with the place line (references named)');
+  assert.match(out, /^Framing: waist-up shot, central composition\. Top edge of the frame just above the head, bottom edge at the waist\.[^\n]* The camera is about 2 metres from the subject\. Aperture wide open, thin focus: .* out-of-focus background\.$/m, 'in the author\'s Framing line, after the frame edges, with the place line (references named)');
   assert.doesNotMatch(out, /^FOCUS /m);
   assert.ok(!rl('A woman eats.', cl({ on: true, focal: 50, aperture: 'f/1.4' }), { kind: 'video', memo }).includes(DOF_PLACE), 'no references, no place line');
   const close = rl(txt.replace('waist-up shot', 'head-and-shoulders shot'), cl({ on: true, camera: 'modern', focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo });
@@ -381,21 +382,49 @@ test('optics (5.12): camera distance from frame + focal, bokeh shape per lens on
   assert.doesNotMatch(rl('A.', cl({ on: true, aperture: 'f/1.4' }), { kind: 'video', memo }), /metres from/, 'no focal chosen: no distance');
 });
 
-test('the author\'s framing already describes the focus: no engine focus words on top (5.12)', async () => {
+test('the author\'s framing already describes the focus: only the missing parts are added (5.12, 6.12)', async () => {
   const { renderLook: rl, cleanLook: cl } = await import('../src/look.js');
   const memo = loadMemos().find((m) => m.id === 'seedance');
   const out = rl('A.\nFraming: head-and-shoulders shot; the lanterns behind her melt into soft red discs, out of focus.\nCamera: locked-off.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo });
-  assert.doesNotMatch(out, /Aperture wide open|metres from the subject/);
+  // 6.12: their focus wording stays and is not repeated; only the missing part (the distance) is added.
+  assert.doesNotMatch(out, /Aperture wide open/);
+  assert.match(out, /melt into soft red discs, out of focus\.[^\n]*The camera is about 2 metres from the subject\./);
   const out2 = rl('A.\nFraming: head-and-shoulders shot, the camera about 2 metres from her.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo });
   assert.match(out2, /Aperture wide open/);
   assert.doesNotMatch(out2, /The camera is about 2 metres from the subject/, 'their distance kept, ours not repeated');
 });
 
-test('auto-directed prompt: no engine focus words at all (5.12)', async () => {
+test('auto-directed prompt: the engine adds only the parts it leaves out (5.12, 6.12)', async () => {
   const { renderLook: rl, cleanLook: cl } = await import('../src/look.js');
   const memo = loadMemos().find((m) => m.id === 'seedance');
   const txt = 'A.\nFraming: head-and-shoulders shot; the kitchen softens into smooth shapes.\nCamera: locked-off.';
   assert.doesNotMatch(rl(txt, cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo }), /Aperture wide open/, '"softens" counts as a focus description');
-  assert.doesNotMatch(rl('A woman eats.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo, directed: true }), /Aperture wide open|FOCUS/);
+  // 6.12: an Auto-direct prompt that says nothing about the focus gets the engine's wording; one that does, only the gaps.
+  assert.match(rl('A woman eats.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo, directed: true }), /Aperture wide open/);
+  const dir = rl('References: @image2 defines the shop.\nFraming: Head-and-shoulders shot from two metres away. She is sharp; the shelves melt into soft shapes.\nCamera: locked-off.', cl({ on: true, lens: 'anamorphic', focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo, directed: true, placeTag: '@image2' });
+  assert.doesNotMatch(dir, /Aperture wide open|The camera is about/);
+  assert.match(dir, /Top edge of the frame just above the head, bottom edge at mid-chest\./, 'frame edges added');
+  assert.match(dir, /tall vertical ovals/, 'bokeh shape added');
+  assert.match(dir, /@image2 is the place: .*out-of-focus background\./, 'place line by its tag');
   assert.match(rl('A woman eats.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo }), /Aperture wide open/);
+});
+
+test('frame edges for every shot size: panel or named size, author edges kept, panel wins (6.12)', async () => {
+  const { renderLook: rl, cleanLook: cl, framingConflict } = await import('../src/look.js');
+  const memo = loadMemos().find((m) => m.id === 'seedance');
+  const r = (txt, look) => rl(txt, cl({ on: true, ...look }), { kind: 'video', memo });
+  // Named in the text without edges (the 12.04 case: "fill the frame" is not an edge).
+  assert.match(r('A.\nFraming: head-and-shoulders close-up. Her face and shoulders fill the frame.', { aperture: 'f/4' }), /fill the frame\. Top edge of the frame just above the head, bottom edge at mid-chest\./);
+  // Panel size, author line without a size.
+  assert.match(r('A.\nFraming: central composition.', { shot: 'face', aperture: 'f/4' }), /central composition\. Top edge of the frame at the hairline, bottom edge just below the chin\./);
+  // The author wrote the edges: nothing added.
+  const own = r('A.\nFraming: tight shot, top edge at her eyebrows, bottom edge at the chin.', { shot: 'face', aperture: 'f/4' });
+  assert.doesNotMatch(own, /hairline/);
+  // Panel against text: the panel's size replaces the text's words, and the person is told.
+  const both = r('A.\nFraming: waist-up shot, central composition.', { shot: 'head-shoulders', aperture: 'f/4' });
+  assert.match(both, /^Framing: head-and-shoulders shot, central composition\. Top edge of the frame just above the head, bottom edge at mid-chest\./m);
+  assert.match(framingConflict('Framing: waist-up shot.', { shot: 'head-shoulders', aperture: 'f/4' }), /prompt says "waist up", the camera panel "head and shoulders"/);
+  assert.equal(framingConflict('Framing: waist-up shot.', { shot: 'waist', aperture: 'f/4' }), null);
+  // An object as the subject: no person edges.
+  assert.doesNotMatch(r('The glass.\nFraming: close-up of the glass.', { subject: 'object', focal: 85, aperture: 'f/4' }), /bottom edge at mid-chest/);
 });

@@ -34,7 +34,7 @@ import { createElements, ElementError } from './elements.js';
 import { createLlm, LlmError } from './llm.js';
 import { createChatGpt } from './chatgpt.js';
 import { createPromptAdapter, AdaptError } from './prompt-adapter.js';
-import { cleanLook, renderLook, lookHints, lookAdvice, cameraOf, textureOf, textureModsOf, reshootPrompt, isCanvasCamera, CANVAS_SCALE } from './look.js';
+import { cleanLook, renderLook, lookHints, lookAdvice, cameraOf, textureOf, textureModsOf, reshootPrompt, isCanvasCamera, CANVAS_SCALE, framingConflict } from './look.js';
 import { makeCanvas, uprightPng, centreSsim, compositeBack, DRIFT_SSIM } from './canvas.js';
 import { applyTexture, lensProfile, TEXTURE_DEFAULT, TEXTURE_OFF_BY_DEFAULT } from './texture.js';
 import { measureColorShift, applyColorShift, sourceUrlOf, shiftWords, matchedExt, COLOR_ALGO, COLOR_MIN_SHIFT } from './color-match.js';
@@ -1044,6 +1044,8 @@ export async function buildApp(config, { logger = true } = {}) {
       model: { provider: providerId, id: variant.providerModel, family: variant.family },
       rules: built.memo ? { memo: built.memo.id, name: built.memo.name, generic: built.memo.generic, place: built.memo.look?.place || 'end', camera: built.memo.look?.camera || null, style: built.memo.look?.style || null } : null,
       hints: [
+        // Shot size in the panel and in the text disagree: the panel's is used (6.12).
+        ...(built.look && built.memo?.look?.framing && framingConflict(typed, built.look) ? [framingConflict(typed, built.look)] : []),
         ...(built.look ? lookHints(built.look, { kind: variant.kind, aspect: body.aspect_ratio || body.ratio || body.size || null, size: req.body?.size || null }) : []),
         // Focal set, FRAMING on, but no main subject decided (docs/ux/50 §4): no default shot size was added.
         ...(built.memo?.look?.framing && !built.framed && built.look?.on && built.look.focal && built.look.subject === 'none' && !built.look.shot

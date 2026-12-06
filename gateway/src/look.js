@@ -282,6 +282,50 @@ const LEVEL_GUIDE = {
   slight: 'slight: the subject is sharp; the background is only a little soft and clearly readable',
   sharp: 'none: everything from the subject to the far background is sharp',
 };
+// Frame edges of a shot size without its name ("Top edge … bottom edge at mid-chest."): added to a framing line that
+// names the shot but not where the frame ends (6.12, comparison 12.04: "head-and-shoulders close-up" alone came out
+// waist-up in about 5 of 9 clips; with the edges the close-ups of 11.93 held).
+export const shotEdges = (id) => {
+  const t = SHOTS.find((x) => x.id === id)?.framing || '';
+  return t.replace(/^[^.]+\.\s*/, '');
+};
+// A framing text that already says where the frame ends: ours is not added.
+// "Fills the frame" alone is not an edge: it is the line that came out waist-up in 12.04.
+export const HAS_EDGES = /\b(?:top|bottom) edge\b|\bedges? of the frame\b|\bframe (?:just )?(?:above|below|at)\b/i;
+// Parts of the Seedance focus wording that are checked one by one (6.12: the engine fills only what a hand-written or
+// Auto-direct framing left out, instead of all or nothing).
+export const HAS_DISTANCE = /\b(?:metres?|meters?|half a metre)\b/i;
+export const HAS_FOCUS = /\b(?:in focus|out of focus|out-of-focus|focus|bokeh|blur\w*|defocus\w*|depth of field|melts?|dissolves?|discs?|sharp|softens?|softened)\b/i;
+export const HAS_SHAPE = /\b(?:ovals?|oval-shaped|cat'?s[- ]eyes?|swirl\w*)\b/i;
+export const HAS_PLACE_ROLE = /\b(?:out[- ]of[- ]focus|blurred|soft|defocused) (?:background|backdrop)\b|\bin this shot it is the\b|\b(?:background|place) (?:is|stays|remains) (?:out of focus|soft|blurred)\b/i;
+// The Seedance focus wording for this look, as separate parts (null where there is nothing to say).
+export function focusParts(look, { userText = '', shot = null, placeTag = null } = {}) {
+  const l = look || {};
+  if (l.on === false) return null;
+  const ap = APERTURES.find((a) => a.f === l.aperture);
+  if (!ap) return null;
+  const cam = cameraOf(l.camera);
+  const shotUsed = l.shot || shotFromText(userText) || shot || 'waist';
+  const level = modelLevel(dofLevel(blurShare({ focal: l.focal || 35, n: ap.n, shot: shotUsed, camera: cam?.id || 'modern' })));
+  const soft = ['dissolved', 'strong', 'soft'].includes(level.id);
+  const lensId = byId(LENSES, l.lens)?.id;
+  const refs = /@(?:image|img)\d|reference/i.test(userText);
+  return {
+    level: level.id,
+    soft,
+    dist: l.focal ? `The camera is about ${metres(cameraDistance({ focal: l.focal, shot: shotUsed, camera: cam?.id || 'modern' }))} from the subject.` : null,
+    // "Aperture wide open" only when it is (f/2 or wider): a soft background at f/4 comes from the frame, not the iris.
+    text: ap.n <= 2 ? level.text : level.text.replace(/^Aperture wide open, (\w)/, (_, c) => c.toUpperCase()),
+    shape: soft && BOKEH_SHAPE[lensId] ? `${BOKEH_SHAPE[lensId][0].toUpperCase()}${BOKEH_SHAPE[lensId].slice(1)}.` : null,
+    place: soft && refs ? placeLine(placeTag) : null,
+  };
+}
+// With a soft background the reference picture of the place (always sharp) pulls toward a sharp copy: say which
+// picture is the place and that here it is out of focus — by its tag when the place's reference is known.
+export const placeLine = (tag) => (tag
+  ? `${tag} is the place: it keeps its layout, materials and colours, but in this shot it is the out-of-focus background.`
+  : DOF_PLACE);
+
 export function opticsBrief(look, userText = '', family = null) {
   const l = cleanLook(look);
   if (!l || l.on === false || family !== 'seedance') return null;
@@ -584,7 +628,7 @@ export function reshootPrompt(look, { ratio = null, ref = '@img1', subject = nul
 
 // opts.framed: a video made from a start frame (§4): no camera, lens or aperture
 // words; KEEP_FRAME instead. opts.ratio: the ratio sent (for the fill-frame line).
-export function renderLook(prompt, look, { kind = 'video', memo = null, framed = false, ratio = null, keepFirstLine = false, directed = false } = {}) {
+export function renderLook(prompt, look, { kind = 'video', memo = null, framed = false, ratio = null, keepFirstLine = false, directed = false, placeTag = null } = {}) {
   const raw = String(prompt ?? '');
   if (!look) return raw;
   const family = memo?.id || null;
@@ -629,6 +673,17 @@ export function renderLook(prompt, look, { kind = 'video', memo = null, framed =
         if ((hasFraming || hasCamera) && blocks.CAMERA) blocks.CAMERA = blocks.CAMERA.replace(HOLD_CLOSE, '').replace(/\s{2,}/g, ' ').trim();
         // Their own framing: our face close-up's eye line was for our framing (Codex x81).
         if (hasFraming && blocks.FOCUS) blocks.FOCUS = blocks.FOCUS.replace(EYES_SHARP, '').replace(/\s{2,}/g, ' ').trim();
+        // Their framing key names a size without its edges: the edges join it (6.12); the focus parts only where missing.
+        const fKey = Object.keys(out).find((x) => x.toLowerCase() === 'framing');
+        let edges = null;
+        if (fKey && typeof out[fKey] === 'string' && rule.framing) {
+          edges = framingEdges(out[fKey], look);
+          if (edges) out[fKey] = `${out[fKey].trim().replace(/[.;,\s]+$/, '')}. ${edges.text}`;
+        }
+        if (blocks.FOCUS && family === 'seedance' && (directed || fKey)) {
+          const zone = [fKey && out[fKey], ...Object.entries(out).filter(([k]) => /^(scene|focus)$/i.test(k)).map(([, v]) => v)].filter((v) => typeof v === 'string').join(' ');
+          blocks.FOCUS = missingFocus(text, look, { placeTag, zone, shot: edges?.shot || shotFromText(`Framing: ${fKey ? out[fKey] : ''}`) || null }) || undefined;
+        }
         for (const label of BLOCK_ORDER) if (blocks[label] && !(label === 'FRAMING' && hasFraming)) put(label.toLowerCase(), blocks[label]);
         // Phone from a start frame (docs/ux/46 §7): a new camera key goes first, before the user's keys.
         const camKey = Object.keys(out).find((x) => x.toLowerCase() === 'camera');
@@ -651,7 +706,7 @@ export function renderLook(prompt, look, { kind = 'video', memo = null, framed =
   }
 
   // Block mode (Kling, Seedance): the user's text as it is, the look in labelled blocks below.
-  if (rule.place === 'labeled' && kind === 'video') return labeledLook(text, look, { family, framing: rule.framing, framed: fromFrame, ratio, words: w, motionLine, keepFirstLine, directed });
+  if (rule.place === 'labeled' && kind === 'video') return labeledLook(text, look, { family, framing: rule.framing, framed: fromFrame, ratio, words: w, motionLine, keepFirstLine, directed, placeTag });
 
   let out = camText ? placeCamera(text, camText) : text;
   // Any other model: the camera's sentence goes where its camera words go, before the lens and move.
@@ -722,7 +777,7 @@ function noLens(t) {
 }
 const join = (...xs) => xs.map((x) => dot(x)).filter(Boolean).join(' ');
 
-export function lookBlocks(look, { family = null, framing = false, framed = false, ratio = null, words: w = null, motionLine = '', userText = '' } = {}) {
+export function lookBlocks(look, { family = null, framing = false, framed = false, ratio = null, words: w = null, motionLine = '', userText = '', placeTag = null } = {}) {
   const b = Object.fromEntries(BLOCK_ORDER.map((k) => [k, []]));
   const on = look.on !== false;
   const cam = on ? cameraOf(look.camera) : null;
@@ -747,18 +802,11 @@ export function lookBlocks(look, { family = null, framing = false, framed = fals
     if (framing && close && (!look.move || look.move === 'static')) b.CAMERA.push(HOLD_CLOSE);
     const ap = on ? APERTURES.find((a) => a.f === look.aperture) : null;
     if (ap && family === 'seedance') {
-      // Seedance: the blur the optics give for this frame (5.12), not one phrase per f-number.
-      const share = blurShare({ focal: look.focal || 35, n: ap.n, shot: look.shot || shotFromText(userText) || shot || 'waist', camera: cam?.id || 'modern' });
-      // The model gives less blur than the words ask (5.12, 10 clips: "soft" words → slight, "strong" words → the
-      // physics' soft): a soft or strong background is asked one step stronger. Slight and sharp stay as they are.
-      const level = modelLevel(dofLevel(share));
-      const soft = ['dissolved', 'strong', 'soft'].includes(level.id);
-      const shotUsed = look.shot || shotFromText(userText) || shot || 'waist';
+      // Seedance: the blur the optics give for this frame (5.12), not one phrase per f-number. The model gives less
+      // blur than the words ask (5.12, 10 clips): a soft or strong background is asked one step stronger (modelLevel).
       // The distance only when the focal length was chosen (it is what sets it).
-      const dist = look.focal ? `The camera is about ${metres(cameraDistance({ focal: look.focal, shot: shotUsed, camera: cam?.id || 'modern' }))} from the subject.` : null;
-      const lensId = on ? byId(LENSES, look.lens)?.id : null;
-      const shape = soft && BOKEH_SHAPE[lensId] ? `${BOKEH_SHAPE[lensId][0].toUpperCase()}${BOKEH_SHAPE[lensId].slice(1)}.` : null;
-      b.FOCUS.push(dist, level.text, shape, soft && /@(?:image|img)\d|reference/i.test(userText) ? DOF_PLACE : null);
+      const fp = focusParts(look, { userText, shot, placeTag });
+      b.FOCUS.push(fp.dist, fp.text, fp.shape, fp.place);
     } else if (ap) b.FOCUS.push(FOCUS_STEPS.find((s) => ap.n <= s.max).text);
     if (family === 'seedance' && on && shot === 'face') b.FOCUS.push(EYES_SHARP);
     // Seedance drifts in angle and shot size between runs where Higgsfield holds the frame the prompt
@@ -794,8 +842,8 @@ export const PHONE_FROM_FRAME = 'Handheld. The video is filmed on a phone held i
 
 function labeledLook(text, look, opts) {
   const blocks = lookBlocks(look, { ...opts, userText: text });
-  // Auto-direct wrote the optics with the scene's own objects (5.12): ours would repeat them in general words.
-  if (opts.directed && opts.family === 'seedance') delete blocks.FOCUS;
+  // Auto-direct wrote the optics with the scene's own objects (5.12). The engine no longer drops its focus words
+  // wholesale (6.12): below, each part is added only when the prompt does not already say it.
   let out = String(text || '').replace(/\s+$/, '');
   const extra = [];
   // The user's own CAMERA block (e.g. "Slow dolly out"): our "never moves back" line could contradict it.
@@ -810,34 +858,49 @@ function labeledLook(text, look, opts) {
   }
   for (const label of BLOCK_ORDER) {
     const t = blocks[label];
-    if (!t) continue;
-    // The user's own FRAMING wins: two shot sizes in one block contradict each other.
+    // An empty FRAMING of ours still checks theirs: it may name a size without its edges, or lack the focus (6.12).
+    const theirFraming = label === 'FRAMING' && opts.framing && intoLabeledBlock(out, label, '') !== null;
+    if (!t && !theirFraming) continue;
+    // The user's own FRAMING stays (two shot sizes in one block contradict each other), but the engine fills in what
+    // it leaves out (6.12): the frame edges of the shot size and each missing part of the focus wording.
     if (label === 'FRAMING' && intoLabeledBlock(out, label, '') !== null) {
-      // Their framing, not ours: the "hold the close framing" and eye lines were for ours.
-      if (blocks.CAMERA) blocks.CAMERA = blocks.CAMERA.replace(HOLD_CLOSE, '').replace(/\s{2,}/g, ' ').trim();
-      if (blocks.FOCUS) blocks.FOCUS = blocks.FOCUS.replace(EYES_SHARP, '').replace(/\s{2,}/g, ' ').trim();
+      const theirs = blockText(out, 'FRAMING');
+      const edges = opts.framing ? framingEdges(theirs, look) : null;
+      if (edges?.swap) {
+        const lines = out.split('\n');
+        const at = lines.findIndex((x) => /^\s*(?:framing\b|FRAMING\b)/i.test(x) && edges.swap.from.test(x));
+        if (at >= 0) { lines[at] = lines[at].replace(edges.swap.from, edges.swap.to); out = lines.join('\n'); }
+      }
+      if (edges) out = intoLabeledBlock(out, label, edges.text);
+      // Their framing, not ours: the "hold the close framing" and eye lines were for ours — unless ours now sets the frame.
+      const ours = edges && (edges.shot === 'face' || edges.shot === 'head-shoulders');
+      if (blocks.CAMERA && !ours) blocks.CAMERA = blocks.CAMERA.replace(HOLD_CLOSE, '').replace(/\s{2,}/g, ' ').trim();
+      if (blocks.FOCUS && edges?.shot !== 'face') blocks.FOCUS = blocks.FOCUS.replace(EYES_SHARP, '').replace(/\s{2,}/g, ' ').trim();
       // Focus goes where the examples put it (5.12: Dreamina canvases, ByteDance, Higgsfield's guide): in the
       // shot's own framing line, next to the frame, never as a line after everything. Not if they wrote a FOCUS.
       if (blocks.FOCUS && opts.family === 'seedance' && intoLabeledBlock(out, 'FOCUS', '') === null) {
-        // Their framing already says how the focus looks (written by hand or by Adapt with the scene's own objects):
-        // ours would repeat it in general words. Same for the camera distance.
-        const theirs = (String(text).split('\n').find((x) => /^\s*framing\s*:/i.test(x)) || '');
-        if (opts.directed || /\b(focus|out-of-focus|bokeh|blur|blurred|blurry|defocus|depth of field|sharp|soft|softens?|melts?|discs?)\b/i.test(theirs)) delete blocks.FOCUS;
-        else {
-          if (/\b(metres?|meters?) (?:away )?from\b/i.test(theirs)) blocks.FOCUS = blocks.FOCUS.replace(/The camera is about [^.]+ from the subject\. ?/, '');
-          out = intoLabeledBlock(out, label, blocks.FOCUS);
-          delete blocks.FOCUS;
-        }
+        const add = missingFocus(out, look, { shot: edges?.shot, placeTag: opts.placeTag, zone: `${blockText(out, 'FRAMING')} ${blockText(out, 'SCENE')}` });
+        if (add) out = intoLabeledBlock(out, label, add);
+        delete blocks.FOCUS;
       }
       continue;
     }
-    // Our own FRAMING: the focus joins it (same reason).
+    // Our own FRAMING: the focus joins it (same reason) — only the parts the prompt (Auto-direct) does not say yet.
     if (label === 'FRAMING' && blocks.FOCUS && opts.family === 'seedance' && intoLabeledBlock(out, 'FOCUS', '') === null) {
-      blocks.FRAMING = `${t} ${blocks.FOCUS}`;
+      const add = opts.directed ? missingFocus(out, look, { placeTag: opts.placeTag, zone: blockText(out, 'SCENE') }) : blocks.FOCUS;
+      blocks.FRAMING = add ? `${t} ${add}` : t;
       delete blocks.FOCUS;
       const merged0 = intoLabeledBlock(out, label, blocks.FRAMING);
       if (merged0 === null) extra.push(`${label} ${blocks.FRAMING}`);
       else out = merged0;
+      continue;
+    }
+    if (label === 'FOCUS' && opts.directed && opts.family === 'seedance') {
+      const add = missingFocus(out, look, { placeTag: opts.placeTag, zone: `${blockText(out, 'FRAMING')} ${blockText(out, 'SCENE')} ${blockText(out, 'FOCUS')}` });
+      if (!add) continue;
+      const m2 = intoLabeledBlock(out, label, add);
+      if (m2 === null) extra.push(`${label} ${add}`);
+      else out = m2;
       continue;
     }
     const merged = intoLabeledBlock(out, label, t);
@@ -845,6 +908,53 @@ function labeledLook(text, look, opts) {
     else out = merged;
   }
   return extra.length ? `${out}${out ? '\n\n' : ''}${extra.join('\n\n')}` : out;
+}
+
+// The text of a labelled block (`LABEL …` / `Label: …` up to the next block), or '' when there is none.
+function blockText(text, label) {
+  const lines = String(text || '').split('\n');
+  const head = new RegExp(`^\\s*(?:${label}\\b(?!-)|${label}\\s*:)`, 'i');
+  const at = lines.findIndex((l) => head.test(l) && (/:/.test(l.slice(0, label.length + 3)) || new RegExp(`^\\s*${label}\\b`).test(l)));
+  if (at < 0) return '';
+  const out = [lines[at]];
+  for (let i = at + 1; i < lines.length; i += 1) {
+    if (!lines[i].trim() || /^\s*[A-Z]{3,}\b(?:\s|:|$)/.test(lines[i]) || BLOCK_NAME.test(lines[i])) break;
+    out.push(lines[i]);
+  }
+  return out.join(' ');
+}
+// The frame edges to add to a framing text: the shot size from the panel, else the one the text names, else the
+// focal length's default; nothing when the text already says where the frame ends (6.12).
+export function framingEdges(theirs, look) {
+  const l = look || {};
+  if (HAS_EDGES.test(theirs || '')) return null;
+  const named = SHOT_WORDS.find(([, re]) => re.test(theirs || ''))?.[0] || null;
+  const subject = l.subject || 'person';
+  const shot = l.shot || named || (l.on !== false && l.focal && subject === 'person' ? FOCAL_SHOT[l.focal] : null);
+  if (!shot || subject === 'object') return null;
+  // The panel's size against another one named in the text: the text's words are swapped for the panel's.
+  const swap = l.shot && named && named !== l.shot ? { from: new RegExp(`(?:${SHOT_WORDS.find(([id]) => id === named)[1].source})(?:\\s+shot)?`, 'i'), to: SHOT_NAME[l.shot] } : null;
+  return { shot, text: shotEdges(shot), swap };
+}
+const SHOT_NAME = { full: 'full-body shot', knees: 'knees-up shot', waist: 'waist-up shot', 'head-shoulders': 'head-and-shoulders shot', face: 'face close-up' };
+// Shot size in the panel and in the author's framing line disagree: the panel's is used, the person is told (6.12).
+export function framingConflict(text, look) {
+  const panel = cleanLook(look)?.shot;
+  const named = shotFromText(text);
+  if (!panel || !named || panel === named) return null;
+  const label = (id) => SHOTS.find((x) => x.id === id)?.label || id;
+  return `Shot size: the prompt says "${label(named)}", the camera panel "${label(panel)}" — the panel's is used.`;
+}
+// The parts of the Seedance focus wording the prompt does not say yet, joined, or '' (6.12).
+function missingFocus(text, look, { shot = null, placeTag = null, zone = '' } = {}) {
+  const fp = focusParts(look, { userText: text, shot, placeTag });
+  if (!fp) return '';
+  const add = [];
+  if (fp.dist && !HAS_DISTANCE.test(zone)) add.push(fp.dist);
+  if (!HAS_FOCUS.test(zone)) add.push(fp.text);
+  if (fp.shape && !HAS_SHAPE.test(zone)) add.push(fp.shape);
+  if (fp.place && !HAS_PLACE_ROLE.test(text)) add.push(fp.place);
+  return add.join(' ');
 }
 
 // Adds `t` to the end of the user's own block (`LABEL text…` up to the next blank line or

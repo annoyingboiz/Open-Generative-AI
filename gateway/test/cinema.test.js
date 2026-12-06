@@ -122,3 +122,9 @@ test('the engine blur sentence never adds lights; the guide names only the scene
   assert.doesNotMatch(b.background_blur, /glowing discs/);
   assert.doesNotMatch(b.level_sentence, /glowing discs/);
 });
+
+test('a group in the frame gets no one-person frame edges (Codex x95)', async () => {
+  const { framingEdges } = await import('../src/look.js');
+  assert.equal(framingEdges('Framing: medium shot of the whole table and all four friends.', { on: true, aperture: 'f/1.4' }), null);
+  assert.ok(framingEdges('Framing: waist-up shot of the woman.', { on: true, aperture: 'f/1.4' }));
+});

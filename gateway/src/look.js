@@ -298,6 +298,7 @@ export const REF_ROLES = ['character', 'place', 'background-piece', 'object', 's
 const PLACE_WORDS = /\b(?:shop|store|restaurant|bar|pub|caf[eé]|diner|kitchen|room|bedroom|street|alley|office|studio|interior|apartment|flat|house|hall|club|lobby|corridor|place|location|setting|background|backdrop|forest|beach|park|city|square|stage|garage|warehouse|library|church|station|market)\b/i;
 // A person in the frame (for person framing words: head, waist, chest): named, a pronoun, a body framing, or a
 // shot size chosen in the panel (Codex x94: an object scene got head and floor words from the old 'person' default).
+const GROUP_FRAME = /\b(?:whole (?:table|group|family|team|band)|all (?:two|three|four|five|six|of them)|both of them|the (?:two|three|four|five|six) of them|the group|everyone|two-shot|group shot|(?:two|three|four|five|six) (?:friends|people|women|men))\b/i;
 const PERSON_HINT = /\b(?:woman|women|man|men|girl|boy|person|people|character|face|she|he|her|him|his|they|them|someone|bartender|actor|actress|child|kid|waist|head[- ]and[- ]shoulders|chest|knees|full[- ]body)\b/i;
 const REF_PERSON_WORDS = /\b(?:woman|man|girl|boy|person|people|character|face|she|he|bartender|actor|actress|child|dog|cat)\b/i;
 // Roles the studio sent ({ "@image2": "place" }), cleaned: known roles and @tags only.
@@ -1016,6 +1017,8 @@ function blockText(text, label) {
 export function framingEdges(theirs, look) {
   const l = look || {};
   if (HAS_EDGES.test(theirs || '')) return null;
+  // A group in the frame: the edges of one person's head and waist would crop the others (Codex x95, 12.12 dry run).
+  if (GROUP_FRAME.test(theirs || '')) return null;
   const named = SHOT_WORDS.find(([, re]) => re.test(theirs || ''))?.[0] || null;
   const subject = l.subject || (l.shot || PERSON_HINT.test(theirs || '') ? 'person' : 'none');
   const shot = l.shot || named || (l.on !== false && l.focal && subject === 'person' ? FOCAL_SHOT[l.focal] : null);

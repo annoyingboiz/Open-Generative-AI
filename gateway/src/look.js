@@ -23,8 +23,8 @@ export const CAMERAS = [
   { id: 'modern', label: 'Modern', note: 'Clean modern picture, nothing added', texture: 'noise' },
   { id: 'film-35', label: '35mm Film', note: 'Soft highlights, film colour, fine grain', texture: '35mm',
     shot: 'Shot on 35mm motion-picture colour negative film with a spherical cinema lens',
-    look: 'soft highlight roll-off with a gentle glow around light sources, rich but slightly muted colour with warm skin and cool green-teal shadows, slightly soft detail, not digitally sharp',
-    reshoot: { camera: 'on 35mm motion-picture colour negative film with a spherical cinema lens', look: 'Soft highlight roll-off with a gentle glow around light sources, rich but slightly muted colour with warm skin and cool green-teal shadows, slightly soft detail, not digitally sharp' } },
+    look: 'soft highlight roll-off with a gentle bloom on the brightest highlights, rich but slightly muted colour with warm skin and cool green-teal shadows, slightly soft detail, not digitally sharp',
+    reshoot: { camera: 'on 35mm motion-picture colour negative film with a spherical cinema lens', look: 'Soft highlight roll-off with a gentle bloom on the brightest highlights, rich but slightly muted colour with warm skin and cool green-teal shadows, slightly soft detail, not digitally sharp' } },
   { id: 'film-16', label: '16mm Film', note: 'Soft, faded colour, coarse grain', texture: '16mm', sensor: 'small',
     shot: 'Shot on 16mm colour film',
     look: 'soft lower-resolution detail, slightly lifted milky blacks, warm slightly faded colours',
@@ -44,9 +44,9 @@ export const CAMERAS = [
     shot: 'Amateur home video from the year 2000 recorded on MiniDV tape with a consumer camcorder',
     // Seedance: the 4:3 tape format pulled black side bars (optics round 1, 4.12): the look, in widescreen.
     seedanceShot: 'Early-2000s consumer MiniDV camcorder look{wide}',
-    look: 'standard-definition video, over-sharpened edges, everything in focus, windows and lights blown out to flat white, muddy shadows, dull video colours with a slight green-magenta cast',
+    look: 'standard-definition video, over-sharpened edges, everything in focus, the brightest areas blown out to flat white, muddy shadows, dull video colours with a slight green-magenta cast',
     keep: 'No text, no date stamp',
-    reshoot: { camera: 'as a still frame of amateur home video from the year 2000 recorded on MiniDV tape with a consumer camcorder', look: 'Standard-definition video frame, over-sharpened edges, everything in focus, windows and lights blown out to flat white, muddy shadows, dull video colours with a slight green-magenta cast. No text, no date stamp' } },
+    reshoot: { camera: 'as a still frame of amateur home video from the year 2000 recorded on MiniDV tape with a consumer camcorder', look: 'Standard-definition video frame, over-sharpened edges, everything in focus, the brightest areas blown out to flat white, muddy shadows, dull video colours with a slight green-magenta cast. No text, no date stamp' } },
   { id: 'vhs', label: 'VHS', note: '90s tape: soft, colour bleed', texture: 'vhs', sensor: 'small', toneOnly: true,
     shot: 'A 1990s VHS home recording',
     look: 'very soft low-resolution picture, washed-out contrast with greyish blacks, blown-out highlights',
@@ -103,21 +103,21 @@ export const KEEP_FRAME = 'Keep the lens, focus, colour and image texture of the
 // focal: the range this kind of lens is made in; aperture: the widest f-number where its effect shows.
 export const LENSES = [
   { id: 'clean', label: 'Clean Prime', note: 'Sharp, neutral, modern', text: 'modern spherical prime lens, clinically sharp, neutral rendering' },
-  { id: 'vintage-prime', effect: 'soft diffused warm picture, highlights bloom slightly, skin rendered gently, lower contrast', label: 'Vintage Prime', note: 'Soft contrast, warm flare', text: 'vintage cinema prime lens, soft contrast, warm gentle flares', focal: [16, 135] },
-  { id: 'anamorphic', effect: 'oval out-of-focus highlights in the background, slight softening at the frame corners, slightly muted colours', label: 'Anamorphic', note: 'Oval bokeh, streak flares, widescreen', text: 'anamorphic lens, oval bokeh, horizontal blue streak flares, 2.39:1 widescreen feel', focal: [24, 135], wide: true },
-  { id: 'vintage-anamorphic', effect: 'slightly hazy, lower-contrast picture: deep blacks lifted into a milky filmic floor, slightly desaturated colours, a soft glow around bright lights, oval bokeh', label: 'Vintage Anamorphic', note: 'Warm streaks, soft edges', text: 'vintage anamorphic lens, warm amber streak flares, soft edges, oval bokeh', focal: [35, 135], wide: true },
+  { id: 'vintage-prime', effect: 'soft diffused warm picture, highlights bloom slightly, lower contrast', label: 'Vintage Prime', note: 'Soft contrast, warm flare', text: 'vintage cinema prime lens, soft contrast, warm bloom on bright highlights', focal: [16, 135] },
+  { id: 'anamorphic', effect: 'oval out-of-focus highlights in the background, slight softening at the frame corners, slightly muted colours', label: 'Anamorphic', note: 'Oval bokeh, streak flares, widescreen', text: 'anamorphic lens, oval bokeh, bright lights in frame flare in thin horizontal blue streaks, 2.39:1 widescreen feel', focal: [24, 135], wide: true },
+  { id: 'vintage-anamorphic', effect: 'lower-contrast picture: deep blacks lifted into a milky filmic floor, slightly desaturated colours, a soft glow around the brightest highlights, oval bokeh', label: 'Vintage Anamorphic', note: 'Warm streaks, soft edges', text: 'vintage anamorphic lens, warm amber streak flares, soft edges, oval bokeh', focal: [35, 135], wide: true },
   { id: 'petzval', effect: 'swirling out-of-focus background, sharp centre falling off to the edges', label: 'Petzval Swirl', note: 'Swirling bokeh portrait lens', text: 'Petzval portrait lens, swirling bokeh, sharp center falling off to the edges', focal: [50, 85], maxAperture: 2 },
   { id: 'macro', effect: 'extreme close-up detail', label: 'Macro', note: 'Extreme close detail', text: 'macro lens, extreme close-up detail', focal: [50, 135] },
-  { id: 'fisheye', effect: 'strong barrel distortion, curved horizon', label: 'Fisheye', note: 'Strong curved distortion', text: 'fisheye lens, strong barrel distortion, curved horizon', focal: [8, 16] },
+  { id: 'fisheye', effect: 'strong barrel distortion, straight lines curve near the frame edges', label: 'Fisheye', note: 'Strong curved distortion', text: 'fisheye lens, strong barrel distortion, straight lines curve near the frame edges', focal: [8, 16] },
   { id: 'tilt-shift', effect: 'miniature effect, narrow tilted plane of focus', label: 'Tilt-Shift', note: 'Miniature effect', text: 'tilt-shift lens, miniature effect, narrow tilted plane of focus', focal: [16, 85] },
-  { id: 'vintage-zoom', effect: '1970s look, soft, slight focus breathing', label: 'Vintage Zoom', note: '70s zoom look', text: '1970s cinema zoom lens look, soft, slight focus breathing' },
+  { id: 'vintage-zoom', effect: 'soft picture, slight focus breathing', label: 'Vintage Zoom', note: '70s zoom look', text: 'vintage cinema zoom lens, soft, slight focus breathing' },
 ];
 
 export const FILTERS = [
   { id: 'diffusion', label: 'Diffusion / Halation', note: 'Glowing highlights, softer skin', text: 'Black Pro-Mist diffusion filter, glowing halation around highlights',
     // Block mode (Kling, Seedance): the visible result, no filter name (optics round 1 vs Higgsfield, 4.12).
     // Matrix 4.12: Higgsfield's Halation is brighter, with lifted blacks and lower saturation; ours came out darker and more saturated.
-    effect: 'strong film halation: every bright light and highlight has a glowing red-orange halo bleeding into the dark around it; slightly lifted blacks, softer contrast, slightly desaturated colours' },
+    effect: 'strong film halation: every bright highlight has a glowing red-orange halo bleeding into the dark around it; slightly lifted blacks, softer contrast, slightly desaturated colours' },
 ];
 
 // Seedance (controls 4.12): "shot on a 24mm / 85mm lens" changed nothing; the perspective in words did
@@ -125,7 +125,7 @@ export const FILTERS = [
 // The wide line is the tested one without the scene's objects, plus the face guard (untested);
 // the long line is the tested one without "softly out of focus" (that is the aperture's job).
 export const SEEDANCE_PERSPECTIVE = {
-  wide: 'Wide-angle perspective: the camera is close to the subject, so nearby objects look large in the foreground and the space recedes far behind; a wide slice of the surroundings is visible. Faces and hands keep natural proportions.',
+  wide: 'Wide-angle perspective: the camera is close to the subject, so whatever is near the camera looks large and the space recedes far behind. Faces and hands keep natural proportions.',
   long: 'Telephoto perspective: the camera is far from the subject, so the background looks compressed and close behind them; only a narrow slice of it is visible.',
 };
 export const perspectiveOf = (mm) => (mm == null ? null : mm <= 24 ? 'wide' : mm >= 85 ? 'long' : null);
@@ -203,7 +203,7 @@ export const shotOf = (v) => SHOTS.find((x) => x.id === v)?.id || STORYBOARD_SHO
 // FOCUS from the aperture: only the three steps tested in stage 9 (REPORT7 §8). The middle
 // step is measurably softer but looks almost like the deep one; Kling may move closer on the shallow one.
 const FOCUS_STEPS = [
-  { max: 2.8, text: 'Subject critically sharp. Background fully defocused: lights become large soft glowing discs, background details unreadable.' },
+  { max: 2.8, text: 'Subject critically sharp. Background fully defocused: lights become large soft glowing discs, background details unreadable.', noLights: 'Subject critically sharp. Background fully defocused, background details unreadable.' },
   { max: 5.6, text: 'Subject sharp. Background slightly soft: background objects still readable, their edges gently softened.' },
   // Stage 16 (docs/ux/39, measured in REPORT-shot-size): "equally sharp … not blurred at all", as its own
   // FOCUS block, lifted Seedance's background sharpness 2.3× (to Kling's level). The tested line named the
@@ -296,6 +296,9 @@ const LEVEL_GUIDE = {
 // (UI to come) or guessed from the prompt ("@Image2 is the ramen shop").
 export const REF_ROLES = ['character', 'place', 'background-piece', 'object', 'style'];
 const PLACE_WORDS = /\b(?:shop|store|restaurant|bar|pub|caf[eé]|diner|kitchen|room|bedroom|street|alley|office|studio|interior|apartment|flat|house|hall|club|lobby|corridor|place|location|setting|background|backdrop|forest|beach|park|city|square|stage|garage|warehouse|library|church|station|market)\b/i;
+// A person in the frame (for person framing words: head, waist, chest): named, a pronoun, a body framing, or a
+// shot size chosen in the panel (Codex x94: an object scene got head and floor words from the old 'person' default).
+const PERSON_HINT = /\b(?:woman|women|man|men|girl|boy|person|people|character|face|she|he|her|him|his|they|them|someone|bartender|actor|actress|child|kid|waist|head[- ]and[- ]shoulders|chest|knees|full[- ]body)\b/i;
 const REF_PERSON_WORDS = /\b(?:woman|man|girl|boy|person|people|character|face|she|he|bartender|actor|actress|child|dog|cat)\b/i;
 // Roles the studio sent ({ "@image2": "place" }), cleaned: known roles and @tags only.
 export function cleanRoles(input) {
@@ -346,10 +349,20 @@ export const HAS_PLACE_ROLE = /\b(?:out[- ]of[- ]focus|blurred|soft|defocused) (
 // Seedance put lights in the background (12.11: fairy lights behind candles, city lights behind a bedside lamp,
 // glowing street lamps in a day street). "The only light is the lamp" also means no lights behind.
 const ONLY_LIGHT = /\b(?:the only light|only light(?:ing)? (?:is|comes)|lit only by|no other lights?)\b/i;
-const LIGHT_SOURCES = /\b(?:lamps?|lanterns?|(?:light )?bulbs?|neon|candles?|chandeliers?|sconces?|streetlamps?|street ?lights?|lamp ?posts?|traffic lights?|headlights?|tail ?lights?|city lights|string lights|fairy lights|christmas lights|fluorescent|tubes? lights?|ceiling lights?|spotlights?|floodlights?|fireplace|campfire|bonfire|fire|screens?|monitors?|signs? (?:glow|lit)|lit signs?)\b/i;
+const LIGHT_SOURCES = /\b(?:lamps?|lamplight|lanterns?|(?:light ?)?bulbs?|lightbulbs?|neon (?:signs?|lights?|tubes?)|neon|candles?|candlelight|chandeliers?|sconces?|pendant lights?|desk lights?|table lights?|led strips?|leds?|practicals?|light fixtures?|streetlamps?|street ?lights?|lamp ?posts?|traffic lights?|headlights?|headlamps?|tail ?lights?|city lights|string lights|fairy lights|christmas lights|fluorescent (?:tubes?|lights?|lamps?)|tube lights?|ceiling lights?|spotlights?|floodlights?|torch(?:es)?|flashlights?|fireplace|firelight|campfire|bonfire|embers|flames?|(?:tv|television|computer|phone|laptop|cinema) screens?|screens? glow|monitors? glow|glowing (?:screens?|monitors?|signs?)|illuminated signs?|backlit signs?|lit signs?|signs? glow|projectors?|televisions?|tvs?)\b/i;
+const NEGATED = /\b(?:no|not|without|never|remove)\s+(?:\w+\s+){0,2}$/i;
 const withoutLights = (t) => t.replace(/ and lights into large glowing discs/, '').replace(/, lights into large glowing discs/, '').replace(/; small lights become soft discs/, '');
 export const onlyLight = (text) => ONLY_LIGHT.test(String(text || ''));
-export const sceneHasLights = (text) => LIGHT_SOURCES.test(String(text || '')) && !onlyLight(text);
+// A light source named in the text, not negated ("no lamps"), and not a single allowed source ("the only light is…").
+export function sceneHasLights(text) {
+  const t = String(text || '');
+  if (onlyLight(t)) return false;
+  const re = new RegExp(LIGHT_SOURCES.source, 'gi');
+  for (let m = re.exec(t); m; m = re.exec(t)) if (!NEGATED.test(t.slice(Math.max(0, m.index - 30), m.index))) return true;
+  return false;
+}
+// The level guide for Adapt without the lights part when the scene has no light sources.
+const guideFor = (id, text) => (sceneHasLights(text) ? LEVEL_GUIDE[id] : LEVEL_GUIDE[id].replace(/, lights (?:into|become) large glowing discs/, '').replace(/; small lights become soft discs/, ''));
 export function focusParts(look, { userText = '', shot = null, placeTag = null } = {}) {
   const l = look || {};
   if (l.on === false) return null;
@@ -369,7 +382,7 @@ export function focusParts(look, { userText = '', shot = null, placeTag = null }
     dist: l.focal ? `The camera is about ${metres(cameraDistance({ focal: l.focal, shot: shotUsed, camera: cam?.id || 'modern' }))} from the subject.` : null,
     // "Aperture wide open" only when it is (f/2 or wider): a soft background at f/4 comes from the frame, not the iris.
     text: (sceneHasLights(userText) ? (t) => t : withoutLights)(ap.n <= 2 ? level.text : level.text.replace(/^Aperture wide open, (\w)/, (_, c) => c.toUpperCase())),
-    shape: soft && BOKEH_SHAPE[lensId] ? `${BOKEH_SHAPE[lensId][0].toUpperCase()}${BOKEH_SHAPE[lensId].slice(1)}.` : null,
+    shape: soft && BOKEH_SHAPE[lensId] && (lensId === 'petzval' || sceneHasLights(userText)) ? `${BOKEH_SHAPE[lensId][0].toUpperCase()}${BOKEH_SHAPE[lensId].slice(1)}.` : null,
     place: soft && refs ? placeLine(placeTag) : null,
   };
 }
@@ -388,7 +401,7 @@ export function opticsBrief(look, userText = '', family = null) {
   const ap = APERTURES.find((a) => a.f === l.aperture);
   if (!ap && !l.focal) return null;
   const cam = cameraOf(l.camera);
-  const subject = l.subject || 'person';
+  const subject = l.subject || (l.shot || PERSON_HINT.test(userText) ? 'person' : 'none');
   const authorShot = shotFromText(userText);
   const shot = l.shot || authorShot || (l.focal && subject === 'person' ? FOCAL_SHOT[l.focal] : null) || 'waist';
   const out = { shot_size: SHOTS.find((x) => x.id === shot)?.label || shot };
@@ -396,13 +409,13 @@ export function opticsBrief(look, userText = '', family = null) {
   if (l.focal) out.camera_distance = metres(cameraDistance({ focal: l.focal, shot, camera: cam?.id || 'modern' }));
   if (ap) {
     const level = modelLevel(dofLevel(blurShare({ focal: l.focal || 35, n: ap.n, shot, camera: cam?.id || 'modern' })));
-    out.background_blur = !sceneHasLights(userText) ? LEVEL_GUIDE[level.id].replace(/, lights (?:into|become) large glowing discs/, '').replace(/; small lights become soft discs/, '') : LEVEL_GUIDE[level.id];
+    out.background_blur = guideFor(level.id, userText);
     // The tested sentence for this level, to be written word for word (12.06: Astra's own blur words alone blurred less).
     out.level_sentence = focusParts(l, { userText, shot })?.text || level.text;
     // Zones of the background by how far behind the subject they are (6.12, §3.3): things close behind blur less than
     // the far wall. Only when the zones differ (a sharp or barely soft background is one zone).
     const zones = BACKGROUND_ZONES.map(([name, behind]) => [name, modelLevel(dofLevel(blurShare({ focal: l.focal || 35, n: ap.n, shot, camera: cam?.id || 'modern', behind })))]);
-    if (new Set(zones.map(([, z]) => z.id)).size > 1) out.background_zones = Object.fromEntries(zones.map(([name, z]) => [name, LEVEL_GUIDE[z.id]]));
+    if (new Set(zones.map(([, z]) => z.id)).size > 1) out.background_zones = Object.fromEntries(zones.map(([name, z]) => [name, guideFor(z.id, userText)]));
     const lensId = byId(LENSES, l.lens)?.id;
     if (['dissolved', 'strong', 'soft'].includes(level.id) && BOKEH_SHAPE[lensId]) out.out_of_focus_lights = BOKEH_SHAPE[lensId];
   }
@@ -410,16 +423,16 @@ export function opticsBrief(look, userText = '', family = null) {
 }
 
 export const ERAS = [
-  { id: '1920s', label: '1920s', text: '1920s period: black-and-white silent-film look, flicker, vignetting, period costumes and sets' },
-  { id: '1940s', label: '1940s', text: '1940s period: black-and-white film noir contrast, period costumes, cars and sets' },
-  { id: '1950s', label: '1950s', text: '1950s period: saturated Technicolor color, period costumes, cars and production design' },
-  { id: '1960s', label: '1960s', text: '1960s period: soft pastel film color, period fashion and production design' },
-  { id: '1970s', label: '1970s', text: '1970s period: warm faded film color, period costumes, cars and interiors' },
-  { id: '1980s', label: '1980s', text: '1980s period: punchy saturated color, neon accents, period fashion and technology' },
-  { id: '1990s', label: '1990s', text: '1990s period: slightly muted film color, period fashion, cars and technology' },
-  { id: '2000s', label: '2000s', text: '2000s period: digital-era color, period fashion, phones and technology' },
-  { id: 'today', label: 'Today', text: 'present day: contemporary fashion, technology and setting' },
-  { id: 'near-future', label: 'Near future', text: 'near-future setting: sleek believable technology, subtle sci-fi design' },
+  { id: '1920s', label: '1920s', text: '1920s period: black-and-white silent-film look, flicker; the existing clothes and setting in 1920s style' },
+  { id: '1940s', label: '1940s', text: '1940s period: black-and-white film noir contrast; the existing clothes and setting in 1940s style' },
+  { id: '1950s', label: '1950s', text: '1950s period: saturated Technicolor color; the existing clothes and setting in 1950s style' },
+  { id: '1960s', label: '1960s', text: '1960s period: soft pastel film color; the existing clothes and setting in 1960s style' },
+  { id: '1970s', label: '1970s', text: '1970s period: warm faded film color; the existing clothes and setting in 1970s style' },
+  { id: '1980s', label: '1980s', text: '1980s period: punchy saturated color; the existing clothes and setting in 1980s style' },
+  { id: '1990s', label: '1990s', text: '1990s period: slightly muted film color; the existing clothes and setting in 1990s style' },
+  { id: '2000s', label: '2000s', text: '2000s period: digital-era color; the existing clothes and setting in 2000s style' },
+  { id: 'today', label: 'Today', text: 'present day: the existing clothes and setting in a contemporary style' },
+  { id: 'near-future', label: 'Near future', text: 'near-future: the existing setting and objects with a sleek, subtle sci-fi design' },
 ];
 
 export const LIGHTS = [
@@ -428,13 +441,13 @@ export const LIGHTS = [
   { id: 'blue-hour', label: 'Blue hour', text: 'cool blue-hour twilight, soft ambient light' },
   { id: 'overcast', label: 'Overcast soft', text: 'flat soft overcast light, gentle shadows' },
   { id: 'hard-sun', label: 'Hard midday sun', text: 'hard midday sun, crisp dark shadows, high contrast' },
-  { id: 'low-key', label: 'Low-key', text: 'low-key chiaroscuro lighting, deep shadows, single hard key light' },
+  { id: 'low-key', label: 'Low-key', text: 'low-key chiaroscuro lighting: one hard key from the side, deep shadows' },
   { id: 'high-key', label: 'High-key', text: 'bright high-key lighting, minimal shadows' },
-  { id: 'neon', label: 'Neon night', text: 'night lit by colored neon signs, magenta and cyan reflections' },
-  { id: 'practical', label: 'Warm practicals', text: 'warm practical light from lamps and candles, cozy pools of light' },
+  { id: 'neon', label: 'Neon night', text: 'night lit by colored neon light: magenta and cyan light on the existing faces and surfaces' },
+  { id: 'practical', label: 'Warm practicals', text: 'warm light from the scene\'s own lamps, cozy pools of light' },
   { id: 'moonlight', label: 'Moonlight', text: 'cool blue moonlight, dark night scene' },
   { id: 'backlit', label: 'Backlit / silhouette', text: 'strong backlight, silhouette with glowing rim' },
-  { id: 'studio', label: 'Studio softbox', text: 'clean studio softbox key light with soft fill' },
+  { id: 'studio', label: 'Studio softbox', text: 'clean, soft studio-style key light with soft fill' },
 ];
 
 // Colour palette and genre (redesign 01, Look panel). Left on Auto, the model decides.
@@ -442,7 +455,7 @@ export const PALETTES = [
   { id: 'teal-orange', label: 'Teal and orange', text: 'teal-and-orange color grade, warm skin against cool shadows' },
   { id: 'warm-film', label: 'Warm film', text: 'warm analog film color, soft amber tones' },
   { id: 'noir', label: 'Noir', text: 'black-and-white noir grade, deep blacks, hard contrast' },
-  { id: 'neon-night', label: 'Neon night', text: 'saturated neon palette, magenta and cyan accents in the dark' },
+  { id: 'neon-night', label: 'Neon night', text: 'saturated neon palette: magenta and cyan tones' },
   { id: 'pastel', label: 'Pastel', text: 'soft pastel palette, light airy colors, low contrast' },
   { id: 'bleach-bypass', label: 'Bleach bypass', text: 'bleach-bypass look, desaturated colors, silvery high contrast' },
   { id: 'natural', label: 'Natural', text: 'natural true-to-life colors, neutral grade' },
@@ -872,7 +885,7 @@ export function lookBlocks(look, { family = null, framing = false, framed = fals
       // The distance only when the focal length was chosen (it is what sets it).
       const fp = focusParts(look, { userText, shot, placeTag });
       b.FOCUS.push(fp.dist, fp.text, fp.shape, fp.place);
-    } else if (ap) b.FOCUS.push(FOCUS_STEPS.find((s) => ap.n <= s.max).text);
+    } else if (ap) { const st = FOCUS_STEPS.find((s) => ap.n <= s.max); b.FOCUS.push(st.noLights && !sceneHasLights(userText) ? st.noLights : st.text); }
     if (family === 'seedance' && on && shot === 'face') b.FOCUS.push(EYES_SHARP);
     // Seedance drifts in angle and shot size between runs where Higgsfield holds the frame the prompt
     // asks for (optics round 1, 4.12): the frame the prompt gives stays, whatever the look adds.
@@ -999,9 +1012,9 @@ export function framingEdges(theirs, look) {
   const l = look || {};
   if (HAS_EDGES.test(theirs || '')) return null;
   const named = SHOT_WORDS.find(([, re]) => re.test(theirs || ''))?.[0] || null;
-  const subject = l.subject || 'person';
+  const subject = l.subject || (l.shot || PERSON_HINT.test(theirs || '') ? 'person' : 'none');
   const shot = l.shot || named || (l.on !== false && l.focal && subject === 'person' ? FOCAL_SHOT[l.focal] : null);
-  if (!shot || subject === 'object') return null;
+  if (!shot || subject !== 'person') return null;
   // The panel's size against another one named in the text: the text's words are swapped for the panel's.
   const swap = l.shot && named && named !== l.shot ? { from: new RegExp(`(?:${SHOT_WORDS.find(([id]) => id === named)[1].source})(?:\\s+shot)?`, 'i'), to: SHOT_NAME[l.shot] } : null;
   return { shot, text: shotEdges(shot), swap };

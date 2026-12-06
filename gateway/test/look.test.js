@@ -227,7 +227,7 @@ test('block mode (docs/ux/43 §3, 44 §C): FRAMING from shot size or focal, user
   assert.match(k('Focus on her eyes.', { on: true, aperture: 'f/11' }), /^Focus on her eyes\.\n\nFOCUS Deep focus\./);
   // Lens choice → its effect in STYLE, never the word "lens".
   const an = k('A.', { on: true, lens: 'vintage-anamorphic', focal: 50 });
-  assert.match(an, /^STYLE Slightly hazy, lower-contrast picture: deep blacks lifted into a milky filmic floor/m);
+  assert.match(an, /^STYLE Lower-contrast picture: deep blacks lifted into a milky filmic floor/m);
   assert.doesNotMatch(an, /\blens\b|50\s?mm/i);
   // Seedance: four focus steps (optics round 1, 4.12); Kling keeps three.
   const sd = (look) => renderLook('A.', cleanLook(look), { kind: 'video', memo: memos.seedance, ratio: '16:9' });
@@ -375,7 +375,8 @@ test('optics (5.12): camera distance from frame + focal, bokeh shape per lens on
   assert.equal(cameraDistance({ focal: 85, shot: 'head-shoulders' }), 2);
   assert.equal(cameraDistance({ focal: 24, shot: 'waist' }), 1);
   const memo = loadMemos().find((m) => m.id === 'seedance');
-  const txt = 'A.\nFraming: head-and-shoulders shot.';
+  const txt = 'A.\nScene: warm bulbs on the wall behind her.\nFraming: head-and-shoulders shot.';
+  assert.doesNotMatch(rl('A.\nFraming: head-and-shoulders shot.', cl({ on: true, lens: 'anamorphic', focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo }), /vertical ovals/, 'no lights in the scene: no bokeh shape of lights (Codex x94)');
   assert.match(rl(txt, cl({ on: true, lens: 'anamorphic', focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo }), /tall vertical ovals/);
   assert.match(rl(txt, cl({ on: true, lens: 'vintage-prime', focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo }), /cat's-eye/);
   assert.doesNotMatch(rl(txt, cl({ on: true, lens: 'anamorphic', focal: 85, aperture: 'f/11' }), { kind: 'video', memo }), /vertical ovals/, 'sharp background: no bokeh to shape');
@@ -403,7 +404,7 @@ test('auto-directed prompt: the engine adds only the parts it leaves out (5.12, 
   assert.doesNotMatch(rl('A.\nFraming: head-and-shoulders shot; thin focus, the kitchen softens.\nCamera: locked-off.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo }), /Aperture wide open/, 'a tested level phrase already there: none added');
   // 6.12: an Auto-direct prompt that says nothing about the focus gets the engine's wording; one that does, only the gaps.
   assert.match(rl('A woman eats.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo, directed: true }), /Aperture wide open/);
-  const dir = rl('References: @image2 defines the shop.\nFraming: Head-and-shoulders shot from two metres away. She is sharp; the shelves melt into soft shapes.\nCamera: locked-off.', cl({ on: true, lens: 'anamorphic', focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo, directed: true, placeTag: '@image2' });
+  const dir = rl('References: @image2 defines the shop.\nFraming: Head-and-shoulders shot from two metres away. She is sharp; the shelves and the lamps melt into soft shapes.\nCamera: locked-off.', cl({ on: true, lens: 'anamorphic', focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo, directed: true, placeTag: '@image2' });
   assert.doesNotMatch(dir, /The camera is about/);
   assert.match(dir, /Aperture wide open, very thin focus/, 'the tested level sentence beside Auto-direct\'s own words (12.06)');
   assert.match(dir, /Top edge of the frame just above the head, bottom edge at mid-chest\./, 'frame edges added');

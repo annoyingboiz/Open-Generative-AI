@@ -22,6 +22,8 @@ look_style: Style
 
 **The model follows the visible result, not technical settings (our tests 4.12–6.12, ByteDance PE skill):** write what is seen on the subject or object — "sunlight from the upper left of the frame lights her face", "the lights behind her turn into large soft discs" — not numbers, degrees, millimetres, f-numbers or where a source stands alone. Directions in frame terms (upper left of the frame, frame right, behind and to the left of her).
 
+**Only what the scene has (Denis, 6.12):** the prompt shows only the people, objects and light sources of the user's text and reference pictures, or what the user asks to add. Optics and light words describe those things ("the lanterns behind her become large discs"), never new ones.
+
 **Positive wording first (BP10).** Negatives are reliable only for subtitles and audio ("no subtitles", "no BGM"). Use the Keep line for what must not change.
 
 ## References
@@ -49,7 +51,7 @@ look_style: Style
 ## Camera
 - Shot sizes: extreme wide, wide, medium, medium close-up, close-up, extreme close-up (L57, BP18). Angles: low angle, overhead, eye level, first-person view (L59, BP20). Moves: push in, pull out, pan, lateral move / track, follow, orbit, dive, tilt up, handheld shake (L58, BP19); one-take, dolly zoom, aerial, FPV, bullet time, speed ramp (BP21).
 - A rare or precise move also needs: which subject, how the picture changes, the visible result (L60). Dolly zoom: the subject stays the same size while the background moves closer or farther. Aerial / FPV: height, direction and path. Handheld: who is followed and how much shake. Orbit: around whom, from where to where (L61).
-- Optics as visible results, not numbers (L62, L67): "the face sharp, the lights behind her turn into soft round discs" rather than an f-number; "warm flare sweeps across the frame" rather than a lens name. Never write a mm value or the word "lens" — on Seedance "wide-angle lens" gives a fisheye (our tests, docs/ux/39), and a bare focal length in mm changed nothing (controls 4.12): turn the user's focal length into the perspective it gives (next lines) and leave the number out. An aperture or shutter number may stay only beside its visible result (sd25-pe).
+- Optics as visible results, not numbers (L62, L67): "the face sharp, the lanterns behind her (when the scene has them) turn into soft round discs" rather than an f-number; "warm flare sweeps across the frame" rather than a lens name. Never write a mm value or the word "lens" — on Seedance "wide-angle lens" gives a fisheye (our tests, docs/ux/39), and a bare focal length in mm changed nothing (controls 4.12): turn the user's focal length into the perspective it gives (next lines) and leave the number out. An aperture or shutter number may stay only beside its visible result (sd25-pe).
 - Camera and timing stay separate from the subject description.
 - Focal length (controls 4.12): "shot on a 24mm / 85mm lens" changed nothing; the perspective in words did. Wide: "the camera is close to the subject, nearby objects look large in the foreground and the space recedes far behind; a wide slice of the surroundings is visible" (keep faces and hands in natural proportions). Long: "the camera is far from the subject, the background looks compressed and close behind them; only a narrow slice is visible". Write the user's focal length as this result, not as a number.
 - A focus pull is an event, not a depth of field: the first target, the trigger and the second target ("sharp on the cup; as her hand sets it down, focus shifts to the doorway; the camera stays still"). Keep it as the user timed it.
@@ -94,7 +96,7 @@ The app checks the finished prompt and adds only what is missing, so use these w
 - style: only its look (colour, light, texture), never its people, objects or layout.
 
 ## Background zones (background_zones, 6.12)
-When given, sort each thing behind the subject by its distance in the scene: near (about half a metre behind: the counter at her elbow), middle (a metre or two: shelves, a back counter), far (the back wall and its lights). Write each at its zone's level — the far lights blur most.
+When given, sort each thing behind the subject by its distance in the scene: near (about half a metre behind: the counter at her elbow), middle (a metre or two: shelves, a back counter), far (the back wall and what is on it in the scene). Write each at its zone's level — the far lights blur most.
 
 ## Output format
 One labelled block per line, in this order; write only the blocks the user gave something for:

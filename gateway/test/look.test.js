@@ -386,9 +386,10 @@ test('the author\'s framing already describes the focus: only the missing parts 
   const { renderLook: rl, cleanLook: cl } = await import('../src/look.js');
   const memo = loadMemos().find((m) => m.id === 'seedance');
   const out = rl('A.\nFraming: head-and-shoulders shot; the lanterns behind her melt into soft red discs, out of focus.\nCamera: locked-off.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo });
-  // 6.12: their focus wording stays and is not repeated; only the missing part (the distance) is added.
-  assert.doesNotMatch(out, /Aperture wide open/);
-  assert.match(out, /melt into soft red discs, out of focus\.[^\n]*The camera is about 2 metres from the subject\./);
+  // 6.12: their focus wording stays; the distance and the tested level sentence are added (12.06: scene words alone
+  // blurred less than with the level sentence).
+  assert.match(out, /melt into soft red discs, out of focus\.[^\n]*The camera is about 2 metres from the subject\. Aperture wide open/);
+  assert.equal((out.match(/Aperture wide open/g) || []).length, 1);
   const out2 = rl('A.\nFraming: head-and-shoulders shot, the camera about 2 metres from her.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo });
   assert.match(out2, /Aperture wide open/);
   assert.doesNotMatch(out2, /The camera is about 2 metres from the subject/, 'their distance kept, ours not repeated');
@@ -398,11 +399,13 @@ test('auto-directed prompt: the engine adds only the parts it leaves out (5.12, 
   const { renderLook: rl, cleanLook: cl } = await import('../src/look.js');
   const memo = loadMemos().find((m) => m.id === 'seedance');
   const txt = 'A.\nFraming: head-and-shoulders shot; the kitchen softens into smooth shapes.\nCamera: locked-off.';
-  assert.doesNotMatch(rl(txt, cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo }), /Aperture wide open/, '"softens" counts as a focus description');
+  assert.equal((rl(txt, cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo }).match(/Aperture wide open/g) || []).length, 1, 'their words kept, the level sentence once');
+  assert.doesNotMatch(rl('A.\nFraming: head-and-shoulders shot; thin focus, the kitchen softens.\nCamera: locked-off.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo }), /Aperture wide open/, 'a tested level phrase already there: none added');
   // 6.12: an Auto-direct prompt that says nothing about the focus gets the engine's wording; one that does, only the gaps.
   assert.match(rl('A woman eats.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo, directed: true }), /Aperture wide open/);
   const dir = rl('References: @image2 defines the shop.\nFraming: Head-and-shoulders shot from two metres away. She is sharp; the shelves melt into soft shapes.\nCamera: locked-off.', cl({ on: true, lens: 'anamorphic', focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo, directed: true, placeTag: '@image2' });
-  assert.doesNotMatch(dir, /Aperture wide open|The camera is about/);
+  assert.doesNotMatch(dir, /The camera is about/);
+  assert.match(dir, /Aperture wide open, very thin focus/, 'the tested level sentence beside Auto-direct\'s own words (12.06)');
   assert.match(dir, /Top edge of the frame just above the head, bottom edge at mid-chest\./, 'frame edges added');
   assert.match(dir, /tall vertical ovals/, 'bokeh shape added');
   assert.match(dir, /@image2 is the place: .*out-of-focus background\./, 'place line by its tag');
@@ -459,4 +462,13 @@ test('Codex x90: swap in JSON and multi-line framing, role-only place, own FOCUS
   assert.ok((own.match(/Aperture wide open/g) || []).length <= 1, 'never twice');
   const room = rl('A.\nScene: a three-metre room with sharp-edged shelves and vinyl discs.\nFraming: head-and-shoulders shot.', look({ focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo });
   assert.match(room, /The camera is about 2 metres from the subject\. Aperture wide open/);
+});
+
+test('12.06: no place line without a place among the references', async () => {
+  const { renderLook: rl, cleanLook: cl } = await import('../src/look.js');
+  const memo = loadMemos().find((m) => m.id === 'seedance');
+  const bar = rl('@Image1 is the woman.\nScene: a dim cocktail bar.\nFraming: waist-up shot.', cl({ on: true, aperture: 'f/1.4' }), { kind: 'video', memo });
+  assert.doesNotMatch(bar, /is the place|place from the references/);
+  const shop = rl('@Image1 is the woman. @Image2 is the ramen shop.\nFraming: waist-up shot.', cl({ on: true, aperture: 'f/1.4' }), { kind: 'video', memo });
+  assert.match(shop, /@Image2 is the place: .*out-of-focus background\./);
 });

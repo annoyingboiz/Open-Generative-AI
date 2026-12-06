@@ -322,6 +322,10 @@ export const HAS_EDGES = /\b(?:top|bottom) edge\b|\bedges? of the frame\b|\bfram
 // Parts of the Seedance focus wording that are checked one by one (6.12: the engine fills only what a hand-written or
 // Auto-direct framing left out, instead of all or nothing).
 export const HAS_DISTANCE = /\b(?:metres?|meters?|half a metre)\s+(?:away|from)\b/i;
+// The level sentence itself (12.06: Auto-direct's own words for the blur — "the shelves are soft shapes" — gave a sharper
+// background than the engine's tested sentence: bar f/1.4 14.0 against 9.0 by the mask metric; ramen 9.1 against 8.6).
+// It is added unless the prompt already carries one of the tested level phrases; the scene's own words stay beside it.
+export const HAS_LEVEL = /\b(?:very thin focus|thin focus|shallow focus|deep focus|natural depth of field|aperture wide open)\b/i;
 export const HAS_FOCUS = /\b(?:in focus|out of focus|out-of-focus|focus|bokeh|blur\w*|defocus\w*|depth of field|melts?|dissolves?|(?:glowing|soft|large|round) discs?|(?:is|are|stays?|remains?|kept) (?:razor-|perfectly |fully )?sharp|softens?|softened)\b/i;
 export const HAS_SHAPE = /\b(?:ovals?|oval-shaped|cat'?s[- ]eyes?|swirl\w*)\b/i;
 export const HAS_PLACE_ROLE = /\b(?:out[- ]of[- ]focus|blurred|soft|defocused) (?:background|backdrop)\b|\bin this shot it is the\b|\b(?:background|place) (?:is|stays|remains) (?:out of focus|soft|blurred)\b/i;
@@ -336,7 +340,9 @@ export function focusParts(look, { userText = '', shot = null, placeTag = null }
   const level = modelLevel(dofLevel(blurShare({ focal: l.focal || 35, n: ap.n, shot: shotUsed, camera: cam?.id || 'modern' })));
   const soft = ['dissolved', 'strong', 'soft'].includes(level.id);
   const lensId = byId(LENSES, l.lens)?.id;
-  const refs = Boolean(placeTag) || /@(?:image|img)\d|reference/i.test(userText);
+  // The place line only when there is a place among the references (12.06: the bar, with a character reference
+  // only, got "the place from the references" — there was none).
+  const refs = Boolean(placeTag) || (!/@(?:image|img)\d/i.test(userText) && /\breferences?\b/i.test(userText));
   return {
     level: level.id,
     soft,
@@ -665,6 +671,8 @@ export function reshootPrompt(look, { ratio = null, ref = '@img1', subject = nul
 export function renderLook(prompt, look, { kind = 'video', memo = null, framed = false, ratio = null, keepFirstLine = false, directed = false, placeTag = null } = {}) {
   const raw = String(prompt ?? '');
   if (!look) return raw;
+  // The place's reference: from the roles (the caller), else guessed from the text.
+  placeTag = placeTag || placeTagOf(raw);
   const family = memo?.id || null;
   const fromFrame = kind === 'video' && framed;
   const w = words(look, kind, { framed: fromFrame, family });
@@ -991,7 +999,7 @@ function missingFocus(text, look, { shot = null, placeTag = null, zone = '' } = 
   if (!fp) return '';
   const add = [];
   if (fp.dist && !HAS_DISTANCE.test(zone)) add.push(fp.dist);
-  if (!HAS_FOCUS.test(zone)) add.push(fp.text);
+  if (!HAS_LEVEL.test(zone)) add.push(fp.text);
   if (fp.shape && !HAS_SHAPE.test(zone)) add.push(fp.shape);
   if (fp.place && !HAS_PLACE_ROLE.test(text)) add.push(fp.place);
   return add.join(' ');

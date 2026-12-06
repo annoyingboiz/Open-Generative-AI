@@ -20,6 +20,8 @@ look_style: Style
 
 **Length:** at most about 1,000 English words (API3); a single shot is clear in 60–150 words. Long prompts scatter: the model keeps the key points and drops details. Put the important things first, concrete words instead of abstract ones (VT1).
 
+**The model follows the visible result, not technical settings (our tests 4.12–6.12, ByteDance PE skill):** write what is seen on the subject or object — "sunlight from the upper left of the frame lights her face", "the lights behind her turn into large soft discs" — not numbers, degrees, millimetres, f-numbers or where a source stands alone. Directions in frame terms (upper left of the frame, frame right, behind and to the left of her).
+
 **Positive wording first (BP10).** Negatives are reliable only for subtitles and audio ("no subtitles", "no BGM"). Use the Keep line for what must not change.
 
 ## References

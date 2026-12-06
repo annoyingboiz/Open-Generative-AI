@@ -35,7 +35,8 @@ test('cinema core: the user wins, nothing is forbidden that the user did not ask
   assert.match(core, /never write millimetres or f-numbers/);
   assert.match(core, /level_sentence word for word/, 'the engine\'s focus words are kept, not dropped');
   assert.doesNotMatch(core, /small reaction/, 'no small actions of its own (final check forbids them)');
-  assert.doesNotMatch(core, /\bshe\b|\bher\b/i, 'cards and core speak of the subject, not of a woman');
+  assert.doesNotMatch(core, /\bshe\b/i, 'the core speaks of the subject, not of a woman (quoted examples may say "her")');
+  assert.match(core, /follows what is visible on the subject/);
   for (const c of CINEMA.light) assert.doesNotMatch(c.card, /\bshe\b/i, c.id);
 });
 

@@ -245,6 +245,9 @@ export function blurShare({ focal = 35, n, shot = 'waist', camera = 'modern', be
   const c = ((f * f) / n) * (d - s) / (d * (s - f)); // blur disc on the frame, mm
   return (100 * c) / (36 / crop);
 }
+// Rule for every engine wording (Denis, 6.12): the video model follows the visible result on the subject, not
+// technical settings — the engine turns optics and framing into what is seen (frame edges, blur of the things behind,
+// bokeh shape), never numbers or degrees.
 // Levels in words (Seedance, docs/research/hf-pilot/controls 5.12): the strongest wording follows Higgsfield's own
 // Seedance guide ("aperture wide open, thin focus … dissolved into bokeh"), the softer ones the doc form
 // (subject sharp + what the background looks like).

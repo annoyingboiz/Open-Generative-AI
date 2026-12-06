@@ -101,7 +101,7 @@ Subject: who/what, with the details that must stay the same.
 Action: the main event and what visibly changes; for longer clips stages ("Stage 1: … Stage 2: Continue from the previous stage: …") or shots ("Shot 1 (0–3 s): … Hard cut.").
 Scene: place, time, weather, background.
 Framing: only when the Framing notes above call for it — the subject's place, the camera's place, the frame edges.
-Style: look, light (quality, direction, effect), colour, texture. Light as the user gave it: each source, where it is, what it lights ("the desk lamp warms her cheek and the near edge of the table"); keep the scene's existing sources.
+Style: look, light (quality, direction, effect), colour, texture. Light as the user gave it: each source, where it is, what it lights ("the desk lamp warms her cheek and the near edge of the table"); keep the scene's existing sources. When the director layer (rule 12) is on and the user did not describe the light, the Style line carries the whole chosen light scheme in two to four sentences.
 Camera: shot size, angle, movement, cuts (timestamps only for key beats).
 Sound: (music) <sound effects> {dialogue} — dialogue language and delivery before the line.
 Keep: what must hold through the whole clip (identity, number of characters, clothing, who holds which prop, direction of travel, product shape) and only the guards the user asked for (the full no-music line when the user wants no music; "Normal human eyes, no glowing eyes." after strong emotion).

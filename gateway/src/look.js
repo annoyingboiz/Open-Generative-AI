@@ -300,7 +300,8 @@ export function cleanRoles(input) {
 // The tag of the place's reference: from the roles, else the first "@tag is/defines … <a place word>" in the prompt.
 export function placeTagOf(text, roles = {}) {
   const set = Object.entries(cleanRoles(roles)).find(([, r]) => r === 'place');
-  if (set) return set[0];
+  // The tag as the prompt spells it (@Image2), when it is there.
+  if (set) return new RegExp(`${set[0]}\\b`, 'i').exec(String(text || ''))?.[0] || set[0];
   const re = /(@(?:image|img)\d+)\s*(?:is|defines|shows|=|:|—|-)\s*([^.;\n]{0,80})/gi;
   for (const m of String(text || '').matchAll(re)) {
     if (PLACE_WORDS.test(m[2]) && !REF_PERSON_WORDS.test(m[2])) return m[1];

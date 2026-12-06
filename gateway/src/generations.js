@@ -969,6 +969,17 @@ export function createGenerations({ db, storage, providers, catalog, log, media 
       q.setOutputs.run(JSON.stringify(outs), cur.updated_at, id);
       return true;
     },
+    // The defect check of a video (qc.js, 6.12): written with the file it looked at; updated_at kept.
+    setQualityCheck(id, checkedPath, value) {
+      const cur = q.byId.get(id);
+      if (!cur || cur.status !== 'completed' || cur.purged_at != null) return false;
+      const outs = JSON.parse(cur.outputs_json || '[]');
+      const o = outs[0];
+      if (!o || (o.clean || o.path) !== checkedPath) return false;
+      o.checks = { ...(o.checks || {}), qc: value };
+      q.setOutputs.run(JSON.stringify(outs), cur.updated_at, id);
+      return true;
+    },
     uncheckedColour: (sinceMs, limit = 3) => q.uncheckedColour.all(now() - sinceMs, limit),
     setAfterDownload(fn) { afterDownload = fn; },
     providerUrl,

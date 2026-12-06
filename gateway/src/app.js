@@ -37,6 +37,7 @@ import { createPromptAdapter, AdaptError } from './prompt-adapter.js';
 import { cleanLook, renderLook, lookHints, lookAdvice, cameraOf, textureOf, textureModsOf, reshootPrompt, isCanvasCamera, CANVAS_SCALE, framingConflict, placeTagOf, cleanRoles } from './look.js';
 import { makeCanvas, uprightPng, centreSsim, compositeBack, DRIFT_SSIM } from './canvas.js';
 import { applyTexture, lensProfile, TEXTURE_DEFAULT, TEXTURE_OFF_BY_DEFAULT } from './texture.js';
+import { qualityCheck } from './qc.js';
 import { measureColorShift, applyColorShift, sourceUrlOf, shiftWords, matchedExt, COLOR_ALGO, COLOR_MIN_SHIFT } from './color-match.js';
 import { createStoryboards, StoryboardError } from './storyboards.js';
 import { EditError, sweepTemp, frameOf } from './edit.js';
@@ -1269,6 +1270,36 @@ export async function buildApp(config, { logger = true } = {}) {
   // Texture filter on a finished video (handoff 17, §6): { on, strength 0–100 }.
   // Re-rendered from the clean original — never a new generation, never a charge.
   const textureBusy = new Set();
+  // Defect check (6.12, qc.js): three frames + the prompt to the person's text model that sees pictures. On request
+  // only for now (an automatic run would spend text-model money unasked); the result is kept with the video.
+  const qcBusy = new Set();
+  app.post('/dz/api/generations/:id/qc', async (req, reply) => {
+    try {
+      const row = generations.editableRow(req.user, req.params.id);
+      if (row.kind !== 'video' || row.status !== 'completed') return reply.code(409).send({ detail: 'Only a finished video can be checked.' });
+      const out = JSON.parse(row.outputs_json || '[]')[0];
+      const file = out && (out.clean && fs.existsSync(out.clean) ? out.clean : out.path);
+      if (!file || !fs.existsSync(file)) return reply.code(409).send({ detail: 'The video file is not available.' });
+      const listed = (await llm.quickList(req.user).catch(() => null)) || llm.cachedList(req.user);
+      const id = req.body?.llm || listed?.default || '';
+      const model = listed?.models?.find((m) => m.id === id);
+      if (!model) return reply.code(409).send({ detail: 'Pick a text model in Settings first.' });
+      if (!model.vision) return reply.code(409).send({ detail: 'This text model cannot see pictures. Pick one that can (Settings → text model).' });
+      if (qcBusy.has(row.id)) return reply.code(409).send({ detail: 'This video is already being checked.' });
+      qcBusy.add(row.id);
+      try {
+        const info = await videoInfo(file).catch(() => null);
+        const params = JSON.parse(row.params_json || '{}');
+        const value = await qualityCheck({ llm, user: req.user, file, duration: info?.duration, prompt: params.prompt || row.prompt || '', model: id });
+        if (!generations.setQualityCheck(row.id, out.clean || out.path, value)) return reply.code(409).send({ detail: 'This video changed meanwhile. Try again.' });
+        return { ok: true, qc: value, borders: out.checks?.borders || null };
+      } finally { qcBusy.delete(row.id); }
+    } catch (error) {
+      if (error?.status && error.status < 500) return reply.code(error.status).send({ detail: error.message });
+      return sendGenError(reply, error);
+    }
+  });
+
   app.post('/dz/api/generations/:id/texture', async (req, reply) => {
     try {
       const row = generations.editableRow(req.user, req.params.id);

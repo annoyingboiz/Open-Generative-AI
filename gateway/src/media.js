@@ -209,6 +209,30 @@ export function shotFromFace(faceTop, faceH, frameH) {
 // Generated clips are seconds long; anything over this is not checked (its frames would not fit).
 export const CUT_MAX_SECONDS = 120;
 
+// Black edges of one RGB frame: how far in from each side the rows/columns stay black (mean luma under 18/255 and flat),
+// as a share of the picture; corners = share of the four corner squares (8 % of the width) that is black while the
+// middle of the edges is not (a round black frame, an iris). Values 0..1, two decimals.
+const BORDER_MIN = 0.02;
+const CORNER_MIN = 0.6;
+export function blackBorders(buf, w, h) {
+  const lum = (x, y) => { const i = (y * w + x) * 3; return 0.2126 * buf[i] + 0.7152 * buf[i + 1] + 0.0722 * buf[i + 2]; };
+  const lineDark = (get, n) => { let sum = 0; let max = 0; for (let i = 0; i < n; i += 1) { const v = get(i); sum += v; if (v > max) max = v; } return sum / n < 18 && max < 48; };
+  const run = (count, isDark) => { let k = 0; while (k < count / 3 && isDark(k)) k += 1; return k; };
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const top = run(h, (y) => lineDark((x) => lum(x, y), w));
+  const bottom = run(h, (y) => lineDark((x) => lum(x, h - 1 - y), w));
+  const left = run(w, (x) => lineDark((y) => lum(x, y), h));
+  const right = run(w, (x) => lineDark((y) => lum(w - 1 - x, y), h));
+  const c = Math.max(4, Math.round(w * 0.08));
+  let dark = 0; let all = 0;
+  for (const [x0, y0] of [[0, 0], [w - c, 0], [0, h - c], [w - c, h - c]]) {
+    for (let y = y0; y < y0 + c; y += 2) for (let x = x0; x < x0 + c; x += 2) { all += 1; if (lum(x, y) < 18) dark += 1; }
+  }
+  const mids = [lum(w >> 1, 2), lum(w >> 1, h - 3), lum(2, h >> 1), lum(w - 3, h >> 1)];
+  const cornerShare = mids.every((v) => v >= 18) ? dark / all : 0;
+  return { top: r2(top / h), bottom: r2(bottom / h), left: r2(left / w), right: r2(right / w), corners: r2(cornerShare) };
+}
+
 export function createMedia({ dataDir, log, ffmpegPath = 'ffmpeg', ffprobePath = 'ffprobe' }) {
   const dir = path.join(dataDir, 'thumbs'); // pruned with the previews: an unused copy is made again on demand
   fs.mkdirSync(dir, { recursive: true });
@@ -392,6 +416,15 @@ export function createMedia({ dataDir, log, ffmpegPath = 'ffmpeg', ffprobePath =
       const fw = iw >= ih ? 640 : even((640 * iw) / ih); const fh = iw >= ih ? even((640 * ih) / iw) : 640;
       const rgb = await ffRaw(['-i', file, '-an', '-vf', `select=${pick.map((n) => `eq(n\\,${n})`).join('+')},scale=${fw}:${fh}:flags=area`, '-vsync', '0', '-pix_fmt', 'rgb24', '-f', 'rawvideo'], 8 * 1024 * 1024);
       if (rgb && rgb.length >= fw * fh * 3) {
+        // Black bars or a black frame drawn by the model (12.04: rounded black edges on DV/8mm clips): the median of
+        // the three frames, per side, as a share of the picture (6.12).
+        const bs = [];
+        for (let k = 0; k * fw * fh * 3 < rgb.length && k < 3; k += 1) bs.push(blackBorders(rgb.subarray(k * fw * fh * 3, (k + 1) * fw * fh * 3), fw, fh));
+        if (bs.length) {
+          const med = (key) => { const v = bs.map((b) => b[key]).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+          const borders = { top: med('top'), bottom: med('bottom'), left: med('left'), right: med('right'), corners: med('corners') };
+          if (Math.max(borders.top, borders.bottom, borders.left, borders.right) >= BORDER_MIN || borders.corners >= CORNER_MIN) out.borders = borders;
+        }
         const { detectFaces } = await import('./faces.js');
         const units = [];
         for (let k = 0; k * fw * fh * 3 < rgb.length && k < 3; k += 1) {

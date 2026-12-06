@@ -375,7 +375,9 @@ export function createLlm({ db, providers, generations, config, log, chatgpt = n
   // the monthly limit, so parallel calls can't run past it; after the call the
   // real cost replaces it. A model whose price we can't learn is refused for
   // people with a limit; for others its cost is kept as the worst case.
-  async function chat(user, body = {}) {
+  // `extra.rawImages`: pictures made on the server (video frames for the defect check, qc.js) as { mime, b64 } —
+  // never taken from a request body.
+  async function chat(user, body = {}, extra = {}) {
     const id = String(body.model || defaultFor(user, (await list(user)).models) || '');
     const m = /^(local|apimart|atlas|chatgpt):(.+)$/.exec(id);
     if (!m) throw new LlmError('Pick a text model.');
@@ -384,6 +386,9 @@ export function createLlm({ db, providers, generations, config, log, chatgpt = n
     const msgs = cleanMessages(body);
     // A picture that can't be used fails here, before anything is sent or booked: callers may retry without it.
     const images = await imagesOf(user, body.images).catch((error) => { error.beforeSend = true; throw error; });
+    for (const r of Array.isArray(extra.rawImages) ? extra.rawImages.slice(0, 4) : []) {
+      if (r && /^image\/(jpeg|png)$/.test(r.mime) && typeof r.b64 === 'string' && r.b64.length * 0.75 <= MAX_IMAGE_BYTES) images.push({ mime: r.mime, b64: r.b64 });
+    }
     const maxTokens = Math.min(16_000, Math.max(64, Number(body.maxTokens) || DEFAULT_MAX_TOKENS));
     const temperature = body.temperature == null ? null : Math.min(2, Math.max(0, Number(body.temperature)));
     const purpose = String(body.purpose || 'chat').slice(0, 40);

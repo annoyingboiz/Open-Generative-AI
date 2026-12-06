@@ -362,7 +362,10 @@ export function sceneHasLights(text) {
   return false;
 }
 // The level guide for Adapt without the lights part when the scene has no light sources.
-const guideFor = (id, text) => (sceneHasLights(text) ? LEVEL_GUIDE[id] : LEVEL_GUIDE[id].replace(/, lights (?:into|become) large glowing discs/, '').replace(/; small lights become soft discs/, ''));
+const guideFor = (id, text) => {
+  const plain = LEVEL_GUIDE[id].replace(/, lights (?:into|become) large glowing discs/, '').replace(/; small lights become soft discs/, '');
+  return sceneHasLights(text) && plain !== LEVEL_GUIDE[id] ? `${plain}; only the lights the scene has behind the subject become large glowing discs` : plain;
+};
 export function focusParts(look, { userText = '', shot = null, placeTag = null } = {}) {
   const l = look || {};
   if (l.on === false) return null;
@@ -381,7 +384,9 @@ export function focusParts(look, { userText = '', shot = null, placeTag = null }
     soft,
     dist: l.focal ? `The camera is about ${metres(cameraDistance({ focal: l.focal, shot: shotUsed, camera: cam?.id || 'modern' }))} from the subject.` : null,
     // "Aperture wide open" only when it is (f/2 or wider): a soft background at f/4 comes from the frame, not the iris.
-    text: (sceneHasLights(userText) ? (t) => t : withoutLights)(ap.n <= 2 ? level.text : level.text.replace(/^Aperture wide open, (\w)/, (_, c) => c.toUpperCase())),
+    // Never lights of its own (Denis, 6.12; Codex x94): the scene's own lights behind the subject are named by the text
+    // model from the scene brief ("the lanterns behind her become large discs"); the engine's sentence adds none.
+    text: withoutLights(ap.n <= 2 ? level.text : level.text.replace(/^Aperture wide open, (\w)/, (_, c) => c.toUpperCase())),
     shape: soft && BOKEH_SHAPE[lensId] && (lensId === 'petzval' || sceneHasLights(userText)) ? `${BOKEH_SHAPE[lensId][0].toUpperCase()}${BOKEH_SHAPE[lensId].slice(1)}.` : null,
     place: soft && refs ? placeLine(placeTag) : null,
   };

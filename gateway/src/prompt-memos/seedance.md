@@ -76,6 +76,24 @@ Describe only what is inside the frame for that shot size: drop or rewrite what 
 - Never "nothing is readable" or "everything dissolves" without saying what: the model then paints a plain wall instead of the place.
 - Bokeh shape (out_of_focus_lights) goes with the blurred lights it applies to. No millimetres, no f-numbers, no "lens".
 
+## Frame edges and the words the app checks (6.12)
+The app checks the finished prompt and adds only what is missing, so use these words and it will add nothing on top:
+- Frame edges for a person, after the shot size in the Framing line (a size alone, "close-up", or "fills the frame" came out wider in about half the clips): full body — "Top edge of the frame just above the head, bottom edge just below the feet."; knees up — "… bottom edge at the knees."; waist up — "… bottom edge at the waist. The head is in the upper third of the frame."; head and shoulders — "Top edge of the frame just above the head, bottom edge at mid-chest."; face — "Top edge of the frame at the hairline, bottom edge just below the chin. The face fills the frame." Use shot_frame when it is given; keep the user's own edges when they wrote them.
+- Camera distance: "The camera is about <N> metres from the subject." (from camera_distance).
+- Background blur: say it with the scene's things (Optics section) using the level's words — melt, soft shapes, glowing discs, out of focus; a sharp background: "everything from the subject to the far background is sharp".
+- Bokeh shape (out_of_focus_lights): "tall vertical ovals" (anamorphic), "curved cat's-eye shapes that swirl around the centre" (vintage prime), "swirls in a circle around the centre" (Petzval).
+- The place line when the background is soft: "<@tag of the place> is the place: it keeps its layout, materials and colours, but in this shot it is the out-of-focus background."
+
+## Reference roles (6.12)
+- character: face, hair and clothes as the user says; never describe the face in words.
+- place: the location; with a soft background write the place line above with its @tag.
+- background-piece: one part of the background (a wall, a doorway, a window): "take the colours, materials and pattern of @imgN for the wall on the right; continue the rest of the background in the same style" — at the same blur as the rest.
+- object: keep it exactly (shape, colour, label).
+- style: only its look (colour, light, texture), never its people, objects or layout.
+
+## Background zones (background_zones, 6.12)
+When given, sort each thing behind the subject by its distance in the scene: near (about half a metre behind: the counter at her elbow), middle (a metre or two: shelves, a back counter), far (the back wall and its lights). Write each at its zone's level — the far lights blur most.
+
 ## Output format
 One labelled block per line, in this order; write only the blocks the user gave something for:
 References: one sentence per @tag, in order of first appearance — what it defines and what NOT to take from it.

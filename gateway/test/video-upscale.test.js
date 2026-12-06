@@ -195,3 +195,20 @@ test('a filtered video is upscaled from its clean original, and the upscale take
   assert.equal(meta2.texture, undefined);
   assert.equal(meta2.upscale.clean, undefined);
 });
+
+test('a digital camera with its noise off still gets the lens pass; the noise switch stays off', async () => {
+  const dir = path.join(dataDir, 'media-test');
+  fs.mkdirSync(dir, { recursive: true });
+  const cleanFile = path.join(dir, 'gen_lens_clean.mp4');
+  mkVideo(cleanFile, { w: 640, h: 360, secs: 1, audio: false });
+  const uid = app.ctx.db.prepare("SELECT id FROM users WHERE username = 'admin'").get().id;
+  const outputs = [{ path: cleanFile, clean: cleanFile, mime: 'video/mp4', ext: 'mp4', bytes: 1 }];
+  app.ctx.db.prepare("INSERT INTO generations (id, user_id, endpoint, provider, provider_model, kind, status, cost_usd, outputs_json, meta_json, created_at, updated_at) VALUES ('gen_lens', ?, 'x', 'apimart', 'seedance-2.5', 'video', 'completed', 0.1, ?, ?, ?, ?)")
+    .run(uid, JSON.stringify(outputs), JSON.stringify({ look: { on: true, camera: 'modern', lens: 'vintage-prime', aperture: 'f/1.4' } }), Date.now(), Date.now());
+  const res = await app.inject({ method: 'POST', url: '/dz/api/generations/gen_lens/texture', headers: { cookie: admin }, payload: { on: false } });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(res.json().texture.on, false, 'noise stays off');
+  const out = JSON.parse(app.ctx.db.prepare("SELECT outputs_json FROM generations WHERE id = 'gen_lens'").get().outputs_json)[0];
+  assert.notEqual(out.path, out.clean, 'the lens pass made a filtered copy');
+  assert.equal(out.tex.mods.n, 1.4);
+});

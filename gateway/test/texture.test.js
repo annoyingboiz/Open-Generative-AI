@@ -130,7 +130,8 @@ test('texture: digital noise (Modern, Phone) — per pixel, shadows, more at nig
   const { textureProfile, TEXTURE_OFF_BY_DEFAULT } = await import('../src/texture.js');
   assert.ok(TEXTURE_OFF_BY_DEFAULT.includes('noise'));
   const p = textureProfile('noise', 60, { lens: 'anamorphic', stock: 'night' });
-  assert.equal(p.grain, null); assert.equal(p.halation, null); assert.equal(p.streak, null); assert.equal(p.vignette, 0);
+  assert.equal(p.grain, null); assert.equal(p.halation, null); assert.equal(p.streak, null);
+  assert.ok(p.vignette > 0 && p.lens.vig > 0, 'a lens on a digital camera: its falloff (the lens pass), no film effects');
   assert.ok(p.noise.amp > textureProfile('noise', 60).noise.amp && textureProfile('noise', 60, { stock: 'day' }).noise.amp < textureProfile('noise', 60).noise.amp);
   const g = textureGraph('noise', 60, info).graph;
   assert.match(g, /lut2=c0='clip\(x\+\(y-126\)\*\(0\.25\+1\.6\*/);
@@ -144,4 +145,36 @@ test('texture: digital noise (Modern, Phone) — per pixel, shadows, more at nig
 test('texture: digital noise is weaker on a smaller picture, not coarser', () => {
   const amp = (h) => Number(textureGraph('noise', 60, { width: Math.round(h * 16 / 9), height: h, fps: 24 }).graph.match(/noise=c0s=(\d+)/)[1]);
   assert.ok(amp(480) < amp(720) && amp(720) < amp(1080));
+});
+
+test('texture: the lens pass follows the f-number (atlas 07/10): falloff, veil, soft edges, barrel only on wide anamorphics', async () => {
+  const { lensProfile, vignetteAngle, textureProfile } = await import('../src/texture.js');
+  const L = (lens, n, extra = {}) => lensProfile({ lens, n, ...extra });
+  assert.ok(L('clean', 1.4).vig > 0.6 && L('clean', 1.4).vig < 1.0, 'Clean wide open: 0.6–1 stop');
+  assert.ok(L('clean', 4).vig <= 0.2 && L('clean', 8) === null, 'stopped down: next to nothing');
+  assert.ok(L('vintage-prime', 1.4).veil > L('vintage-prime', 4).veil && L('vintage-prime', 4).veil > 0, 'veil fades as it stops down');
+  assert.equal(L('clean', 1.4).veil, 0, 'modern glass: no veil');
+  assert.ok(L('vintage-prime', 1.4).edge > L('vintage-prime', 4).edge);
+  assert.ok(L('vintage-anamorphic', 4, { focal: 28 }).vig > 0.8, 'wide vintage anamorphic: ≈1 stop even at T4');
+  assert.equal(L('anamorphic', 2.8, { focal: 28 }).barrel, 0.04);
+  assert.equal(L('anamorphic', 2.8, { focal: 50 }).barrel, 0, 'no barrel from 40 mm');
+  assert.equal(L('vintage-prime', 2.8, { focal: 24 }).barrel, 0, 'spherical vintage: none of its own (K35 ≈ Supreme)');
+  assert.equal(L('clean', 2.8, { thorium: true }).thorium, false, 'thorium: vintage glass only');
+  assert.ok(L('vintage-prime', 2.8, { coverage: true }).coverage);
+  assert.equal(lensProfile({ lens: null }), null);
+  assert.ok(Math.abs(vignetteAngle(1.1) - 0.4) < 1e-9 && vignetteAngle(0) === 0);
+  assert.equal(textureProfile('noise', 60, { lens: 'vintage-prime', n: 2, noiseOff: true }).noise, null, 'lens only: no noise');
+  const g = textureGraph('35mm', 60, info, { lens: 'vintage-anamorphic', n: 1.4, focal: 28, coverage: true, thorium: true }).graph;
+  assert.match(g, /lenscorrection=k1=0\.04/);
+  assert.match(g, /maskedmerge/);
+  assert.match(g, /blend=all_expr='A\*\(1-/);
+  assert.match(g, /blend=all_mode=multiply/);
+  assert.match(g, /colorchannelmixer=rr=1:gg=0\.985:bb=0\.9/);
+  const src = path.join(tmp, 'src.mp4');
+  if (!fs.existsSync(src)) execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24:duration=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', src]);
+  const dst = path.join(tmp, 'lens.mp4');
+  await applyTexture(src, dst, '8mm', 60, info, { mods: { lens: 'vintage-anamorphic', n: 1.4, focal: 28, coverage: true } });
+  const i = await videoInfo(dst);
+  assert.equal(i.width, 640);
+  assert.ok(Math.abs(i.fps - 24) < 0.5);
 });

@@ -81,13 +81,18 @@ const NIGHT_LIGHTS = ['neon', 'moonlight', 'low-key', 'practical', 'blue-hour'];
 const DAY_LIGHTS = ['natural', 'golden-hour', 'overcast', 'hard-sun', 'high-key', 'studio'];
 export const textureModsOf = (look) => {
   const preset = textureOf(look);
-  if (!preset) return null;
-  // Digital noise (Modern, Phone) takes only the light: no lens effects on a digital camera's pass (yet).
-  const lens = preset !== 'noise' && ['anamorphic', 'vintage-anamorphic', 'vintage-prime'].includes(look.lens) ? look.lens : null;
+  // Camera on Auto: still a lens pass when a lens or an aperture is chosen (on the digital, noise-less pass).
+  if (!preset && !(look && look.on !== false && (look.lens || look.aperture))) return null;
+  // The lens pass (texture.js lensProfile) on every camera: a chosen lens, or a Clean one when only the aperture is set.
+  // The phone's lens is its own (no lens pass).
+  const lens = look.camera === 'phone' ? null : ['clean', 'anamorphic', 'vintage-anamorphic', 'vintage-prime'].includes(look.lens) ? look.lens : (!look.lens && look.aperture ? 'clean' : null);
+  const n = lens ? APERTURES.find((a) => a.f === look.aperture)?.n || null : null;
+  const focal = lens && Number(look.focal) > 0 ? Number(look.focal) : null;
   const stock = NIGHT_LIGHTS.includes(look.light) ? 'night' : DAY_LIGHTS.includes(look.light) ? 'day' : null;
   // Phone: its own, weaker sensor noise (a phone's noise reduction), apart from Modern's.
   const digital = preset === 'noise' && look.camera === 'phone' ? 'phone' : null;
-  return lens || stock || digital ? { lens, stock, ...(digital ? { digital } : {}) } : null;
+  const extra = { ...(n ? { n } : {}), ...(focal ? { focal } : {}), ...(lens && look.coverage === true ? { coverage: true } : {}), ...(lens && look.thorium === true ? { thorium: true } : {}), ...(digital ? { digital } : {}) };
+  return lens || stock || digital ? { lens, stock, ...extra } : null;
 };
 // With a start frame (§4, rule 1): no camera, lens or aperture words, only this line.
 export const KEEP_FRAME = 'Keep the lens, focus, colour and image texture of the first frame unchanged for the whole clip.';
@@ -409,6 +414,9 @@ export function cleanLook(input) {
     // Person / object / not set, decided by the studio (docs/ux/51 §3). Missing (older clients, Director):
     // the person wording as before.
     subject: SUBJECTS.includes(raw.subject) ? raw.subject : null,
+    // Lens options of the server pass (UI to come, docs/ux/ui-backlog-look.md B7–B8): set only when on.
+    ...(raw.coverage === true ? { coverage: true } : {}),
+    ...(raw.thorium === true ? { thorium: true } : {}),
   };
   return out.on || out.filter || out.era || out.light || out.palette || out.genre || out.move || out.shot ? out : null;
 }

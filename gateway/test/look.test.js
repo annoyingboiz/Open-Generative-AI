@@ -139,8 +139,11 @@ test('camera pipeline (handoff 17): start frame, old cameras, per-model words, n
   const { textureModsOf } = await import('../src/look.js');
   assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'film-35', lens: 'anamorphic', filter: 'diffusion', light: 'neon' })), { lens: 'anamorphic', stock: 'night' }, 'the filter glow is the model\'s');
   assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'super-8', light: 'golden-hour' })), { lens: null, stock: 'day' });
-  assert.equal(textureModsOf(cleanLook({ on: true, camera: 'film-35', lens: 'clean' })), null, 'nothing that changes the texture');
-  assert.equal(textureModsOf(cleanLook({ on: true, camera: 'modern', lens: 'anamorphic', filter: 'diffusion' })), null, 'digital noise takes no lens effects');
+  assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'film-35', lens: 'clean' })), { lens: 'clean', stock: null }, 'a chosen lens: its falloff in the lens pass');
+  assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'modern', lens: 'anamorphic', filter: 'diffusion' })), { lens: 'anamorphic', stock: null }, 'a lens on a digital camera: the lens pass too');
+  assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'modern', lens: 'vintage-prime', aperture: 'f/2', focal: 35, coverage: true, thorium: true })), { lens: 'vintage-prime', stock: null, n: 2, focal: 35, coverage: true, thorium: true });
+  assert.deepEqual(textureModsOf(cleanLook({ on: true, aperture: 'f/1.4' })), { lens: 'clean', stock: null, n: 1.4 }, 'camera and lens on Auto, aperture set: a clean lens at that f-number');
+  assert.equal(textureModsOf(cleanLook({ on: true, camera: 'phone', lens: 'vintage-prime' })).lens, null, 'a phone has its own lens');
   assert.deepEqual(textureModsOf(cleanLook({ on: true, camera: 'phone', light: 'neon' })), { lens: null, stock: 'night', digital: 'phone' }, 'night: more sensor noise; Phone its own noise');
   // Kling: VHS and 8mm get colour and tone only, never the medium (it draws a 4:3 picture).
   for (const camera of ['vhs', 'super-8']) {

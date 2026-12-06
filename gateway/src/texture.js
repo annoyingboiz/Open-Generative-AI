@@ -26,7 +26,7 @@ export const TEXTURE_PRESETS = ['35mm', '16mm', '8mm', 'dv', 'vhs', 'noise'];
 export const TEXTURE_OFF_BY_DEFAULT = ['noise'];
 export const TEXTURE_DEFAULT = 60;
 // Look parts that change the server pass (look.js textureModsOf): lens and the light's stock.
-export const TEXTURE_LENSES = ['anamorphic', 'vintage-anamorphic', 'vintage-prime'];
+export const TEXTURE_LENSES = ['clean', 'anamorphic', 'vintage-anamorphic', 'vintage-prime'];
 
 const r2 = (x) => Math.round(x * 100) / 100;
 const even = (x) => Math.max(2, Math.round(x / 2) * 2);
@@ -78,10 +78,53 @@ const flickerExpr = (sigma) => {
 const clean = (mods) => ({
   lens: TEXTURE_LENSES.includes(mods?.lens) ? mods.lens : null,
   digital: mods?.digital === 'phone' ? 'phone' : null,
+  // The lens pass: f-number and focal length (from the look), the "lens does not cover the frame" and thorium options,
+  // and a lens-only pass on a digital camera whose noise is off.
+  n: Number(mods?.n) >= 1 && Number(mods?.n) <= 32 ? Number(mods.n) : null,
+  focal: Number(mods?.focal) >= 4 && Number(mods?.focal) <= 800 ? Number(mods.focal) : null,
+  coverage: mods?.coverage === true,
+  thorium: mods?.thorium === true,
+  noiseOff: mods?.noiseOff === true,
   stock: STOCK[mods?.stock] ? mods.stock : null,
 });
 
 // The numbers a profile uses, for this preset, strength and look parts (also what the tests check).
+// Lens pass (atlas, docs/research/server-look/07 and 10): what real lenses add, by f-number — corner falloff,
+// veiling glare (blacks lifted by scattered light), softness that grows toward the edges, barrel on wide anamorphics.
+// All of it fades as the lens is stopped down (o: 1 wide open at f/1.4, 0 from f/4). Measured: K35 and Zeiss Supreme
+// fall off 0.6–1.0 stop wide open and 0.1–0.2 at T4; vintage primes are 10–30 % softer, Panchro lifts blacks +5/255
+// at T2.8, vintage anamorphics up to +70 % veil wide open and ≈0 at T4, wide anamorphics ≈1 stop of falloff even at
+// T4 and visible barrel at 28–35 mm only. Not here: glow around lights and bokeh shape (the model's words), colour
+// (vintage glass measured no warmer than modern; yellow only as the thorium option).
+export function lensProfile(m) {
+  const lens = m.lens;
+  if (!lens) return null;
+  const n = m.n || (lens === 'clean' ? 4 : 2.8);
+  const o = Math.max(0, Math.min(1, (4 - n) / (4 - 1.4)));
+  const wide = Boolean(m.focal && m.focal <= 35);
+  const ana = lens === 'anamorphic' || lens === 'vintage-anamorphic';
+  const L = { vig: 0, veil: 0, edge: 0, centre: 0, barrel: 0, coverage: m.coverage, thorium: m.thorium && lens.startsWith('vintage') };
+  if (lens === 'clean') L.vig = n >= 5.6 ? 0 : 0.15 + 0.65 * o;
+  if (lens === 'vintage-prime') Object.assign(L, { vig: 0.3 + 0.7 * o, veil: 0.04 + 0.13 * o, edge: 0.35 + 0.75 * o, centre: 0.15 * o });
+  if (lens === 'anamorphic') Object.assign(L, { vig: (wide ? 0.4 : 0.15) + 0.5 * o, veil: 0.015 * o, edge: 0.3 + 0.4 * o });
+  if (lens === 'vintage-anamorphic') Object.assign(L, { vig: (wide ? 0.9 : 0.3) + 0.5 * o, veil: 0.02 + 0.12 * o, edge: 0.5 + 0.8 * o, centre: 0.3 * o });
+  // Barrel: share of the half-diagonal a corner point moves (lenscorrection k1); 4 % at 28 mm, 2 % at 35 mm.
+  if (ana && m.focal) L.barrel = m.focal <= 28 ? 0.04 : m.focal <= 35 ? 0.02 : 0;
+  return L.vig || L.veil || L.edge || L.barrel || L.coverage || L.thorium ? L : null;
+}
+// Corner falloff in stops → the vignette filter's angle (measured on mid-grey, linear light: 0.3 → −0.6 stop,
+// 0.4 → −1.1, 0.55 → −2.2, 0.7 → −3.8).
+const VIG_TABLE = [[0, 0], [0.26, 0.2], [0.6, 0.3], [1.1, 0.4], [2.19, 0.55], [3.82, 0.7]];
+export const vignetteAngle = (stops) => {
+  if (!(stops > 0)) return 0;
+  for (let i = 1; i < VIG_TABLE.length; i++) {
+    const [s0, a0] = VIG_TABLE[i - 1];
+    const [s1, a1] = VIG_TABLE[i];
+    if (stops <= s1) return a0 + (a1 - a0) * (stops - s0) / (s1 - s0);
+  }
+  return 0.7;
+};
+
 export function textureProfile(preset, strength, mods) {
   const s = Math.max(0, Math.min(100, Number(strength))) / TEXTURE_DEFAULT; // 1 = the tuned profile
   if (!TEXTURE_PRESETS.includes(preset) || !(s > 0)) return null;
@@ -91,9 +134,10 @@ export function textureProfile(preset, strength, mods) {
   // Vignette (vignette filter angle): only here, never in the prompt (5.12, Denis): the model draws a projector
   // gate (black rounded sides) at random instead of a lens falloff. One: the strongest of camera and lens.
   // Super 8 near Higgsfield's corners (corner/centre ≈ 0.85 in the matrix), 16 mm gentle.
-  const camVig = preset === '8mm' ? 0.55 : preset === '16mm' ? 0.3 : 0;
-  const lensVig = preset === 'noise' ? 0 : { anamorphic: 0.32, 'vintage-anamorphic': 0.42, 'vintage-prime': 0.35 }[m.lens] || 0;
-  const vig = Math.max(camVig, lensVig);
+  // In stops at the corners: Super 8 2.2, 16 mm 0.6 (the camera's own, as tuned before); the lens's by f-number.
+  const lens = lensProfile(m);
+  const camStops = preset === '8mm' ? 2.19 : preset === '16mm' ? 0.6 : 0;
+  const vigStops = Math.max(camStops, lens?.vig || 0) * Math.min(s, 1.5);
   // Halation: only on film, the film's own faint halo (35 mm negative keeps it tight: remjet). The Diffusion /
   // Halation filter's glow is the model's (5.12, Denis: its words give the visible red halo; the server one
   // barely showed and doubled it).
@@ -110,11 +154,12 @@ export function textureProfile(preset, strength, mods) {
     // Modern matches a large-sensor camera at high ISO (A7S III: σ 1.8–5.2, measured). A phone's noise is far weaker
     // and smeared by its noise reduction (iPhone night: σ 0.6–1.7, clumps 0.8–1.4 px): its look is sharpening, HDR and
     // lifted shadows — the model's words — not noise.
-    noise: preset === 'noise' ? { amp: (m.digital === 'phone' ? 2.4 : 3.2) * (m.stock === 'night' ? 1.4 : m.stock === 'day' ? 0.8 : 1), blur: m.digital === 'phone' ? 0.75 : 0.4 } : null,
+    noise: preset === 'noise' && !m.noiseOff ? { amp: (m.digital === 'phone' ? 2.4 : 3.2) * (m.stock === 'night' ? 1.4 : m.stock === 'day' ? 0.8 : 1), blur: m.digital === 'phone' ? 0.75 : 0.4 } : null,
     halation,
     // Glow of the filter and of vintage lenses: in the prompt only (their words already ask for it; no double).
     mist: null,
-    vignette: vig,
+    vignette: vignetteAngle(vigStops),
+    lens,
     // Anamorphic: a thin horizontal streak from the brightest points only (blue on modern glass, amber on old).
     // Film only: on a camcorder an anamorphic lens is an adapter (barrel and soft edges in the prompt), no cinema flare.
     streak: film && (m.lens === 'anamorphic' || m.lens === 'vintage-anamorphic') ? { opacity: m.lens === 'anamorphic' ? 0.5 : 0.4, threshold: 0.85, tint: m.lens === 'anamorphic' ? 'blue' : 'amber' } : null,
@@ -141,6 +186,46 @@ export function textureGraph(preset, strength, info, mods = null) {
   // Light effects first (in the lens and the emulsion), mixed in RGB: in YUV a screen blend tints everything.
   let cur = label();
   chains.push(`[0:v]scale=${w}:${h},format=gbrp[${cur}]`);
+  // Lens first: it shapes the light before the film or sensor sees it.
+  const L = p.lens;
+  if (L) {
+    const ls = Math.min(s, 1.5);
+    const pre = [];
+    // Barrel, then scaled up just enough to push the black corners it leaves out of the frame.
+    if (L.barrel) pre.push(`lenscorrection=k1=${L.barrel}:i=bilinear`, `scale=${even(w * (1 + L.barrel * 1.1))}:${even(h * (1 + L.barrel * 1.1))}`, `crop=${w}:${h}`);
+    if (L.centre) pre.push(`gblur=sigma=${r2(L.centre * ls * k)}`);
+    if (L.thorium) pre.push('colorchannelmixer=rr=1:gg=0.985:bb=0.9');
+    if (pre.length) { const o = label(); chains.push(`[${cur}]${pre.join(',')}[${o}]`); cur = o; }
+    // A radial mask (0 in the middle, 1 in the corners) drawn on a small copy of the frame itself and scaled up: cheap
+    // at any size, and it ends with the video (maskedmerge here has no "shortest").
+    const radial = (src, expr) => `[${src}]scale=192:108,format=gray,geq=lum='${expr}',scale=${w}:${h}:flags=bicubic,format=gbrp`;
+    const R = 'hypot((X-W/2)/(W/2),(Y-H/2)/(H/2))/sqrt(2)';
+    if (L.edge) {
+      // Softer toward the edges: a blurred copy mixed in by the mask.
+      const [a, b, c, bb, mk, o] = [label(), label(), label(), label(), label(), label()];
+      chains.push(`[${cur}]split=3[${a}][${b}][${c}]`);
+      chains.push(`[${b}]gblur=sigma=${r2(L.edge * ls * k)}[${bb}]`);
+      chains.push(`${radial(c, `255*min(1,pow(${R}/0.9,2))`)}[${mk}]`);
+      chains.push(`[${a}][${bb}][${mk}]maskedmerge[${o}]`);
+      cur = o;
+    }
+    if (L.veil) {
+      // Veiling glare: scattered light, about the frame's own local mean, laid evenly over it — lifts blacks most.
+      const [a, b, bl, o] = [label(), label(), label(), label()];
+      chains.push(`[${cur}]split[${a}][${b}]`);
+      chains.push(`[${b}]scale=${even(w / 16)}:${even(h / 16)}:flags=area,gblur=sigma=4,scale=${w}:${h}:flags=bilinear[${bl}]`);
+      chains.push(`[${a}][${bl}]blend=all_expr='A*(1-${r2(Math.min(0.2, L.veil * ls))})+B*${r2(Math.min(0.2, L.veil * ls))}'[${o}]`);
+      cur = o;
+    }
+    if (L.coverage) {
+      // The image circle ends before the corners (a vintage or wide lens on a bigger frame): steep, near-black corners.
+      const [a, c, mk, o] = [label(), label(), label(), label()];
+      chains.push(`[${cur}]split[${a}][${c}]`);
+      chains.push(`${radial(c, `255*(1-0.96*clip((${R}-0.72)/0.28,0,1)*clip((${R}-0.72)/0.28,0,1)*(3-2*clip((${R}-0.72)/0.28,0,1)))`)}[${mk}]`);
+      chains.push(`[${a}][${mk}]blend=all_mode=multiply[${o}]`);
+      cur = o;
+    }
+  }
   const glow = (src, { threshold, sigma, sigmaV = null, mixer, opacity }) => {
     const [a, b, g, o] = [label(), label(), label(), label()];
     chains.push(`[${src}]split[${a}][${b}]`);
@@ -200,7 +285,7 @@ export function textureGraph(preset, strength, info, mods = null) {
       `gblur=sigma=${r2(5 * Math.min(s, 1.5) * k)}:sigmaV=${r2(0.4 * k)}:planes=6`,
       `drawgrid=w=iw:h=${Math.max(2, Math.round(3 * k))}:t=1:c=black@${r2(Math.min(0.3, 0.08 * s))}`);
   }
-  if (p.vignette > 0) main.push(`vignette=angle=${r2(Math.min(1.1, p.vignette * Math.min(s, 1.5)))}`);
+  if (p.vignette > 0) main.push(`vignette=angle=${r2(p.vignette)}`);
   const pic = label();
   chains.push(`[${cur}]${main.join(',')}[${pic}]`);
   cur = pic;

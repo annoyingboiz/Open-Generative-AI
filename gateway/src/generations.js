@@ -472,7 +472,8 @@ export function createGenerations({ db, storage, providers, catalog, log, media 
       const cur = q.byId.get(row.id);
       const outs = cur ? JSON.parse(cur.outputs_json || '[]') : [];
       if (!outs[0] || outs[0].path !== first.path || outs[0].checks?.v === 3) continue;
-      outs[0].checks = withAsked(c, cur);
+      // Merged: a defect check (qc) or colour written meanwhile stays (Codex x90).
+      outs[0].checks = { ...(outs[0].checks || {}), ...withAsked(c, cur) };
       q.setOutputs.run(JSON.stringify(outs), cur.updated_at, row.id); // updated_at kept: a measurement is not a change to the item
       n += 1;
     }

@@ -1108,6 +1108,8 @@ export async function buildApp(config, { logger = true } = {}) {
       const meta = metaText && metaText.length <= 65_536 ? { ...dz.meta } : null;
       if (meta) delete meta.upscale; // ours, set by the server for video upscales only
       if (meta) delete meta.texture;
+      // Reference roles as sent (6.12): kept with the item, with or without a look (Codex x90).
+      if (meta) { delete meta.roles; const roles = cleanRoles(dz?.roles); if (Object.keys(roles).length) meta.roles = roles; }
       // Texture filter before generating (Settings): on / off and strength 0–100.
       if (meta && dz?.texture && typeof dz.texture === 'object') {
         const st = Number(dz.texture.strength);
@@ -1171,9 +1173,6 @@ export async function buildApp(config, { logger = true } = {}) {
         if (built.look) {
           if (built.prompt.trim()) requestBody.prompt = built.prompt;
           if (meta) meta.look = built.look;
-          // Reference roles as sent (6.12): kept with the item, so a test or a re-shoot knows what each picture was for.
-          const roles = cleanRoles(dz.roles);
-          if (meta && Object.keys(roles).length) meta.roles = roles;
         }
       }
       const body = providerBodyFor(resolved, providerId, modelId, requestBody);
@@ -1273,6 +1272,7 @@ export async function buildApp(config, { logger = true } = {}) {
   // Defect check (6.12, qc.js): three frames + the prompt to the person's text model that sees pictures. On request
   // only for now (an automatic run would spend text-model money unasked); the result is kept with the video.
   const qcBusy = new Set();
+  const qcRecent = new Map(); // userId -> [timestamps]
   app.post('/dz/api/generations/:id/qc', async (req, reply) => {
     try {
       const row = generations.editableRow(req.user, req.params.id);
@@ -1286,6 +1286,12 @@ export async function buildApp(config, { logger = true } = {}) {
       if (!model) return reply.code(409).send({ detail: 'Pick a text model in Settings first.' });
       if (!model.vision) return reply.code(409).send({ detail: 'This text model cannot see pictures. Pick one that can (Settings → text model).' });
       if (qcBusy.has(row.id)) return reply.code(409).send({ detail: 'This video is already being checked.' });
+      // A result already there is returned unless asked again; at most 30 checks an hour per person (Codex x90).
+      if (out.checks?.qc && req.body?.again !== true) return { ok: true, qc: out.checks.qc, borders: out.checks?.borders || null, cached: true };
+      const tq = Date.now();
+      const recentQc = (qcRecent.get(req.user.id) || []).filter((x) => tq - x < 3_600_000);
+      if (recentQc.length >= 30) return reply.code(429).send({ detail: 'Too many defect checks this hour.' });
+      qcRecent.set(req.user.id, [...recentQc, tq]);
       qcBusy.add(row.id);
       try {
         const info = await videoInfo(file).catch(() => null);

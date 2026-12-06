@@ -320,8 +320,8 @@ export const shotEdges = (id) => {
 export const HAS_EDGES = /\b(?:top|bottom) edge\b|\bedges? of the frame\b|\bframe (?:just )?(?:above|below|at)\b/i;
 // Parts of the Seedance focus wording that are checked one by one (6.12: the engine fills only what a hand-written or
 // Auto-direct framing left out, instead of all or nothing).
-export const HAS_DISTANCE = /\b(?:metres?|meters?|half a metre)\b/i;
-export const HAS_FOCUS = /\b(?:in focus|out of focus|out-of-focus|focus|bokeh|blur\w*|defocus\w*|depth of field|melts?|dissolves?|discs?|sharp|softens?|softened)\b/i;
+export const HAS_DISTANCE = /\b(?:metres?|meters?|half a metre)\s+(?:away|from)\b/i;
+export const HAS_FOCUS = /\b(?:in focus|out of focus|out-of-focus|focus|bokeh|blur\w*|defocus\w*|depth of field|melts?|dissolves?|(?:glowing|soft|large|round) discs?|(?:is|are|stays?|remains?|kept) (?:razor-|perfectly |fully )?sharp|softens?|softened)\b/i;
 export const HAS_SHAPE = /\b(?:ovals?|oval-shaped|cat'?s[- ]eyes?|swirl\w*)\b/i;
 export const HAS_PLACE_ROLE = /\b(?:out[- ]of[- ]focus|blurred|soft|defocused) (?:background|backdrop)\b|\bin this shot it is the\b|\b(?:background|place) (?:is|stays|remains) (?:out of focus|soft|blurred)\b/i;
 // The Seedance focus wording for this look, as separate parts (null where there is nothing to say).
@@ -335,7 +335,7 @@ export function focusParts(look, { userText = '', shot = null, placeTag = null }
   const level = modelLevel(dofLevel(blurShare({ focal: l.focal || 35, n: ap.n, shot: shotUsed, camera: cam?.id || 'modern' })));
   const soft = ['dissolved', 'strong', 'soft'].includes(level.id);
   const lensId = byId(LENSES, l.lens)?.id;
-  const refs = /@(?:image|img)\d|reference/i.test(userText);
+  const refs = Boolean(placeTag) || /@(?:image|img)\d|reference/i.test(userText);
   return {
     level: level.id,
     soft,
@@ -711,6 +711,7 @@ export function renderLook(prompt, look, { kind = 'video', memo = null, framed =
         let edges = null;
         if (fKey && typeof out[fKey] === 'string' && rule.framing) {
           edges = framingEdges(out[fKey], look);
+          if (edges?.swap) out[fKey] = out[fKey].replace(edges.swap.from, edges.swap.to);
           if (edges) out[fKey] = `${out[fKey].trim().replace(/[.;,\s]+$/, '')}. ${edges.text}`;
         }
         if (blocks.FOCUS && family === 'seedance' && (directed || fKey)) {
@@ -900,9 +901,13 @@ function labeledLook(text, look, opts) {
       const theirs = blockText(out, 'FRAMING');
       const edges = opts.framing ? framingEdges(theirs, look) : null;
       if (edges?.swap) {
+        // Anywhere in their framing block (it may run over several lines), first mention only.
         const lines = out.split('\n');
-        const at = lines.findIndex((x) => /^\s*(?:framing\b|FRAMING\b)/i.test(x) && edges.swap.from.test(x));
-        if (at >= 0) { lines[at] = lines[at].replace(edges.swap.from, edges.swap.to); out = lines.join('\n'); }
+        const at = lines.findIndex((x) => /^\s*(?:framing\b|FRAMING\b)/i.test(x));
+        for (let i = at; at >= 0 && i < lines.length; i += 1) {
+          if (i > at && (!lines[i].trim() || /^\s*[A-Z]{3,}\b(?:\s|:|$)/.test(lines[i]) || BLOCK_NAME.test(lines[i]))) break;
+          if (edges.swap.from.test(lines[i])) { lines[i] = lines[i].replace(edges.swap.from, edges.swap.to); out = lines.join('\n'); break; }
+        }
       }
       if (edges) out = intoLabeledBlock(out, label, edges.text);
       // Their framing, not ours: the "hold the close framing" and eye lines were for ours — unless ours now sets the frame.
@@ -928,7 +933,8 @@ function labeledLook(text, look, opts) {
       else out = merged0;
       continue;
     }
-    if (label === 'FOCUS' && opts.directed && opts.family === 'seedance') {
+    // Their own FOCUS block, or an Auto-direct prompt: only the parts it does not say yet (Codex x90).
+    if (label === 'FOCUS' && opts.family === 'seedance' && (opts.directed || intoLabeledBlock(out, 'FOCUS', '') !== null)) {
       const add = missingFocus(out, look, { placeTag: opts.placeTag, zone: `${blockText(out, 'FRAMING')} ${blockText(out, 'SCENE')} ${blockText(out, 'FOCUS')}` });
       if (!add) continue;
       const m2 = intoLabeledBlock(out, label, add);

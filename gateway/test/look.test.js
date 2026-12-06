@@ -443,3 +443,20 @@ test('reference roles and background zones (6.12)', async () => {
   const out = rl('@Image1 is the woman. @Image2 is the ramen shop.\nFraming: head-and-shoulders shot.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo, placeTag: '@Image2' });
   assert.match(out, /@Image2 is the place: it keeps its layout, materials and colours, but in this shot it is the out-of-focus background\./);
 });
+
+test('Codex x90: swap in JSON and multi-line framing, role-only place, own FOCUS block, no false focus matches', async () => {
+  const { renderLook: rl, cleanLook: cl } = await import('../src/look.js');
+  const memo = loadMemos().find((m) => m.id === 'seedance');
+  const look = (l) => cl({ on: true, ...l });
+  const j = JSON.parse(rl(JSON.stringify({ scene: 'a shop', framing: 'waist-up shot, centred' }), look({ shot: 'face', aperture: 'f/4' }), { kind: 'video', memo }));
+  assert.match(j.framing, /^face close-up, centred\. Top edge of the frame at the hairline/);
+  const ml = rl('A.\nFraming: centred,\nwaist-up shot.\nCamera: still.', look({ shot: 'face', aperture: 'f/4' }), { kind: 'video', memo });
+  assert.match(ml, /face close-up\./); assert.doesNotMatch(ml, /waist-up/);
+  const role = rl('A woman eats.\nFraming: head-and-shoulders shot.', look({ focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo, placeTag: '@image2' });
+  assert.match(role, /@image2 is the place/, 'a place from the roles needs no reference words in the text');
+  const own = rl('A.\nFraming: head-and-shoulders shot.\nFocus: her eyes are sharp, the camera two metres away.', look({ focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo });
+  assert.doesNotMatch(own, /The camera is about 2 metres/, 'their FOCUS block keeps its distance');
+  assert.ok((own.match(/Aperture wide open/g) || []).length <= 1, 'never twice');
+  const room = rl('A.\nScene: a three-metre room with sharp-edged shelves and vinyl discs.\nFraming: head-and-shoulders shot.', look({ focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo });
+  assert.match(room, /The camera is about 2 metres from the subject\. Aperture wide open/);
+});

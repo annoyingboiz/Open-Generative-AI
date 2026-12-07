@@ -34,6 +34,7 @@ import { createElements, ElementError } from './elements.js';
 import { createLlm, LlmError } from './llm.js';
 import { createChatGpt } from './chatgpt.js';
 import { createPromptAdapter, AdaptError } from './prompt-adapter.js';
+import { createSurveyCache } from './survey-cache.js';
 import { cleanLook, renderLook, lookHints, lookAdvice, cameraOf, textureOf, textureModsOf, reshootPrompt, isCanvasCamera, CANVAS_SCALE, framingConflict, placeTagOf, cleanRoles } from './look.js';
 import { makeCanvas, uprightPng, centreSsim, compositeBack, DRIFT_SSIM } from './canvas.js';
 import { applyTexture, lensProfile, TEXTURE_DEFAULT, TEXTURE_OFF_BY_DEFAULT } from './texture.js';
@@ -251,7 +252,9 @@ export async function buildApp(config, { logger = true } = {}) {
   const chatgpt = createChatGpt({ db, masterKey, config, log: app.log });
   const llm = createLlm({ db, providers, generations, config, log: app.log, chatgpt });
   const familyNames = () => new Map(catalog.families().map((f) => [f.key, f.name]));
-  const adapter = createPromptAdapter({ llm, log: app.log, familyName: (key) => familyNames().get(key) || null });
+  const adapter = createPromptAdapter({ llm, log: app.log, familyName: (key) => familyNames().get(key) || null,
+    surveyCache: createSurveyCache({ dir: path.join(config.dataDir, 'crew-surveys') }), crewModels: config.crewModels || {} });
+  const prepareLoad = new Map(); // userId -> picture calls in the last minute
   // Adapting costs a text-model call: at most 2 at once and 20 a minute per person.
   const adaptLoad = new Map(); // userId -> { running, times[] }
   const director = createDirector({ llm, adapter, familyName: (key) => familyNames().get(key) || null });
@@ -497,9 +500,20 @@ export async function buildApp(config, { logger = true } = {}) {
     load.times.push(Date.now());
     adaptLoad.set(req.user.id, load);
     try { return await adapter.adapt(req.user, req.body || {}); } catch (error) {
-      if (error instanceof AdaptError) return reply.code(error.status).send({ error: error.message });
+      if (error instanceof AdaptError) return reply.code(error.status).send({ error: error.message, ...(error.details ? { details: error.details } : {}) });
       return llmError(reply, error);
     } finally { load.running -= 1; }
+  });
+  // Crew v3.1: survey the attached pictures while the person is still writing (cached per user and picture).
+  app.post('/dz/api/prompt/prepare', async (req, reply) => {
+    const imgs = Array.isArray(req.body?.images) ? req.body.images.slice(0, 16) : [];
+    const recent = (prepareLoad.get(req.user.id) || []).filter((t) => Date.now() - t < 60_000);
+    if (recent.length + imgs.length > 30) return reply.code(429).send({ error: 'Too many pictures to prepare — wait a moment.' });
+    prepareLoad.set(req.user.id, [...recent, ...imgs.map(() => Date.now())]);
+    try { return await adapter.prepare(req.user, req.body || {}); } catch (error) {
+      if (error instanceof AdaptError) return reply.code(error.status).send({ error: error.message });
+      return llmError(reply, error);
+    }
   });
   app.get('/dz/api/prompt/notes', async (req, reply) => {
     reply.header('cache-control', 'private, no-store');

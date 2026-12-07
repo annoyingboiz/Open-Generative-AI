@@ -404,11 +404,40 @@ export function createChatGpt({ db, masterKey, config, log }) {
     return new ChatGptError(`ChatGPT: ${String(detail || code || `HTTP ${status}`).slice(0, 200)}`, 424);
   }
 
+  // A fair queue per connected account (crew spec v3.1 §1.2): calls run in parallel up to a cap; more wait in order
+  // before anything is sent (never "send, get 429, back off").
+  const CAP = Math.max(1, Number(config.chatgptConcurrency) || 4);
+  const slots = new Map(); // key -> { running, waiting: [resolve] }
+  async function takeSlot(key, deadline) {
+    const s = slots.get(key) || { running: 0, waiting: [] };
+    slots.set(key, s);
+    if (s.running < CAP) { s.running += 1; return; }
+    await new Promise((resolve, reject) => {
+      const entry = { resolve, timer: null };
+      const left = deadline ? deadline - Date.now() : 0;
+      if (deadline) entry.timer = setTimeout(() => { s.waiting = s.waiting.filter((x) => x !== entry); reject(new ChatGptError('The text model queue was too long for this request. Try again.', 503)); }, Math.max(0, left));
+      s.waiting.push(entry);
+    });
+  }
+  function giveSlot(key) {
+    const s = slots.get(key);
+    if (!s) return;
+    const next = s.waiting.shift();
+    if (next) { clearTimeout(next.timer); next.resolve(); } else s.running = Math.max(0, s.running - 1);
+  }
+
   // One answer through the Responses API (streamed; only response.completed is success).
-  async function chat(user, { model, msgs, images = [] }) {
+  // deadline: epoch ms for this call (queue + answer); maxTokens: a protective output cap.
+  async function chat(user, { model, msgs, images = [], deadline = null, maxTokens = null }) {
     const rec = recordFor(user);
     if (!rec) throw new ChatGptError('Connect your ChatGPT in Settings first.', 409);
     if (rec.c.lost) throw new ChatGptError('Your ChatGPT connection has expired or was revoked. Reconnect it in Settings.', 409);
+    const queued = Date.now();
+    await takeSlot(rec.key, deadline);
+    const queueMs = Date.now() - queued;
+    try { return { ...(await answer(rec, { model, msgs, images, deadline, maxTokens })), queueMs }; } finally { giveSlot(rec.key); }
+  }
+  async function answer(rec, { model, msgs, images, deadline, maxTokens }) {
     const instructions = msgs.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n') || undefined;
     const input = msgs.filter((m) => m.role !== 'system').map((m, i, all) => {
       const last = i === all.length - 1 && m.role === 'user';
@@ -416,17 +445,37 @@ export function createChatGpt({ db, masterKey, config, log }) {
       if (last) for (const img of images) parts.push({ type: 'input_image', image_url: `data:${img.mime};base64,${img.b64}` });
       return { role: m.role, content: parts };
     });
-    const payload = JSON.stringify({ model, input, ...(instructions ? { instructions } : {}), store: false, stream: true });
+    // The cap counts reasoning too, so it is generous: it only stops a runaway answer.
+    const cap = maxTokens ? Math.min(32_000, Math.max(16_000, maxTokens * 2)) : null;
+    const payload = JSON.stringify({ model, input, ...(instructions ? { instructions } : {}), store: false, stream: true, ...(cap ? { max_output_tokens: cap } : {}) });
     let r;
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const t = await freshToken(rec.key, { force: attempt > 0 });
+    let usedToken = null;
+    let refreshed = false;
+    let limited = 0;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      // After a 401: refresh only when the rejected token is still the current one (another call may have refreshed).
+      const cur = load(rec.key);
+      const t = usedToken && cur && cur.access_token !== usedToken ? cur : await freshToken(rec.key, { force: Boolean(usedToken) });
+      usedToken = t.access_token;
+      const left = deadline ? deadline - Date.now() : 110_000;
+      if (left < 2000) throw new ChatGptError('The text model took too long for this request. Try again.', 503);
       r = await providerFetch(`${API}/responses`, {
-        proxy, method: 'POST', timeoutMs: 110_000,
+        proxy, method: 'POST', timeoutMs: Math.min(110_000, left),
         headers: { authorization: `Bearer ${t.access_token}`, 'content-type': 'application/json', accept: 'text/event-stream' },
         body: payload,
       });
-      if (r.status !== 401 || attempt > 0) break;
-      await r.body?.cancel?.().catch?.(() => {}); // stale access token: refresh once and retry
+      if (r.status === 401 && !refreshed) { refreshed = true; await r.body?.cancel?.().catch?.(() => {}); continue; }
+      // Refused before any answer was made: waiting the time it asks is safe, within this call's deadline.
+      if (r.status === 429 && limited < 2) {
+        const ra = Number(r.headers.get('retry-after'));
+        const wait = Number.isFinite(ra) && ra > 0 ? ra * 1000 : 1500 * (limited + 1) + Math.floor(Math.random() * 500);
+        if (!deadline || Date.now() + wait + 5000 < deadline) {
+          const text = await r.text().catch(() => '');
+          if (!/usage_limit|unavailable/.test(text)) { limited += 1; await new Promise((res) => setTimeout(res, wait)); continue; }
+          throw inferenceError(429, (() => { try { return JSON.parse(text)?.error?.code || ''; } catch { return ''; } })(), '');
+        }
+      }
+      break;
     }
     const reqId = r.headers.get('x-request-id') || r.headers.get('openai-request-id') || '';
     if (!r.ok) {

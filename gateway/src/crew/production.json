@@ -1,0 +1,1776 @@
+{
+"version": "production/1",
+"schemes": [
+{
+"id": "rembrandt",
+"name": "Rembrandt",
+"use": "Raised side key joins nose and cheek shadow, leaving a small lit triangle under the far eye. Sculptural and introspective; start around 4:1–8:1.",
+"wording": "One soft high side light; the near cheek bright, the far cheek dark except for a small triangle below the eye; both eyes retain a faint glint."
+},
+{
+"id": "loop",
+"name": "Loop",
+"use": "Slightly raised, off-axis key makes a short nose-shadow loop without joining the cheek. Open but modeled; 2:1–4:1.",
+"wording": "Soft light from slightly above and camera-left; a small nose shadow falls toward the far cheek but remains separate."
+},
+{
+"id": "butterfly-paramount",
+"name": "Butterfly/Paramount",
+"use": "High frontal key creates a symmetrical shadow below the nose and defines cheekbones; often beauty/glamour. Usually 2:1–3:1 with low fill.",
+"wording": "High frontal beauty light centered above the face; symmetrical cheeks, a small shadow directly beneath the nose, smooth but still textured skin."
+},
+{
+"id": "split",
+"name": "Split",
+"use": "Side source divides the face near the nose; duality, danger, severity. 8:1 or unfilled if the dark half should disappear.",
+"wording": "One side of the face illuminated from profile, the other side falling into deep shadow, the division running down the nose."
+},
+{
+"id": "broad-key",
+"name": "Broad key",
+"use": "Lights the cheek nearest camera; reveals more face, feels open and can visually widen it. 2:1–4:1.",
+"wording": "The larger cheek facing camera is softly lit; the narrow far cheek is darker; both eyes readable."
+},
+{
+"id": "short-far-side-key",
+"name": "Short/far-side key",
+"use": "Lights the cheek turned away from camera, leaving the larger near cheek dark. Adds depth and keeps the camera on the shadow side; 4:1–8:1.",
+"wording": "Camera remains on the shadow side; soft window light reaches the far cheek, while the near cheek stays dark with restrained bounce."
+},
+{
+"id": "reverse-key",
+"name": "Reverse key",
+"use": "Key comes from beyond the subject relative to camera, producing three-quarter back/side modeling and a dark camera-facing plane.",
+"wording": "Light arrives from behind and to one side; a bright rim and far cheek carry the face while the camera-facing side stays in shadow."
+},
+{
+"id": "cross-light-cross-key",
+"name": "Cross-light/cross-key",
+"use": "Two opposing sources serve different actors; each can key one face and edge the other. Efficient for dialogue but risks double shadows.",
+"wording": "Each speaker is lit from the far side by a different directional source; near cheeks remain dark and profiles catch narrow highlights."
+},
+{
+"id": "top-light",
+"name": "Top light",
+"use": "Defines forehead, nose, shoulders and tables while eyes can recede. Institutional, sacred, oppressive or mysterious; usually 4:1–8:1.",
+"wording": "Soft pools fall vertically from above; brows shade the eyes, cheekbones and shoulders catch light, surrounding walls remain dark."
+},
+{
+"id": "under-light",
+"name": "Under light",
+"use": "Upward shadows reverse familiar facial geometry, suggesting fire, machinery, threat or unnaturalness.",
+"wording": "A low warm source below the face sends shadows upward across cheeks and eye sockets; the room above remains dark."
+},
+{
+"id": "soft-overhead-with-downward-control",
+"name": "Soft overhead with downward control",
+"use": "A broad ceiling glow permits movement; directional control keeps walls/backgrounds from becoming equally bright.",
+"wording": "A broad soft pool descends from directly above, contained to the table and actors; walls fall darker and the light does not spread sideways."
+},
+{
+"id": "book-light-quality",
+"name": "Book-light quality",
+"use": "Very large, doubly softened wrap with gentle speculars and gradual falloff; usually 2:1–4:1 on faces.",
+"wording": "A very large soft side glow wraps from cheek to shadow with no hard edge; highlights are broad and creamy; source remains offscreen."
+},
+{
+"id": "bounce-ambient-only",
+"name": "Bounce/ambient-only",
+"use": "Light appears to return from walls, floor or sky rather than strike directly; natural and flexible but easily becomes flat.",
+"wording": "Indirect daylight softly returns from the pale room; no direct beam touches the face; the shadow side remains slightly darker."
+},
+{
+"id": "practical-only",
+"name": "Practical-only",
+"use": "Visible lamps, flame or fixtures establish source and often do real exposure work; practical brightness must remain plausible.",
+"wording": "Only the table lamp, wall sconces and distant doorway glow illuminate the room; brightness falls naturally with distance; no invisible frontal light."
+},
+{
+"id": "window-only",
+"name": "Window-only",
+"use": "Direction and falloff reveal distance from the opening; good for domestic naturalism.",
+"wording": "Soft daylight enters from the single window at frame-left, bright near the glass and fading into open shadow across the room."
+},
+{
+"id": "motivated-backlight",
+"name": "Motivated backlight",
+"use": "A visible/reasonable sun, window, lamp, streetlight or flame produces an edge. Maintains world logic.",
+"wording": "The streetlamp behind her draws a narrow edge along hair and shoulders; the face is lit only by weak storefront spill."
+},
+{
+"id": "unmotivated-backlight",
+"name": "Unmotivated backlight",
+"use": "Separation added without a credible source. Can be expressive, glamorous or theatrical, but breaks naturalism if repeated mechanically.",
+"wording": "A cold blue outline isolates the antagonist from black even though the face remains nearly unlit; stylized rather than natural."
+},
+{
+"id": "kicker",
+"name": "Kicker",
+"use": "Narrow oblique highlight on cheek/jaw/shoulder; gives snap and separation without becoming a full backlight.",
+"wording": "A narrow highlight grazes the far cheekbone and jaw, stopping before it spreads across the face."
+},
+{
+"id": "edge-rim",
+"name": "Edge/rim",
+"use": "Thin contour around subject; clearer silhouette and depth. Strong rims feel heroic, glossy or supernatural.",
+"wording": "A thin luminous contour traces hair and shoulders against the darker background; it does not wash onto the front of the face."
+},
+{
+"id": "hair-light",
+"name": "Hair light",
+"use": "Local highlight separates hair texture; can look dated when present regardless of source.",
+"wording": "Only the upper strands of hair catch a soft glint from behind; no halo and no frontal spill."
+},
+{
+"id": "eye-light",
+"name": "Eye light",
+"use": "Small reflection supplies life/readability without materially filling the face.",
+"wording": "The face remains dark, but each iris holds one tiny steady reflection."
+},
+{
+"id": "set-background-light",
+"name": "Set/background light",
+"use": "Models architecture independently of faces, separates planes and directs attention.",
+"wording": "Three separate pools reveal the doorway, rear wall and distant arch while the space between them remains dark."
+},
+{
+"id": "background-pools",
+"name": "Background pools",
+"use": "Alternating light/dark zones create depth and places for blocking.",
+"wording": "Isolated pools of warm streetlight punctuate the path; deep black gaps separate foreground, figure and distant wall."
+},
+{
+"id": "cookie-gobo-pattern",
+"name": "Cookie/gobo pattern",
+"use": "Broken shadow suggests blinds, foliage or architecture; adds texture and source evidence.",
+"wording": "Broken strips of late sun cross the wall and floor; only a few fragments touch the actor, all aligned to the window."
+},
+{
+"id": "negative-fill",
+"name": "Negative fill",
+"use": "Removes ambient return rather than adding light; makes soft/overcast illumination directional.",
+"wording": "The camera-near side receives no reflected light; the near cheek and wall stay deep while soft sky lights the far side."
+},
+{
+"id": "single-source-naturalism",
+"name": "Single-source naturalism",
+"use": "Multiple hidden contributions preserve the illusion that one window/sun/lamp does all the work. The test is coherent direction.",
+"wording": "Every highlight and shadow agrees with one window at frame-right; no second direction appears anywhere."
+},
+{
+"id": "soft-sky-exterior",
+"name": "Soft sky exterior",
+"use": "Broad overhead environment, low shadow contrast; faces need orientation or subtraction to avoid flatness.",
+"wording": "Cold overcast sky produces broad soft light; one side of the face is deepened by nearby darkness; snow remains textured."
+},
+{
+"id": "hard-sun-exterior",
+"name": "Hard-sun exterior",
+"use": "Strong small-source shadows and high specular contrast; schedule/backlight, shade, diffusion, subtraction or bounce determines control.",
+"wording": "Hard afternoon sun stays behind the actors, carving bright shoulders and long crisp shadows; faces read from restrained sand bounce."
+},
+{
+"id": "overcast",
+"name": "Overcast",
+"use": "Low-direction sky can be melancholy and continuous, but it can wash out shape.",
+"wording": "A seamless grey sky softly lights everything; the camera-facing side is deliberately darker, preserving cheek and landscape depth."
+},
+{
+"id": "golden-hour",
+"name": "Golden hour",
+"use": "Low warm sun, long shadows, luminous edges and rapid continuity change. Best when scheduled rather than simulated independently shot by shot.",
+"wording": "Low amber sun behind the characters creates long shadows and warm rim light; the land beyond falls cooler and softer."
+},
+{
+"id": "blue-hour",
+"name": "Blue hour",
+"use": "Cool skylight after/before direct sun; practicals become relatively warm and visible.",
+"wording": "Pre-dawn grey-blue sky fills the window; the room remains dim and cool while one weak amber lamp persists."
+},
+{
+"id": "moonlight",
+"name": "Moonlight",
+"use": "Usually a convention: cool/neutral directional ambience, selective detail and warm motivated counterpoints. Avoid uniformly blue daytime exposure.",
+"wording": "Faint silvery night ambience brushes roofs and shoulders; faces stay dark but readable; fire becomes the only warm source."
+},
+{
+"id": "day-for-night",
+"name": "Day-for-night",
+"use": "Sun becomes moon/backlight; remove bounce, suppress sky/highlights, introduce night-coded practicals and grade consistently.",
+"wording": "Backlit daylight is rendered as dark neutral-cool night; faces receive no sky bounce; porch lamps and headlights are already visible."
+},
+{
+"id": "silhouette-contre-jour",
+"name": "Silhouette/contre-jour",
+"use": "Expose for bright background; face falls to near-black while edges, reflections and pose carry meaning.",
+"wording": "Subject stands between camera and bright dawn; exposure protects the sky; the face remains black except for a thin rim and eye glint."
+},
+{
+"id": "wet-night-street",
+"name": "Wet night street",
+"use": "Wet-down adds specular paths and colour separation; motivated signage/headlights/streetlamps become spatial cues.",
+"wording": "Rain-dark asphalt mirrors broken amber streetlights and red tail lamps; the face catches only passing reflections."
+},
+{
+"id": "car-interior-process-trailer",
+"name": "Car interior, process trailer",
+"use": "Real moving background/reflections with controlled actor light; safe repeatability but mounts and trailer height can feel artificial.",
+"wording": "Streetlight reflections travel naturally across windshield, eyes and dashboard while a weak warm road glow holds the driver’s face."
+},
+{
+"id": "car-interior-led-wall-plates",
+"name": "Car interior, LED wall/plates",
+"use": "Background drives interactive colour and reflection; foreground light must agree with plate direction and timing.",
+"wording": "Moving city reflections from the surrounding night pass across glass and skin in sync with the background; no fixed studio glow."
+},
+{
+"id": "firelight-candle-flicker",
+"name": "Firelight/candle flicker",
+"use": "Warm moving source below/side, irregular but low-frequency intensity/colour change, fast falloff and dark surroundings.",
+"wording": "The flame is the only warm source; it swells and dips organically, moving soft shadows across the face while the far room remains black."
+},
+{
+"id": "tv-light",
+"name": "TV light",
+"use": "Frontal or side flicker with content-dependent colour; should interact with eyes and nearby surfaces, not behave like a constant beauty key.",
+"wording": "Cool screen light changes slowly across faces and the nearby wall, with occasional warmer cuts reflected in the eyes."
+},
+{
+"id": "phone-screen",
+"name": "Phone screen",
+"use": "Small close source, fast falloff, bright hands/chin/eyes; insufficient for a whole room unless stylized.",
+"wording": "A small cool rectangle below the face illuminates fingertips, chin and eyes; forehead and room fall rapidly into darkness."
+},
+{
+"id": "neon-coloured-practicals",
+"name": "Neon/coloured practicals",
+"use": "Colour zones should originate in visible signs/fixtures and react on wet, glossy or metallic surfaces.",
+"wording": "Magenta from the sign at frame-left colors one side; cyan from the doorway at frame-right colors the other; neutral skin survives between them."
+},
+{
+"id": "mixed-colour-temperature",
+"name": "Mixed colour temperature",
+"use": "Preserve meaningful source differences rather than normalizing everything. Dirty green, sodium, tungsten and daylight can describe place/time.",
+"wording": "Warm tungsten pools, sickly green ceiling spill and cold window light coexist; none becomes a uniform global tint."
+},
+{
+"id": "high-key",
+"name": "High-key",
+"use": "Bright overall values, low ratio and open faces; not synonymous with overexposure or absence of direction.",
+"wording": "Bright room, pale background and open facial shadows, but a soft side direction still gives cheeks and objects shape."
+},
+{
+"id": "low-key",
+"name": "Low-key",
+"use": "Few areas at key, substantial shadow, selective highlights and controlled background.",
+"wording": "Most of the frame lives below mid-grey; only face, hands and one rear doorway rise into light; blacks remain dense."
+},
+{
+"id": "chiaroscuro",
+"name": "Chiaroscuro",
+"use": "Organizes the entire composition into competing masses of light and dark, not merely a contrasty face.",
+"wording": "Large black shapes dominate the room; narrow bright planes reveal only the essential face, doorway and wet floor."
+}
+],
+"archetypes": [
+{
+"id": "day-domestic-window-interior",
+"name": "Day domestic/window interior",
+"grammar": "Window is apparent key; brighter near glass, dimmer deeper in; dress view through window and use furniture/doorframes for layers. What They Had, . ASC",
+"failure": "Equal exposure everywhere; unrelated second key"
+},
+{
+"id": "kitchen-cooking",
+"name": "Kitchen/cooking",
+"grammar": "Directional sun, readable work surfaces, real ingredients, moving camera and deep choreography. The Taste of Things, Jonathan Ricquebourg, AFC.",
+"failure": "Beauty close-ups that destroy process geography",
+"motivated": "Overhead practicals, under-cabinet work light, stove/oven and daylight from a window.",
+"added": "Replace/dim practicals; soft daylight through window, small bounced sources into cabinets, and negative fill to preserve depth.",
+"dressing": "Steam, dishes, towels, food, reflective metal and lived-in clutter provide texture and motivated highlights.",
+"colourLens": "Neutral or warm domestic palette; wider lenses and moving coverage to accommodate blocking; moderate depth so counters and faces read."
+},
+{
+"id": "family-dinner",
+"name": "Family dinner",
+"grammar": "Table practical motivates a center pool; background doorways provide depth; mid-height camera respects eyelines. Barry Lyndon, John Alcott, BSC. ASC",
+"failure": "Lighting each actor independently with contradictory directions"
+},
+{
+"id": "apartment-at-dawn",
+"name": "Apartment at dawn",
+"grammar": "Cold exterior cue, dim interior and selective practical warmth. Nightcrawler, Robert Elswit, ASC. ASC",
+"failure": "Calling every day interior “warm sunlight”"
+},
+{
+"id": "office-fluorescent",
+"name": "Office fluorescent",
+"grammar": "Broad top light, controlled green/cool contamination, pools over desks and darker walls. Eric separates warm apartments from greener police/office environments. FilmLight",
+"failure": "Clean white studio light and empty desks",
+"motivated": "Desk lamp, monitor screens, hallway practicals and city/window spill.",
+"added": "Small soft key near monitor direction, dimmable practicals and controlled cool window ambience; negative fill for screen-lit contrast.",
+"dressing": "Screens, blinds, blinds’ stripes, coffee, papers, empty desks and distant city bokeh; keep screen content and brightness plausible.",
+"colourLens": "Low-key, often cool/green practical contrast; longer lenses and shallow focus isolate worker from dark office."
+},
+{
+"id": "newsroom",
+"name": "Newsroom",
+"grammar": "Retain institutional overheads and period/rundown dressing; augment rather than replace the location. Nightcrawler. ASC",
+"failure": "Turning a functional workplace into a glossy tech commercial"
+},
+{
+"id": "dive-bar",
+"name": "Dive bar",
+"grammar": "Practical pools, figures disappearing behind bar, reflective bottles, deep negative space. What They Had. ASC",
+"failure": "Lighting every bottle and face equally",
+"motivated": "Practical table lamps, hanging pendants, neon/signage and spill from street or kitchen.",
+"added": "Hidden dimmable LED tubes or small soft sources near practicals; controlled window/street spill; negative fill for shape.",
+"dressing": "Visible lamps, glassware, reflective bottles, textured walls, steam/smoke and wet pavement outside; keep practicals at believable brightness.",
+"colourLens": "Warm/cool contrast or sodium/fluorescent separation; medium wides for geography and longer lenses for layered, intimate coverage."
+},
+{
+"id": "restaurant-caf",
+"name": "Restaurant/café",
+"grammar": "Warm interior/cold exterior contrast, foreground glass, moving patrons and local pools. The French Connection, Owen Roizman, ASC. ASC",
+"failure": "Flat global amber wash"
+},
+{
+"id": "bedroom-intimacy",
+"name": "Bedroom/intimacy",
+"grammar": "One window/lamp source, soft falloff, restrained camera and close focus tied to emotional distance. Mothering Sunday, Jamie D. Ramsay, SASC. British Cinematographer",
+"failure": "Automatic warm haze and excessive backlight",
+"motivated": "Bedside lamp is the key motivation, supplemented by moon/window ambience or TV glow.",
+"added": "Dimmable warm practical bulb plus a skirted soft source or bounced LED just off-axis; cool, very low-level window edge for night.",
+"dressing": "Lamp shade, books, water glass, rumpled bedding, curtains/blinds and personal clutter; darkness should feel inhabited, not empty.",
+"colourLens": "Warm interior against cool exterior; shallow-focus normal/short-telephoto close-ups, wider lens for bed-space geography."
+},
+{
+"id": "bathroom-mirror",
+"name": "Bathroom/mirror",
+"grammar": "Side or motivated overhead source; reflective tile requires subtraction; camera/reflection geometry must be solved. Wandering DP bathroom breakdown",
+"failure": "Unmotivated mirror glow and impossible reflections"
+},
+{
+"id": "hospital-corridor",
+"name": "Hospital corridor",
+"grammar": "Fluorescent ceiling rhythm, practical depth, wider lens when emotional distortion and group geography matter. What They Had used a 20mm for a uniquely distorted corridor moment.",
+"failure": "Generic blue sci-fi hospital"
+},
+{
+"id": "interrogation",
+"name": "Interrogation",
+"grammar": "Source hierarchy, controlled wall value, short/far-side keys and deliberate negative space. Burum’s cross-key demonstration supplies the transferable logic. ASC",
+"failure": "Gratuitous hanging lamp with no effect on the room"
+},
+{
+"id": "courtroom-institution",
+"name": "Courtroom/institution",
+"grammar": "Architecture and public power matter; higher ambient readability than private noir, with selective face direction.",
+"failure": "Crushing the audience/gallery into arbitrary black"
+},
+{
+"id": "church-temple",
+"name": "Church/temple",
+"grammar": "Windows, candles and practical architecture motivate warmth or shafts; camera height can emphasize vertical scale.",
+"failure": "Coloured rays that do not correspond to any glass/source",
+"motivated": "Windows, skylights, candles, chandeliers, sconces and stage/altar fixtures; architecture dictates sightlines.",
+"added": "Large HMIs/LEDs through windows or bounced into ceiling, hidden practical augmentation, and soft ambient base that preserves shafts and deep corners.",
+"dressing": "Wood, pews, banners, altar objects, dust/haze, candles and controlled congregation blocking; keep period/denominational details coherent.",
+"colourLens": "Wide lenses and high/wide compositions establish congregation and architecture."
+},
+{
+"id": "basement-bunker",
+"name": "Basement/bunker",
+"grammar": "Hard ceiling and practical infrastructure justify claustrophobia; wider lenses close to actors preserve spatial pressure. 10 Cloverfield Lane. Filmmaker Magazine",
+"failure": "Telephoto coverage that makes the bunker feel spacious"
+},
+{
+"id": "warehouse-industrial",
+"name": "Warehouse/industrial",
+"grammar": "Selective top pools, distant practical depth, haze only when industrially plausible. Sicario border-processing centre. ASC",
+"failure": "Lighting the entire volume uniformly",
+"motivated": "High windows, skylights, sodium/mercury industrial fixtures, work lights and vehicle headlights.",
+"added": "Large HMI/LED sources through windows, overhead soft units or practical replacements, haze.",
+"dressing": "Pallets, pipes, shelving, dust, haze, wet concrete, cables and practical work lamps create layers and believable occlusion.",
+"colourLens": "Moderate-wide lenses show scale; longer lenses compress aisles for threat or density."
+},
+{
+"id": "hard-sun-exterior",
+"name": "Hard-sun exterior",
+"grammar": "Block for sun direction first; use shade, negative fill and bounce only when frame size permits. Wandering DP",
+"failure": "Front-lighting every angle and erasing facial shape",
+"motivated": "Direct sun, architecture bounce, practical street color and strong cast shadows.",
+"added": "Negative fill, overhead diffusion when continuity permits, reflectors/bounce and small HMI/LED for controlled eye or shadow lift.",
+"dressing": "Dust, bleached walls, hard-edged signage, heat shimmer, sparse traffic and strong graphic surfaces.",
+"colourLens": "Expose for highlights, embrace graphic contrast and warm/cool bounce; wider lenses show shadow geometry, longer lenses compress heat and distance."
+},
+{
+"id": "overcast-snow-exterior",
+"name": "Overcast/snow exterior",
+"grammar": "Sky is giant source; snow becomes fill; black control restores direction. A Simple Plan. ASC",
+"failure": "Treating overcast as inherently “cinematic” without subtraction",
+"motivated": "Overcast sky, snow bounce, weak winter sun, windows and practical interiors; snow itself becomes a large soft reflector.",
+"added": "Negative fill to restore shape, controlled bounce or soft LED for eyes, and flags to prevent snow bounce from flattening faces.",
+"dressing": "Footprints, windblown snow, breath, layered clothing, frozen industrial remnants and controlled haze; keep whites clean but not sterile.",
+"colourLens": "Expose for snow/highlights while retaining texture; use wider lenses for isolation in a vast white field and avoid excessive sharpening."
+},
+{
+"id": "golden-hour-romance",
+"name": "Golden-hour romance",
+"grammar": "Low sun, warm edge, long shadows; schedule continuity and keep coverage compact. The Beguiled. postPerspective",
+"failure": "Generating each angle with a different sun position",
+"motivated": "Low warm sun, sky fill and backlight through grass; schedule blocking and coverage around the short usable window.",
+"added": "Usually none; small LED/bounce for eyes or a negative-fill flag when the sun falls off.",
+"dressing": "Tall grass, backlit seed heads, haze/dust, wind movement and simple natural textures; avoid artificial saturation.",
+"colourLens": "Warm, soft highlights with restrained contrast; wide primes keep faces and landscape connected."
+},
+{
+"id": "blue-hour-transition",
+"name": "Blue-hour transition",
+"grammar": "Cool sky, silhouettes and warm human sources. Limit actions because usable light changes rapidly in production and should feel continuous in AI.",
+"failure": "Saturated cobalt “movie night” with bright frontal faces"
+},
+{
+"id": "day-for-night-landscape",
+"name": "Day-for-night landscape",
+"grammar": "Backlight, reduced bounce, darkened sky, night practicals and restrained saturation. The Professionals and First Cow. ASC, Filmmaker Magazine",
+"failure": "Bright front-lit faces, white clouds and absent night sources"
+},
+{
+"id": "moonlit-walk-and-talk",
+"name": "Moonlit walk-and-talk",
+"grammar": "Large soft night ambience plus moving side direction; background layers and fire/practicals prevent monochrome mush. The Last of Us. ASC",
+"failure": "Multiple cross-shadows and blue fill from every direction"
+},
+{
+"id": "wet-city-street-alley",
+"name": "Wet city street/alley",
+"grammar": "Streetlights/signage/headlights motivate reflections; wet-down provides depth. Prisoners and Nightcrawler.",
+"failure": "Generic neon without a visible source",
+"motivated": "Neon signs, LED advertising, storefronts, streetlamps and reflected color in wet surfaces.",
+"added": "Interactive LED screens/signage, RGB sources extended off-frame, haze/rain for visible beams and controlled negative fill.",
+"dressing": "Signs, steam, cables, umbrellas, wet asphalt, crowds and reflective metal; atmosphere must catch light at multiple depths.",
+"colourLens": "High-contrast complementary colors; wides for graphic architecture and longer lenses for layered bokeh/compression; filtration can bloom highlights."
+},
+{
+"id": "nightclub-neon",
+"name": "Nightclub/neon",
+"grammar": "Strong art-department colour zones, haze for separation, moving sources tied to music/action. John Wick: Chapter 3. ASC",
+"failure": "Every surface simultaneously cyan and magenta",
+"motivated": "Stage fixtures, LED walls, strobes, neon, phones and practical signage; lighting is part of performance and soundtrack.",
+"added": "Moving heads, RGBW panels/tubes, beams through haze, controlled backlight and negative fill; synchronize intensity/color changes with music.",
+"dressing": "Haze, rigging, cables, crowd density, sweat, reflective surfaces, signage and practical merch/bar details.",
+"colourLens": "Fast lenses and wide lenses put the camera in the crowd; handheld/gimbal movement can follow rhythm, but retain a few stable geography shots."
+},
+{
+"id": "motel-gas-station",
+"name": "Motel/gas station",
+"grammar": "Fluorescent canopy or sign as dominant plane; dark surroundings make the location graphic; dress small signs and aged surfaces accurately.",
+"failure": "Bright empty forecourt floating in black"
+},
+{
+"id": "car-day",
+"name": "Car, day",
+"grammar": "Schedule orientation, use sky/window direction, preserve road reflections and dashboard shadow. Negative fill can be more valuable than added light. Wandering DP",
+"failure": "Perfect studio face light unrelated to the moving exterior",
+"motivated": "Sun through windshield/side windows, dashboard bounce and passing exterior environment.",
+"added": "Large overhead/side bounce, soft LED or HMI through windows, flags for contrast and polarizing/ND control; maintain direction while car moves.",
+"dressing": "Dashboard, mirrors, maps, dust, fingerprints, condensation and believable road reflections; rigging should disappear into production design.",
+"colourLens": "Natural daylight with gentle negative fill; wide lenses close to actors for intimacy, longer lenses for compressed driving inserts."
+},
+{
+"id": "car-night",
+"name": "Car, night",
+"grammar": "Moving reflections, streetlight pools and dim dashboard/road return. Nightcrawler and Once Upon a Time… in Hollywood.",
+"failure": "Static key while the car passes multiple sources",
+"motivated": "Dashboard/instrument lights, streetlights, passing storefronts, police lights and headlights through glass.",
+"added": "Programmable dimmed units on follow cars or outside windows, tiny hidden LED eye-light, and motivated sweeps; keep ambient level low.",
+"dressing": "Wet glass, dashboard glow, condensation, passing reflections and practical navigation screens; sound/movement sell the confined space.",
+"colourLens": "Cool ambient with sodium/tungsten or police-color accents; wide close camera positions, short zooms/handheld for urgency, longer lenses for isolation."
+},
+{
+"id": "train-plane-interior",
+"name": "Train/plane interior",
+"grammar": "Narrow architecture, repeating windows/practicals and controlled background movement; slightly wider camera often preserves enclosure.",
+"failure": "Random exterior motion or inconsistent travel direction"
+},
+{
+"id": "candlelit-period-room",
+"name": "Candlelit period room",
+"grammar": "Numerous believable flames, rapid falloff, warm highlights and dense neutral shadows. Barry Lyndon.",
+"failure": "Bright walls and cool fill stronger than the candles",
+"motivated": "Candle, oil lamp, fire, window daylight and historically plausible practicals; period technology constrains color, intensity and fixture placement.",
+"added": "Hidden bounced units, China balls, small LED emulation, window punch and practical augmentation.",
+"dressing": "Historically specific walls, textiles, lamps, smoke/dust, worn surfaces and sparse props that reinforce class and period.",
+"colourLens": "Moderate apertures and lenses that preserve production-design texture; controlled chiaroscuro and restrained warm/cool separation."
+},
+{
+"id": "fireplace-fire-scene",
+"name": "Fireplace/fire scene",
+"grammar": "Warm moving source affects nearby skin and objects; ambient world remains weaker. Ida and Django Unchained.",
+"failure": "High-frequency strobe or light not tracking flame size"
+},
+{
+"id": "tv-watching-room",
+"name": "TV-watching room",
+"grammar": "Screen drives intermittent face/eye colour; practicals provide stable spatial base. Wandering DP",
+"failure": "Whole room pulsing like the screen"
+},
+{
+"id": "phone-lit-close-up",
+"name": "Phone-lit close-up",
+"grammar": "Small cool near-source, fast falloff, dark eye sockets unless screen is raised; close focal plane.",
+"failure": "Phone lighting the entire location"
+},
+{
+"id": "horror-house",
+"name": "Horror house",
+"grammar": "Warm “safe” sources can become sinister through darkness, blocking and camera change; Ready or Not, Brett Jutkiewicz. Pushing Pixels",
+"failure": "Default blue moonlight and Dutch angles on every shot",
+"motivated": "Practical candles, weak bulbs, moon/window light, motivated darkness and occasional hostile sources.",
+"added": "Small hidden LEDs for eye-light, hard backlight/rim, negative fill, flicker and selective haze; retain areas the audience cannot fully inspect.",
+"dressing": "Claustrophobic practical locations, aged textures, motivated clutter, haze/dust, wet surfaces and negative space for unseen threat.",
+"colourLens": "Low-key contrast, selective underexposure and filtration/bloom; wide lenses create spatial vulnerability while longer lenses compress threat."
+},
+{
+"id": "action-fight",
+"name": "Action/fight",
+"grammar": "Wider frames and longer readable takes reveal choreography; camera, actors and lighting must share a path. John Wick: Chapter 3. ASC",
+"failure": "Tight coverage, shallow focus and shake that hide spatial cause/effect",
+"motivated": "Sun, street lamps, vehicle headlights, fire, muzzle flashes and practical industrial sources; action geography and safety drive design.",
+"added": "Hard directional units for readable edges, mobile LED units, negative fill, interactive flashes and haze.",
+"dressing": "Clear stunt lanes, breakaway props, debris, smoke/dust, practical vehicles and layered extras; production design must communicate exits and hazards.",
+"colourLens": "Choose lens language based on choreography: longer/stately coverage for classical action or wide handheld for visceral proximity."
+},
+{
+"id": "battle-raid",
+"name": "Battle/raid",
+"grammar": "Previsualized geography, layered action depth, source-motivated smoke/fire and robust multi-camera ambience. The Last of Us and The Northman. ASC, IndieWire",
+"failure": "Fog that reveals every offscreen “movie light” direction"
+},
+{
+"id": "documentary-interview",
+"name": "Documentary interview",
+"grammar": "Contextual background, window-like key, restrained edge, room for subject movement; observational camera choices should serve listening. ASC documentary podcast, Claudia Raschke",
+"failure": "Generic blurred bookshelves and excessive hair light",
+"motivated": "Window, desk lamp, room practical or existing location light; background source should explain the subject's environment.",
+"added": "Soft key through diffusion, negative fill or soft fill, hair/rim only when justified, and background accent/practical control.",
+"dressing": "Layered background at different distances, meaningful objects, practicals, quiet room tone and controlled reflections; remove distracting branding.",
+"colourLens": "Normal-to-short-telephoto lenses for flattering perspective, locked tripod or restrained slider."
+},
+{
+"id": "beauty-fashion",
+"name": "Beauty/fashion",
+"grammar": "Large soft directional wrap, controlled frontal fill, readable eyes and living skin texture; moving light may follow talent. Thank U, Next, Christopher Probst, ASC. Studio Daily",
+"failure": "Wax skin, clipped forehead and shadowless flatness"
+},
+{
+"id": "product-tabletop",
+"name": "Product/tabletop",
+"grammar": "Shape through gradients, reflections and edge control; material determines treatment: glass needs refraction/backlight, metal controlled speculars, matte objects grazing texture.",
+"failure": "“Cinematic product lighting” without specifying material response",
+"motivated": "Brand/logo readability, studio sweep, designed reflections and deliberate backlight rather than a literal location source.",
+"added": "Large diffusion overhead/side, strip sources, black flags for edges, bounce cards, backlight for liquids, and motion-control-compatible fixtures.",
+"dressing": "Seamless sweep, hero product duplicates, calibrated monitor, clean surfaces, controlled condensation/steam and graphic space for packshot copy.",
+"colourLens": "Macro, probe or close-focus primes; stop down for usable depth of field and use repeatable slider/turntable moves."
+},
+{
+"id": "music-video",
+"name": "Music video",
+"grammar": "Music can motivate camera rhythm, colour transitions, high-speed capture and bolder source discontinuity; consistency still matters inside a shot. Thank U, Next. Studio Daily",
+"failure": "Combining every visual style in one six-second generation"
+},
+{
+"id": "period-drama",
+"name": "Period drama",
+"grammar": "Research actual period materials and sources, then decide whether to reproduce or evoke them. Darkest Hour rejected generic sepia in favor of heat, soot.",
+"failure": "“Vintage” reduced to sepia, vignette and grain"
+},
+{
+"id": "office-day",
+"name": "office day",
+"grammar": "",
+"failure": "Mixing daylight and fluorescents without a color strategy, flat ceiling wash, reflections in monitors.",
+"motivated": "Window daylight, overhead fluorescent/LED practicals and desk task lamps.",
+"added": "Large soft daylight through windows, controlled fill/negative fill, and tuned practical tubes; preserve direction across coverage.",
+"dressing": "Monitors, blinds, paperwork, glass partitions, plants and fluorescent flicker/office hum; build depth through cubicles and corridors.",
+"colourLens": "Cooler daylight with warmer desk accents; normal/wide lenses for institutional geometry, longer lenses for compression and surveillance."
+},
+{
+"id": "corridor",
+"name": "corridor",
+"grammar": "",
+"failure": "Evenly lighting the whole length, failing to motivate door/window spill, and losing faces in deep perspective.",
+"motivated": "Ceiling fixtures, wall sconces, door leaks and end-of-hall windows.",
+"added": "Practical units replaced with dimmable tubes, hidden units in doorways and controlled shafts from ends; negative fill can make alternating pools.",
+"dressing": "Doors, peeling paint, signage, carpet, reflections and haze; architecture should create occlusion and reveal.",
+"colourLens": "Use color-temperature progression or repeating pools; wides/long lenses exploit vanishing lines."
+},
+{
+"id": "rainy-street",
+"name": "rainy street",
+"grammar": "",
+"failure": "Front-lighting rain into a white curtain, uniform rain density, no puddle interaction.",
+"motivated": "Streetlamps, storefronts, vehicle headlights and signage; rain is visible chiefly where back/side-lit.",
+"added": "Backlight or sidelight rain from elevated HMIs/LEDs, wet-down for reflections, localized storefront sources and haze/steam.",
+"dressing": "Puddles, umbrellas, gutters, steam, wet costumes, traffic spray and reflective signage; vary foreground/midground/background rain.",
+"colourLens": "Cool/cyan ambience with warm practical pockets; longer lenses compress rain layers, wide lenses emphasize reflections and exposure risk."
+},
+{
+"id": "overcast-exterior",
+"name": "overcast exterior",
+"grammar": "",
+"failure": "Treating flat sky as finished lighting, losing subject/background separation.",
+"motivated": "Large sky ambience and reflected environment; practical fixtures only if story/location supplies them.",
+"added": "Negative fill for shape, bounce for eye level, occasional soft overhead or background lift; avoid inventing hard sun.",
+"dressing": "Wet foliage, pale skies, mist, muted wardrobe, wind movement and subdued production color.",
+"colourLens": "Low-contrast muted palette, gentle saturation and soft skin; medium/wide lenses suit observational realism, longer lenses compress mist."
+},
+{
+"id": "rooftop",
+"name": "rooftop",
+"grammar": "",
+"failure": "Flat empty sky, no horizon exposure strategy, light direction inconsistent with skyline.",
+"motivated": "Sun/moon/sky, skyline windows, rooftop practicals, antennas and distant city glow.",
+"added": "Large soft or hard directional source from motivated sun/moon direction, skyline/window ambience and wind-safe LED accents; haze for depth.",
+"dressing": "Water tanks, HVAC, cables, parapets, antennas, wet concrete, haze and wind; use practical skyline points as depth markers.",
+"colourLens": "Wide establishing lenses for scale, longer lenses for skyline compression; dusk/night often uses cool ambient versus warm windows."
+},
+{
+"id": "forest",
+"name": "forest",
+"grammar": "",
+"failure": "Small hard pools that expose the artificial source, uncontrolled dapple, dead black background.",
+"motivated": "Sun shafts through canopy by day; moon, car headlights, fire or practical flashlight by night.",
+"added": "Day: overhead diffusion/bounce and negative fill. Night: large elevated soft/cool source through trees, with warm headlights/fire as contrast.",
+"dressing": "Fog, smoke, wet leaves, branches, uneven ground, insects and practical fire/flashlights; preserve depth with multiple planes.",
+"colourLens": "Day favors green/brown naturalism and backlight; night cool moon/warm practical contrast; wides establish disorientation."
+},
+{
+"id": "beach",
+"name": "beach",
+"grammar": "",
+"failure": "Underestimating wind and salt, blown bright sky/water, no eye fill.",
+"motivated": "Day: sun and sky reflected from sand/water. Night: moon/sky, distant shore lights, fire and boat/navigation practicals.",
+"added": "Large bounce or overhead diffusion by day; night uses broad elevated cool source, warm fire practicals and negative fill.",
+"dressing": "Driftwood, footprints, foam, sea spray, windblown fabric, fires, boats and distant lights; use horizon and water movement as atmosphere.",
+"colourLens": "Day often high-key but directional with warm sand/cool sea; night cool ambient/warm practical contrast; wides for horizon."
+},
+{
+"id": "desert",
+"name": "desert",
+"grammar": "",
+"failure": "Underestimating contrast and heat, losing continuity as the sun moves, letting sky and faces clip.",
+"motivated": "Hard overhead sun, reflected sand, vehicle/interior practicals, and sunset direction; preserve the environment as a visual subject.",
+"added": "Large overhead diffusion or bounce for faces, negative fill, occasional battery LED or HMI through diffusion.",
+"dressing": "Sparse horizon, dust, worn vehicles, practical shade, wind and atmospheric haze; texture and negative space matter more than clutter.",
+"colourLens": "Protect highlights and keep skin credible; wide or normal primes place people inside the landscape, with moderate apertures for environmental depth."
+},
+{
+"id": "food",
+"name": "food",
+"grammar": "",
+"failure": "Front-lighting into flatness, letting food wilt or melt, blue/green kitchen contamination.",
+"motivated": "Window/soft daylight, kitchen practicals, oven/fire, and the food's own sheen/steam; appetizing direction usually comes from side or back.",
+"added": "Large soft backlight or side-backlight, gentle frontal bounce, flags for shape, cool LEDs for heat-sensitive food, and controlled steam/condensation.",
+"dressing": "Food stylist, duplicate dishes, fresh garnishes, crumbs, pans, hands, steam and believable kitchen patina.",
+"colourLens": "Close-focus/macro or probe lenses, moderate stop for texture, occasional high speed for splashes."
+},
+{
+"id": "two-person-dialogue-coverage",
+"name": "two-person dialogue coverage",
+"grammar": "",
+"failure": "Crossing the line, changing eye-line height, mismatched key direction, over-lighting the reverse.",
+"motivated": "Window or practical motivated key, shared room ambience and opposing eyeline sources; establish a consistent axis before coverage.",
+"added": "Large soft source that can serve both positions, negative fill on the far side, subtle backlight and dimmable practicals.",
+"dressing": "Give foreground/background depth, motivated furniture and practicals, clear blocking marks.",
+"colourLens": "Normal lenses for two-shot, longer lenses for singles; maintain matched camera height and screen direction."
+},
+{
+"id": "sci-fi",
+"name": "sci-fi",
+"grammar": "",
+"failure": "Unmotivated cyan/orange cliché, unreadable faces against screens, LED color inconsistency.",
+"motivated": "Practical screens, fluorescents, vehicle/control-panel LEDs, industrial sources, spacecraft windows and diegetic displays.",
+"added": "LED panels/walls, programmable RGB, interactive flicker, hard shafts through atmosphere and precise edge lights.",
+"dressing": "Functional cables, condensation, grime, signage, modular surfaces, screens with controlled content and haze/steam where physically plausible.",
+"colourLens": "Anamorphic or imperfect lenses can add human texture; wide lenses establish engineered scale, longer lenses isolate bodies in machinery."
+}
+],
+"crewTerms": [
+{
+"term": "Softbox",
+"aliases": [
+"softbox",
+"soft box",
+"octabox",
+"octa",
+"lightbox"
+],
+"dept": "DP / lighting",
+"result": "Across the face, brightness falls gradually into shadow; shadow edges are soft when the luminous area is large as seen from the subject.",
+"forbidden": [
+"softbox",
+"soft box",
+"octabox",
+"lightbox"
+]
+},
+{
+"term": "Book light",
+"aliases": [
+"book light",
+"booklight"
+],
+"dept": "DP / lighting",
+"result": "A broad, even wash wraps the lit cheek and forehead. The transition around the nose is gradual; the far cheek need not be bright.",
+"forbidden": [
+"book light",
+"booklight"
+]
+},
+{
+"term": "Bounce",
+"aliases": [
+"bounce",
+"bounce card",
+"bounce board",
+"reflector",
+"ultrabounce"
+],
+"dept": "Lighting / grip",
+"result": "Light returns from the direction of a nearby surface, often opening up a dark cheek or eye socket. A colored surface can tint that return.",
+"forbidden": [
+"bounce card",
+"bounce board",
+"reflector",
+"ultrabounce",
+"poly board",
+"polyboard",
+"foamcore",
+"foam core"
+],
+"ambiguous": true
+},
+{
+"term": "Negative fill",
+"aliases": [
+"negative fill",
+"neg fill",
+"negative"
+],
+"dept": "Lighting / grip",
+"result": "One side goes darker while the lit side holds. The cheekbone and jaw gain shape without a second bright edge.",
+"forbidden": [
+"negative fill",
+"neg fill"
+]
+},
+{
+"term": "Kicker",
+"aliases": [
+"kicker"
+],
+"dept": "DP / lighting",
+"result": "A streak of brightness skims the rear-side cheek, jaw or shoulder. It is a side accent, not an even outline all around.",
+"forbidden": [
+"kicker"
+]
+},
+{
+"term": "Rim light",
+"aliases": [
+"rim light",
+"rimlight",
+"backlight",
+"back light"
+],
+"dept": "DP / lighting",
+"result": "A thin bright contour separates the subject’s outline from a darker background; the front may remain dark.",
+"forbidden": [
+"rim light",
+"rimlight"
+]
+},
+{
+"term": "Hair light",
+"aliases": [
+"hair light"
+],
+"dept": "DP / lighting",
+"result": "Individual strands and the top or back of the head catch light; dark hair separates from a dark wall.",
+"forbidden": [
+"hair light"
+]
+},
+{
+"term": "Rembrandt lighting",
+"aliases": [
+"rembrandt"
+],
+"dept": "DP / lighting",
+"result": "A small triangle of light survives beneath the eye on the darker cheek; most of that cheek is in shadow.",
+"forbidden": [
+"rembrandt"
+]
+},
+{
+"term": "Flag",
+"aliases": [
+"flag",
+"cutter",
+"floppy"
+],
+"dept": "Lighting / grip",
+"result": "An unwanted bright patch disappears from one area while the adjacent face or wall can stay bright.",
+"forbidden": [
+"flag",
+"cutter",
+"floppy"
+],
+"ambiguous": true
+},
+{
+"term": "Cookie / cucoloris",
+"aliases": [
+"cookie",
+"cucoloris",
+"cucaloris"
+],
+"dept": "Lighting / grip",
+"result": "Broken patches of light and shade fall across a surface, as if sunlight had passed through foliage. The pattern can be irregular and soft.",
+"forbidden": [
+"cookie",
+"cucoloris",
+"cucaloris"
+]
+},
+{
+"term": "Gobo — projected pattern",
+"aliases": [
+"gobo"
+],
+"dept": "DP / lighting",
+"result": "A repeatable shape appears on a wall or face: for example, a window grid, branches or a logo. Its edges may be crisp or blurred.",
+"forbidden": [
+"gobo"
+]
+},
+{
+"term": "Silk",
+"aliases": [
+"silk",
+"scrim",
+"diffusion frame",
+"grid cloth"
+],
+"dept": "Lighting / grip",
+"result": "Direct sun on skin spreads into softer brightness with less sharply outlined nose and chin shadows.",
+"forbidden": [
+"silk",
+"scrim",
+"diffusion frame",
+"grid cloth"
+]
+},
+{
+"term": "Butterfly / overhead — grip frame",
+"aliases": [
+"overhead frame",
+"butterfly frame",
+"12x12",
+"20x20"
+],
+"dept": "Lighting / grip",
+"result": "Over a broad area, faces may fall into soft open shade or into much deeper shade. The word alone does not specify which result.",
+"forbidden": [
+"overhead frame",
+"butterfly frame"
+],
+"ambiguous": true
+},
+{
+"term": "Butterfly — portrait lighting",
+"aliases": [
+"butterfly lighting",
+"paramount lighting"
+],
+"dept": "DP / lighting",
+"result": "Centered brightness high on the face leaves a small symmetrical shadow just below the nose and accents both cheekbones.",
+"forbidden": [
+"butterfly lighting",
+"paramount lighting"
+],
+"ambiguous": true
+},
+{
+"term": "Overhead — top light",
+"aliases": [
+"top light",
+"toplight",
+"overhead light"
+],
+"dept": "DP / lighting",
+"result": "The crown, shoulders and brow are bright relative to the eye sockets and underside of the chin. The shadow edges can be soft or hard.",
+"forbidden": [],
+"ambiguous": true
+},
+{
+"term": "China ball",
+"aliases": [
+"china ball",
+"chinese lantern"
+],
+"dept": "DP / lighting",
+"result": "A small area around the subject glows softly in many directions. Nearby faces and surroundings can both be lifted rather than one narrow patch.",
+"forbidden": [
+"china ball"
+]
+},
+{
+"term": "Practical",
+"aliases": [
+"practical",
+"practicals"
+],
+"dept": "Set decoration / lighting",
+"result": "Something in the room visibly glows—a shaded bedside light, a candle flame, a lit sign.",
+"forbidden": [
+"practical light",
+"practicals"
+],
+"ambiguous": true
+},
+{
+"term": "Key light",
+"aliases": [
+"key light",
+"key"
+],
+"dept": "DP / lighting",
+"result": "One dominant direction models the face: it determines the bright cheek and where the nose shadow falls.",
+"forbidden": [
+"key light"
+]
+},
+{
+"term": "Fill light",
+"aliases": [
+"fill light",
+"fill"
+],
+"dept": "DP / lighting",
+"result": "Detail returns on the dark side while the main shadow direction stays intact; the two sides move closer in brightness.",
+"forbidden": [
+"fill light"
+]
+},
+{
+"term": "Hard light",
+"aliases": [
+"hard light"
+],
+"dept": "DP / lighting",
+"result": "A nose, railing or window frame casts a sharply bounded shadow. Moving across that boundary changes brightness abruptly.",
+"forbidden": []
+},
+{
+"term": "Eye light",
+"aliases": [
+"eye light",
+"eyelight",
+"catchlight",
+"catch light"
+],
+"dept": "DP / lighting",
+"result": "A small, bright reflection in the pupil area keeps the eyes alive even when the surrounding face is dark.",
+"forbidden": [
+"eye light",
+"eyelight"
+]
+},
+{
+"term": "CTO — color temperature orange",
+"aliases": [
+"cto",
+"full cto",
+"half cto"
+],
+"dept": "DP / lighting",
+"result": "The affected area shifts toward amber relative to untreated daylight. If the warmer area is balanced to look neutral, untouched daylight looks bluer instead.",
+"forbidden": [
+"cto"
+]
+},
+{
+"term": "CTB — color temperature blue",
+"aliases": [
+"ctb",
+"full ctb"
+],
+"dept": "DP / lighting",
+"result": "The affected area shifts toward blue relative to untreated warm light. Balanced to neutral daylight, it can look white rather than visibly blue.",
+"forbidden": [
+"ctb"
+]
+},
+{
+"term": "Sodium streetlight",
+"aliases": [
+"sodium",
+"sodium vapor",
+"sodium vapour"
+],
+"dept": "DP / lighting",
+"result": "The street and skin take on yellow-orange or dirty amber; under the nearly monochromatic version, different object colors become hard to tell apart.",
+"forbidden": []
+},
+{
+"term": "Dedo — focused accent",
+"aliases": [
+"dedo",
+"dedolight"
+],
+"dept": "DP / lighting",
+"result": "A small, precisely placed patch picks out a hand, label or cheek without brightening the whole wall. No particular color is implied.",
+"forbidden": [
+"dedo",
+"dedolight"
+]
+},
+{
+"term": "HMI punch through window",
+"aliases": [
+"hmi",
+"punch through"
+],
+"dept": "DP / lighting",
+"result": "Daylight cuts from one side into a darker room: a bright patch and a defined shadow on the floor.",
+"forbidden": [
+"hmi"
+]
+},
+{
+"term": "Day-for-night",
+"aliases": [
+"day for night",
+"day-for-night"
+],
+"dept": "DP / color",
+"result": "The view reads as night despite daytime detail: subdued ground and sky, restrained color, often cool shadows and readable edge highlights.",
+"forbidden": [
+"day for night",
+"day-for-night"
+]
+},
+{
+"term": "Golden hour",
+"aliases": [
+"golden hour",
+"magic hour"
+],
+"dept": "DP / lighting",
+"result": "Low, warm sun skims faces and textures and casts long shadows. Looking toward it can give a warm outline; looking away gives warm faces.",
+"forbidden": []
+},
+{
+"term": "High-key lighting",
+"aliases": [
+"high key",
+"high-key"
+],
+"dept": "DP / lighting",
+"result": "Much of the image is light or middle toned; the dark cheek still has detail and is not far below the lit cheek. Whites need not be blown out.",
+"forbidden": [
+"high-key lighting",
+"high key lighting"
+]
+},
+{
+"term": "Low-key lighting",
+"aliases": [
+"low key",
+"low-key"
+],
+"dept": "DP / lighting",
+"result": "Large areas stay dark; a few selected faces, edges or objects are bright. This is selective illumination, not simply an underexposed frame.",
+"forbidden": [
+"low-key lighting",
+"low key lighting"
+]
+},
+{
+"term": "Chiaroscuro",
+"aliases": [
+"chiaroscuro"
+],
+"dept": "DP / lighting",
+"result": "Adjacent masses of light and dark carve a figure or room into distinct shapes; a cheek can emerge from a nearly black surround.",
+"forbidden": []
+},
+{
+"term": "Haze",
+"aliases": [
+"haze",
+"hazer"
+],
+"dept": "Effects / lighting",
+"result": "The far wall loses contrast before the near face does; a bright path can appear in otherwise transparent air.",
+"forbidden": [
+"hazer",
+"haze machine"
+]
+},
+{
+"term": "Wet-down",
+"aliases": [
+"wet down",
+"wet-down",
+"wetdown"
+],
+"dept": "Effects / art / lighting",
+"result": "Dry gray ground becomes darker between glints. Distant windows and signs stretch into broken reflections across the foreground; no falling drops are implied.",
+"forbidden": [
+"wet-down",
+"wet down"
+]
+},
+{
+"term": "Contre-jour",
+"aliases": [
+"contre-jour",
+"contre jour"
+],
+"dept": "DP / lighting",
+"result": "The view faces the light: a bright background, a darker face and a luminous edge, sometimes a full silhouette if the front receives little light.",
+"forbidden": []
+},
+{
+"term": "Backlit rain",
+"aliases": [
+"backlit rain",
+"rain rig"
+],
+"dept": "Effects / lighting",
+"result": "Falling drops show up as bright flecks or streaks against dark space; outside the illuminated strip the same shower may be nearly invisible.",
+"forbidden": [
+"rain rig",
+"rain tower"
+]
+},
+{
+"term": "Motivated light",
+"aliases": [
+"motivated light",
+"motivated"
+],
+"dept": "DP / lighting",
+"result": "The bright cheek, shadow direction and color seem to come from somewhere in the scene, such as a doorway or fire, not from nowhere.",
+"forbidden": [
+"motivated light"
+]
+},
+{
+"term": "Specular highlight",
+"aliases": [
+"specular"
+],
+"dept": "Lighting / materials",
+"result": "A reflected shape or glint moves across a shiny surface as the viewpoint changes. It can be a pinpoint or a broad smooth band.",
+"forbidden": []
+},
+{
+"term": "Overcast",
+"aliases": [
+"overcast"
+],
+"dept": "DP / lighting",
+"result": "The sky is bright over a broad area; shadows have soft edges, with less difference between the sunny and shady sides of the scene.",
+"forbidden": []
+},
+{
+"term": "Silhouette",
+"aliases": [
+"silhouette"
+],
+"dept": "DP / lighting",
+"result": "A person reads mainly by outline against something brighter; little or no internal facial detail remains.",
+"forbidden": []
+},
+{
+"term": "ND grad",
+"aliases": [
+"nd grad",
+"grad filter",
+"graduated nd"
+],
+"dept": "Camera",
+"result": "One region, commonly the sky, darkens gradually while the lower scene stays comparatively unchanged. A face or tower crossing the transition can darken too.",
+"forbidden": [
+"nd grad",
+"grad filter",
+"graduated nd"
+]
+},
+{
+"term": "Polarizer",
+"aliases": [
+"polarizer",
+"polariser",
+"cpl"
+],
+"dept": "Camera",
+"result": "Some glare on water, glass or painted surfaces recedes, revealing what lies beneath. Blue sky may deepen unevenly across a wide view; strength changes with direction.",
+"forbidden": [
+"polarizer",
+"polariser",
+"cpl"
+]
+},
+{
+"term": "Pro-Mist",
+"aliases": [
+"pro-mist",
+"promist",
+"diffusion filter"
+],
+"dept": "Camera",
+"result": "Bright points bleed into soft neighboring halos, fine skin detail softens and overall contrast falls. Dark areas can take on a veil.",
+"forbidden": [
+"pro-mist",
+"promist",
+"diffusion filter"
+]
+},
+{
+"term": "Black Pro-Mist",
+"aliases": [
+"black pro-mist",
+"bpm"
+],
+"dept": "Camera",
+"result": "Bright points still bloom and fine detail softens, but dark areas generally hold more contrast than in the corresponding standard version.",
+"forbidden": [
+"black pro-mist"
+]
+},
+{
+"term": "Anamorphic",
+"aliases": [
+"anamorphic"
+],
+"dept": "Camera",
+"result": "A wide sweep of space can coexist with isolated faces; blurred highlights may become upright ovals and bright points may streak sideways.",
+"forbidden": [
+"anamorphic"
+]
+},
+{
+"term": "Split diopter",
+"aliases": [
+"split diopter",
+"diopter"
+],
+"dept": "Camera",
+"result": "A face very close on one side and a distant figure on the other are sharp at once; the intervening zone can be soft or show a seam.",
+"forbidden": [
+"split diopter",
+"diopter"
+]
+},
+{
+"term": "Rack focus",
+"aliases": [
+"rack focus",
+"focus pull",
+"pull focus"
+],
+"dept": "Camera",
+"result": "Sharpness passes from one distance to another during the shot. The foreground face can dissolve into blur exactly as a background figure becomes readable.",
+"forbidden": []
+},
+{
+"term": "Dolly in / push in",
+"aliases": [
+"dolly in",
+"push in",
+"dolly"
+],
+"dept": "Camera",
+"result": "The viewer advances through the space. Near objects grow faster than distant ones and their overlaps change.",
+"forbidden": []
+},
+{
+"term": "Zoom in",
+"aliases": [
+"zoom in",
+"zoom"
+],
+"dept": "Camera",
+"result": "The image enlarges from one viewpoint: the edges fall away, but near and far objects keep their relative sizes and overlaps.",
+"forbidden": []
+},
+{
+"term": "Dolly zoom",
+"aliases": [
+"dolly zoom",
+"vertigo effect"
+],
+"dept": "Camera",
+"result": "The subject stays about the same height. Advancing makes the background seem to retreat and shrink; withdrawing makes it loom larger behind the subject.",
+"forbidden": []
+},
+{
+"term": "Shallow focus",
+"aliases": [
+"shallow focus",
+"shallow depth of field",
+"bokeh"
+],
+"dept": "Camera",
+"result": "Only a narrow slice of depth is sharp. The eyes can be clear while the far wall dissolves into color.",
+"forbidden": []
+},
+{
+"term": "Deep focus",
+"aliases": [
+"deep focus"
+],
+"dept": "Camera",
+"result": "The foreground object, middle actor and distant doorway are all legible at once; attention can move between them without a sharpness change.",
+"forbidden": []
+},
+{
+"term": "Film grain",
+"aliases": [
+"film grain",
+"grain"
+],
+"dept": "Capture / color",
+"result": "A fine or coarse irregular texture varies from frame to frame over areas of tone; it is not a stationary speckled overlay attached to the wall.",
+"forbidden": []
+},
+{
+"term": "Halation",
+"aliases": [
+"halation"
+],
+"dept": "Capture / color",
+"result": "Intense highlights bleed a narrow luminous fringe into adjacent dark areas; the fringe can be warm-colored rather than a neutral overall haze.",
+"forbidden": []
+},
+{
+"term": "Bleach bypass",
+"aliases": [
+"bleach bypass"
+],
+"dept": "Photochemical / color",
+"result": "Typically, hues lose saturation while bright and dark values separate strongly; shadows can look dense and the image silvery or severe. The strength varies.",
+"forbidden": [
+"bleach bypass"
+]
+},
+{
+"term": "Teal–orange grade",
+"aliases": [
+"teal and orange",
+"teal-orange",
+"teal orange"
+],
+"dept": "Color",
+"result": "Cool cyan-green surroundings contrast with warmer flesh and selected accents. Skin can retain its own hue variation; neither all shadows nor all faces need the same tint.",
+"forbidden": [
+"teal and orange",
+"teal-orange"
+]
+}
+],
+"design": {
+"practices": [
+{
+"practice": "Dirty one edge of the frame.",
+"result": "An out-of-focus wedge at the edge makes the sharp face beyond feel watched. A small move can uncover the listener at the beat.",
+"never": "Do not cover the hand, expression or eyeline that carries the beat."
+},
+{
+"practice": "Build three planes for a moving shot.",
+"result": "On a sideways track the near post sweeps past, the actor drifts less and the distant facade barely shifts. Different rates of motion sell depth and speed.",
+"never": ""
+},
+{
+"practice": "Block independent action in depth.",
+"result": "A still face in front can register a reaction while an arrival in the far doorway supplies its cause; neither needs a cut.",
+"never": ""
+},
+{
+"practice": "Cheat scale from a specified viewpoint.",
+"result": "Two separated playing areas read as one space; a correctly scaled object crossing the large figure helps sell the join.",
+"never": "No free orbit or unplanned focus change: test the entire path or use synchronized geometry/compositing."
+},
+{
+"practice": "Leave a specific patch empty.",
+"result": "Two people can share a frame but appear far apart; their separation grows visible as they step back.",
+"never": ""
+},
+{
+"practice": "Design off-frame access for the move.",
+"result": "A continuous move follows someone between rooms without an unexplained cut, wall disappearing in view, or sudden change of scale.",
+"never": ""
+},
+{
+"practice": "Place practical lamps against the blocking, not symmetrically against the wall.",
+"result": "As the actor turns, a thin outline gives way to a lit cheek. The audience can see why the bright side changed.",
+"never": "Do not move the lamp or switch the key side mid-shot simply to flatter the face."
+},
+{
+"practice": "Test the shade, not just the lamp silhouette.",
+"result": "The shade glows with detail, the nearby face is readable and the room beyond can remain dark.",
+"never": ""
+},
+{
+"practice": "Hang a sheer when the window should read but the view should not.",
+"result": "Window detail recedes; daylight wraps from one side and shadows have softer edges.",
+"never": "Not when an identifiable person or event outside is the reveal."
+},
+{
+"practice": "Use blinds or shutters to edit daylight.",
+"result": "With hard sun, bands cross the face as it moves. Dark wood can retain detail where white slats would become the brightest thing on screen.",
+"never": ""
+},
+{
+"practice": "Choose wall value with the DP before choosing the paint name.",
+"result": "The far cheek stays modeled; a light shirt separates from the wall instead of merging into it. Dark need not mean matte: color value and sheen do different jobs.",
+"never": "Do not ban white: keep it if clinical glare, bright fill or character-specific whiteness is the brief."
+},
+{
+"practice": "Wet down selected pavement for a night exterior.",
+"result": "The ground stays dark between broken ribbons of light. Their length and position change with the viewpoint. Wet ground need not mean rain is falling.",
+"never": "Do not add water where the preceding action establishes dust or a dry road. Match the wet boundary and puddles."
+},
+{
+"practice": "Choose a glass top or polished floor for a second image.",
+"result": "At night a glass tabletop can hold a second, dimmer lamp beneath the real one; a polished floor can carry a figure’s outline into the bottom of the frame.",
+"never": "If glare erases a clue on the table, change the angle or finish; do not indiscriminately erase every reflection."
+},
+{
+"practice": "Mix matte, satin and gloss rather than raising exposure everywhere.",
+"result": "A sleeve stays quiet against a narrow glint on a chair arm; a broad satin sheen turns gradually while a glossy edge flashes.",
+"never": ""
+},
+{
+"practice": "Age the contact points; leave protected areas intact.",
+"result": "Wear has a pattern of use, not a uniform brown overlay. A room looks occupied without every object looking old.",
+"never": "Do not distress a newly purchased object or invent damage between takes."
+},
+{
+"practice": "Set a palette hierarchy and ration the accent.",
+"result": "A small red detail attracts attention against a larger cool field; it still works when most of the frame is out of focus.",
+"never": "Do not repeat the story accent in unrelated background labels or let an overall grade erase the distinction."
+},
+{
+"practice": "Separate fabric from wall by pattern scale and value.",
+"result": "A solid jacket reads clearly against a quiet woven wall; the face, not the wallpaper repeat, remains the first thing seen.",
+"never": ""
+},
+{
+"practice": "Dress a task, not a generic character type.",
+"result": "A glance across the room explains a habit without dialogue: stored provisions occupy one side of a basement, work tools the other.",
+"never": ""
+},
+{
+"practice": "Add the ordinary detail that is missing from the page.",
+"result": "A family quilt, an inherited trunk or a familiar dinner arrangement makes the room belong to someone before they enter.",
+"never": ""
+},
+{
+"practice": "Give the far plane readable, dated graphics.",
+"result": "Even a short track passes identifiable establishments; a lit sign can anchor the far end of a night street without explanatory dialogue.",
+"never": "No placeholder modern logo, legible invented plot clue or brighter sign directly behind the speaking face."
+},
+{
+"practice": "Score one piece of background life.",
+"result": "A far pedestrian crosses after the hero clears the car, or steam uncurls behind a counter. The world seems active without upstaging the beat.",
+"never": ""
+},
+{
+"practice": "Layer historical dates rather than buying a matching decade.",
+"result": "A period room looks accumulated, not like a catalog; nothing at the frame edge jumps forward in time.",
+"never": "Reject an item introduced after the scene date, even if its color is perfect."
+},
+{
+"practice": "Veto dressing that answers a question the script withholds.",
+"result": "A home can feel personal through travel photographs while leaving the occupant’s parentage completely unknown.",
+"never": ""
+},
+{
+"practice": "Record the dressing state at the beginning and end of the action.",
+"result": "Only the touched object changes. The rest stays fixed through an occlusion, refocus or reverse rather than reshuffling when it reappears.",
+"never": "Refuse a prettier replacement or extra cup in a matched shot unless the story supplies the change."
+}
+],
+"neverAdd": {
+"rule": "Never add an object that makes a new story claim (character, plot, period, routine). Every added item must answer: owner, why here, current use, wear, frame function.",
+"categories": [
+"religious or political symbol",
+"family or personal photograph",
+"medication",
+"alcohol, drugs or cigarettes",
+"money, jewellery or other wealth marker",
+"weapon",
+"readable text, sign or screen with words",
+"occupational tool or uniform",
+"technology from another period",
+"damage, blood, stains or broken things",
+"a fixture that implies different architecture or a light the author excluded",
+"animals or extra people"
+]
+},
+"allowList": [
+{
+"cls": "plant",
+"words": [
+"plant",
+"greenery",
+"potted",
+"fern",
+"flowers in a vase"
+],
+"from": null
+},
+{
+"cls": "books",
+"words": [
+"books",
+"book spines",
+"stack of books"
+],
+"from": null,
+"note": "no readable titles"
+},
+{
+"cls": "practical-candle",
+"words": [
+"candle",
+"candles",
+"candlestick",
+"candelabra"
+],
+"from": null,
+"practical": true
+},
+{
+"cls": "practical-oil",
+"words": [
+"oil lamp",
+"lantern"
+],
+"from": null,
+"practical": true
+},
+{
+"cls": "practical-incandescent",
+"words": [
+"table lamp",
+"floor lamp",
+"desk lamp",
+"wall sconce",
+"pendant lamp",
+"bulb",
+"string lights",
+"fairy lights"
+],
+"from": 1880,
+"practical": true
+},
+{
+"cls": "practical-fluorescent",
+"words": [
+"fluorescent tube",
+"strip light"
+],
+"from": 1938,
+"practical": true
+},
+{
+"cls": "practical-neon",
+"words": [
+"neon sign",
+"neon"
+],
+"from": 1912,
+"practical": true,
+"note": "no readable words"
+},
+{
+"cls": "practical-led",
+"words": [
+"led strip",
+"led light"
+],
+"from": 2000,
+"practical": true
+},
+{
+"cls": "window-treatment",
+"words": [
+"curtain",
+"curtains",
+"sheer",
+"drapes",
+"blinds",
+"shutters"
+],
+"from": null
+},
+{
+"cls": "textile",
+"words": [
+"rug",
+"carpet",
+"cushion",
+"throw",
+"blanket",
+"tablecloth"
+],
+"from": null
+},
+{
+"cls": "furniture",
+"words": [
+"chair",
+"stool",
+"table",
+"shelf",
+"shelves",
+"bench",
+"cabinet",
+"sideboard"
+],
+"from": null
+},
+{
+"cls": "tableware",
+"words": [
+"glass",
+"glasses",
+"cup",
+"cups",
+"plate",
+"bowl",
+"jug",
+"carafe",
+"teapot",
+"vase"
+],
+"from": null,
+"note": "empty or water, no labels"
+},
+{
+"cls": "architecture",
+"words": [
+"beam",
+"pillar",
+"column",
+"doorframe",
+"door frame",
+"archway",
+"railing",
+"banister",
+"window frame"
+],
+"from": null
+},
+{
+"cls": "nature",
+"words": [
+"leaves",
+"branches",
+"branch",
+"grass",
+"reeds",
+"foliage"
+],
+"from": null
+},
+{
+"cls": "background-life",
+"words": [
+"passer-by",
+"passerby",
+"pedestrian",
+"distant figure",
+"passing car",
+"traffic"
+],
+"from": null,
+"note": "one, far, unrecognisable, public places only"
+},
+{
+"cls": "weather-trace",
+"words": [
+"puddle",
+"puddles",
+"wet pavement",
+"raindrops on glass",
+"condensation"
+],
+"from": null
+}
+]
+},
+"atmosphere": [
+{
+"medium": "Haze",
+"behaviour": "Fine, even suspension; useful when the air itself need not read as smoke. Lowers contrast, reveals depth and softens digital cleanliness.",
+"light": "Back/side light makes subtle shafts; front light mainly veils the image. Density accumulates with camera-to-background distance. ASC Shot Craft",
+"failure": "Swirling local clouds; density changing across coverage"
+},
+{
+"medium": "Smoke",
+"behaviour": "Visible combustion or stylized pollution; more textured and locally variable than haze.",
+"light": "Strongly catches backlight and can expose offscreen source position. Sleepy Hollow used smoke to join stages and locations but sometimes revealed cranes/source geometry.",
+"failure": "Generic smoke in clean locations; obvious repeated simulation"
+},
+{
+"medium": "Fog",
+"behaviour": "Ground/environmental weather with greater opacity and spatial mass.",
+"light": "Separates layers strongly; distant blacks lift first. Backlight defines rolling structure.",
+"failure": "Indoor “fog” with no environmental reason"
+},
+{
+"medium": "Dust",
+"behaviour": "Motivated by dry earth, impacts, demolition, traffic or old enclosed spaces. Particles can justify a sudden atmospheric increase.",
+"light": "Low-angle backlight makes individual particles and beams visible. Sicario used crash dust to motivate increased atmosphere. ASC",
+"failure": "Constant decorative dust in a maintained modern room"
+},
+{
+"medium": "Ash",
+"behaviour": "Carries aftermath, fire or apocalypse; slower drifting flakes provide scale and melancholy.",
+"light": "Best against alternating dark/light backgrounds; side/backlight reveals motion. How It Ends combined available light, smoke and falling ash. ASC",
+"failure": "Snow-like density with no fire source"
+},
+{
+"medium": "Rain",
+"behaviour": "Requires visible streaks, surface impacts, wet wardrobe/hair and runoff; rain alone may disappear against a bright flat background.",
+"light": "Side/backlight reveals drops; wet surfaces preserve evidence after drops leave frame.",
+"failure": "Rain that does not wet anything or changes direction independently"
+},
+{
+"medium": "Wet-down",
+"behaviour": "Not rain itself; produces dark pavement, reflections and local speculars. It can imply recent rain without active rainfall.",
+"light": "Low sources stretch reflections toward camera; colour sources become spatially legible. Prisoners wet streets where full rain coverage was impractical. Screen Daily",
+"failure": "Mirror-like dry walls and people; uniformly glossy ground"
+},
+{
+"medium": "Steam",
+"behaviour": "Motivated by heat, kitchens, vents, breath, bath or industry; rises, curls and dissipates.",
+"light": "Backlight defines translucent shape; should pick up local source colour.",
+"failure": "Steam emerging from cold objects or staying rigid"
+},
+{
+"medium": "Mist/breath",
+"behaviour": "Local condensation reveals cold and distance from face.",
+"light": "Dark back/side background improves visibility; exposure should not turn it opaque white.",
+"failure": "Every exhale identical and disconnected from mouth"
+}
+]
+}

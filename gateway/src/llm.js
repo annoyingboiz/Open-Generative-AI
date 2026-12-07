@@ -412,7 +412,7 @@ export function createLlm({ db, providers, generations, config, log, chatgpt = n
       out = source === 'local'
         ? await callLocal(model, msgs, images, { maxTokens, temperature })
         : source === 'chatgpt'
-          ? await chatgpt.chat(user, { model, msgs, images }).catch((error) => { throw new LlmError(error.message, error.status || 424); })
+          ? await chatgpt.chat(user, { model, msgs, images, maxTokens, deadline: Number(body.deadline) || null }).catch((error) => { throw new LlmError(error.message, error.status || 424); })
           : await callOpenAiStyle(source, model, msgs, images, { maxTokens, temperature });
       const costUsd = costOf(price, out.usage);
       const ms = Date.now() - started;
@@ -424,7 +424,7 @@ export function createLlm({ db, providers, generations, config, log, chatgpt = n
         throw new LlmError(msg, 424);
       }
       q.finish.run(out.usage.in, out.usage.out, costUsd ?? worst ?? 0, ms, 'ok', null, callId);
-      return { text: out.text, model: id, usage: out.usage, costUsd, priceKnown: costUsd != null, ms, finish: out.finish };
+      return { text: out.text, model: id, usage: out.usage, costUsd, priceKnown: costUsd != null, ms, queueMs: out.queueMs || 0, finish: out.finish };
     } catch (error) {
       if (!out) q.finish.run(0, 0, 0, Date.now() - started, 'failed', String(error.message).slice(0, 300), callId);
       if (error instanceof LlmError) throw error;

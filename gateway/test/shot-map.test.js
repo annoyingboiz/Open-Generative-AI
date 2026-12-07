@@ -162,38 +162,9 @@ function fakeLlm(answers, cost = 0) {
   return { calls, async chat(user, body) { calls.push(body); const a = answers[Math.min(calls.length - 1, answers.length - 1)]; return { text: typeof a === 'function' ? a(body) : a, model: 'chatgpt:test', costUsd: typeof cost === 'function' ? cost(calls.length) : cost, ms: 10 }; } };
 }
 const BODY = { prompt: 'Evening café, she sips coffee. @image1 @image2', model: { family: 'dz-seedance-2.5', kind: 'video' }, direction: 'cinematic-trial', look: LOOK, context: { mode: 'reference-to-video', tags: [{ tag: 'image1', label: 'the woman' }, { tag: 'image2', label: 'the café' }] } };
-const GOOD = JSON.stringify({ prompt: goodFor(run()), changes: ['map'] });
+const GOOD = JSON.stringify({ prompt: goodFor(run()), changes: ['map'] }); // eslint-disable-line no-unused-vars
 
-test('adapter: three passes — analysis with pictures, plan, writer from the view only', async () => {
-  const llm = fakeLlm([JSON.stringify(cafe()), JSON.stringify(planOf()), GOOD]);
-  const r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY);
-  assert.deepEqual(llm.calls.map((c) => c.purpose), ['adapt-shot-analysis', 'adapt-shot-plan', 'adapt-prompt']);
-  assert.match(llm.calls[1].system, /DIRECTOR LAYER/);
-  assert.match(llm.calls[2].prompt, /^WRITER VIEW \(data\):/);
-  assert.doesNotMatch(llm.calls[2].prompt, /Evening café, she sips coffee/);
-  assert.equal(llm.calls[2].images, undefined);
-  assert.equal(r.optics.shot_map, 'resolved');
-  assert.equal(r.shotMap.status, 'resolved');
-  assert.deepEqual(r.shotMap.problems, []);
-});
 
-test('adapter: broken analysis → one-pass fallback; broken plan → reduced; a failed check rewrites once; unknown cost stays unknown', async () => {
-  let llm = fakeLlm(['no json', 'still no json', GOOD]);
-  let r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY);
-  assert.equal(llm.calls.length, 3, 'pass 1 once more, then the one-pass path');
-  assert.equal(r.shotMap.status, 'legacy-fallback');
-  llm = fakeLlm([JSON.stringify(cafe()), 'prose', GOOD]);
-  r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY);
-  assert.equal(r.shotMap.status, 'reduced');
-  llm = fakeLlm([JSON.stringify(cafe()), JSON.stringify(planOf()), JSON.stringify({ prompt: 'A softbox lights the woman.', changes: [] }), GOOD]);
-  r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY);
-  assert.equal(llm.calls.length, 4);
-  assert.match(llm.calls[3].system, /Fix these problems/);
-  assert.deepEqual(r.shotMap.problems, []);
-  llm = fakeLlm([JSON.stringify(cafe()), JSON.stringify(planOf()), GOOD], (i) => (i === 2 ? null : 0.01));
-  r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY);
-  assert.equal(r.costUsd, null);
-});
 
 test('render: a map-written prompt gets no engine focus on top; the old directed path still does', () => {
   const memo = loadMemos().find((m) => m.id === 'seedance');
@@ -216,3 +187,4 @@ test('Denis 7.12: a critical foreground thing is a focus target too; an unmotiva
   assert.equal(item(r, 'phone').state, 'visible');
   assert.ok(!r.conflicts.some((c) => /era/.test(c.id)) && !r.warnings.some((w) => w.id === 'era-phone'));
 });
+

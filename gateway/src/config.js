@@ -42,4 +42,8 @@ export const config = {
   chatgptLoopback: env.DZ_CHATGPT_LOOPBACK === '1',
   chatgptLoopbackHost: env.DZ_CHATGPT_LOOPBACK_HOST || '127.0.0.1',
   chatgptCallbackPort: Number(env.DZ_CHATGPT_CALLBACK_PORT) || 1455,
+  // Calls at once per connected ChatGPT account (more wait in a queue); crew spec v3.1 §1.2.
+  chatgptConcurrency: Number(env.DZ_CHATGPT_CONCURRENCY) || 4,
+  // Text model per crew node (empty = the model the request names): DZ_CREW_MODEL_C2=chatgpt:… etc.
+  crewModels: Object.fromEntries(['A', 'B', 'C1', 'C2', 'C3', 'C4', 'E'].map((k) => [k, env[`DZ_CREW_MODEL_${k}`] || ''])),
 };

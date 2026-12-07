@@ -77,6 +77,9 @@ before(async () => {
         return;
       }
       if (req.url === '/api/responses') {
+        seen.payloads = [...(seen.payloads || []), JSON.parse(body)];
+        if (respMode === 'busy-once' && !seen.busyDone) { seen.busyDone = true; res.statusCode = 429; res.setHeader('retry-after', '1'); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ error: { code: 'rate_limit_exceeded', message: 'slow down' } })); return; }
+        if (respMode === 'slow') { seen.active = (seen.active || 0) + 1; seen.peak = Math.max(seen.peak || 0, seen.active); await new Promise((r) => setTimeout(r, 60)); seen.active -= 1; }
         if (respMode === 'limit') { res.statusCode = 429; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ error: { code: 'subscription_sharing_usage_limit_exceeded', message: 'limit' } })); return; }
         res.setHeader('content-type', 'text/event-stream');
         const ev = (o) => `event: ${o.type}\r\ndata: ${JSON.stringify(o)}\r\n\r\n`;
@@ -235,4 +238,25 @@ test('the older single-account record moves to its owner', async () => {
   assert.equal(cg.status({ id: 1 }).email, 'd@x');
   assert.equal(cg.status({ id: 1 }).sharing, 'all');
   assert.equal(cg.canUse({ id: 2 }), true, 'it was shared, so it still is');
+});
+
+test('calls run in parallel up to the cap per account, the rest wait; a 429 with Retry-After is waited out; the output cap is sent', async () => {
+  const { cg } = setup({ chatgptConcurrency: 2 });
+  cg.importCredentials(creds(), { username: 'denis' });
+  respMode = 'slow';
+  seen.peak = 0;
+  const outs = await Promise.all([1, 2, 3, 4, 5].map(() => cg.chat({ id: 1 }, { model: 'gpt-x', msgs: [{ role: 'user', content: 'hi' }], maxTokens: 4000 })));
+  assert.equal(seen.peak, 2);
+  assert.ok(outs.some((o) => o.queueMs > 30), 'some waited in the queue');
+  assert.equal(seen.payloads.at(-1).max_output_tokens, 16000);
+  respMode = 'busy-once';
+  seen.busyDone = false;
+  const t = Date.now();
+  const out = await cg.chat({ id: 1 }, { model: 'gpt-x', msgs: [{ role: 'user', content: 'hi' }], deadline: Date.now() + 30_000 });
+  assert.equal(out.text, 'Hello, бар');
+  assert.ok(Date.now() - t >= 900);
+  // No time left for the wait: the 429 is an error, not a hang.
+  seen.busyDone = false;
+  await assert.rejects(cg.chat({ id: 1 }, { model: 'gpt-x', msgs: [{ role: 'user', content: 'hi' }], deadline: Date.now() + 3000 }), (e) => e.status === 429);
+  respMode = 'ok';
 });

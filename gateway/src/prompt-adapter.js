@@ -5,7 +5,9 @@
 import { opticsBrief, cleanLook, REF_ROLES, cleanRoles, placeTagOf } from './look.js';
 import { directorLayer, DIRECTIONS } from './cinema.js';
 import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMapApplies, mergePriorScene, ShotMapError, ROLES } from './shot-map.js';
-import { analysisPrompt, planPrompt, writerPrompt } from './shot-map-prompts.js';
+import { writerPrompt } from './shot-map-prompts.js';
+import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeDesign, normalizeAtmos, normalizeColour, mergeCrew, injectCrew, finishMap, validateCrew, isHardProblem } from './crew.js';
+import { surveyPrompt, directorPrompt, lightPrompt, designPrompt, atmosPrompt, colourPrompt } from './crew-prompts.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +23,7 @@ const MAX_PROMPT = 12_000;
 const MAX_REF_IMAGES = 16;
 
 export class AdaptError extends Error {
-  constructor(message, status = 400) { super(message); this.status = status; }
+  constructor(message, status = 400, details = null) { super(message); this.status = status; this.details = details; }
 }
 
 // Frontmatter: simple "key: value" lines and "key:" + "  - item" lists.
@@ -63,7 +65,7 @@ export function loadMemos(dir = DIR) {
   return out;
 }
 
-export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => null, measureDepth = null }) {
+export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => null, measureDepth = null, surveyCache = null, crewModels = {} }) {
   let memos = loadMemos(dir);
   let loadedAt = Date.now();
   // Edited notes are picked up without a restart (checked at most once a minute).
@@ -191,6 +193,187 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
 
   const tagsIn = (s) => [...new Set([...String(s).matchAll(TAG_RE)].map((m) => m[2].toLowerCase()))];
 
+  // ── Crew v3.1 ──────────────────────────────────────────────────────────────────────────────────────────────────
+  const SURVEY_VERSION = 'picture-survey/1';
+  const modelFor = (node, body) => crewModels[node] || body.llm || undefined;
+  // Which tag and role each attached picture has: the studio's tags in the same order, else unnamed.
+  function pictureTags(ctx0, urls) {
+    const tags = (Array.isArray(ctx0.tags) ? ctx0.tags : []).filter((t) => /^[a-z][a-z0-9_]*$/i.test(String(t?.tag || '')));
+    const roles = cleanRoles(ctx0.roles);
+    return urls.map((url, i) => {
+      const t = tags.length === urls.length ? tags[i] : tags.find((x) => String(x?.url || '') === url) || null;
+      const tag = t ? `@${t.tag}` : `@img${i + 1}`;
+      const role = (t && REF_ROLES.includes(t.role) ? t.role : roles[tag.toLowerCase()]) || null;
+      return { url, tag, role };
+    });
+  }
+  // A — one survey per picture, all at once, cached per user (a survey never sees the prompt).
+  async function surveyOne(user, pic, { llmId, deadline }) {
+    const make = async () => {
+      const call = (note = '') => llm.chat(user, { model: llmId, system: surveyPrompt({ role: pic.role }), prompt: `Survey this picture (${pic.tag}). Return the JSON.${note}`, images: [pic.url], purpose: 'crew-survey', maxTokens: 6000, temperature: 0.1, deadline });
+      let r = await call();
+      try { return normalizeSurvey(strictJson(r.text), pic); } catch (error) {
+        if (!(error instanceof ShotMapError)) throw error;
+        r = await call(` (Your previous answer was refused: ${clean(error.message, 120)}.)`);
+        return normalizeSurvey(strictJson(r.text), pic);
+      }
+    };
+    if (!surveyCache) return { value: await make(), cached: false };
+    return surveyCache.getOrMake({ uid: user.id, media: pic.url, role: pic.role, version: SURVEY_VERSION, model: llmId || '' }, make);
+  }
+  async function prepare(user, body = {}) {
+    const urls = (Array.isArray(body.images) ? body.images : []).map((x) => (typeof x === 'string' ? x : x?.url)).filter((u) => typeof u === 'string' && /^\/media\//.test(u)).slice(0, MAX_REF_IMAGES);
+    const ctx0 = { tags: (Array.isArray(body.images) ? body.images : []).filter((x) => x && typeof x === 'object').map((x) => ({ tag: String(x.tag || '').replace(/^@/, ''), role: x.role, url: x.url })) };
+    const pics = pictureTags(ctx0, urls);
+    const t0 = Date.now();
+    const llmId = modelFor('A', body);
+    const out = await Promise.all(pics.map((p) => surveyOne(user, p, { llmId, deadline: t0 + 120_000 }).then((r) => [p.tag, r.cached ? 'cached' : 'surveyed'], (e) => [p.tag, `failed: ${clean(e.message, 80)}`])));
+    return { surveys: Object.fromEntries(out), ms: Date.now() - t0 };
+  }
+
+  async function crewAdapt({ user, body, typed, memo, modelName, ctx, ctx0, tags, images, imagesNote, dirOk }) {
+    const t0 = Date.now();
+    const deadline = t0 + 270_000;
+    const timings = {};
+    const mark = (k, a) => { timings[k] = { start: a - t0, end: Date.now() - t0 }; };
+    let cost = 0;
+    let costKnown = true;
+    let queue = 0;
+    const addCost = (res) => { if (res?.costUsd == null) costKnown = false; else cost += res.costUsd; queue += res?.queueMs || 0; };
+    const call = (node, system, msg, purpose, imgs = [], maxTokens = 8000) => llm.chat(user, { model: modelFor(node, body), system, prompt: msg, purpose, maxTokens, temperature: 0.2, deadline, ...(imgs.length ? { images: imgs } : {}) }).then((r) => { addCost(r); return r; });
+    // One deliberate retry for a refused answer (schema); a provider error after sending is never repeated.
+    const twice = async (node, system, msg, purpose, norm, imgs = [], maxTokens = 8000) => {
+      let r = await call(node, system, msg, purpose, imgs, maxTokens);
+      try { return { value: norm(strictJson(r.text)), r }; } catch (error) {
+        if (!(error instanceof ShotMapError) && !(error instanceof SyntaxError)) throw error;
+        r = await call(node, system, `${msg}\n\n(Your previous answer was refused: ${clean(error.message, 160)}. Answer with the full JSON.)`, purpose, [], maxTokens);
+        return { value: norm(strictJson(r.text)), r };
+      }
+    };
+    const fail = (why, extra = {}) => { throw new AdaptError(`Auto-direct could not plan this shot (${clean(why, 160)}). Try again.`, 424, { shotMap: { status: 'failed', reason: clean(why, 200), timings, ...extra } }); };
+
+    // A — surveys (cached; missing ones now, in parallel).
+    const pics = pictureTags(ctx0, images);
+    let surveys = [];
+    if (pics.length) {
+      const a = Date.now();
+      surveys = await Promise.all(pics.map((p) => surveyOne(user, p, { llmId: modelFor('A', body), deadline }).then((r) => ({ ...p, survey: r.value, cached: r.cached }), (e) => { log?.warn?.(`crew survey ${p.tag}: ${e.message}`); return { ...p, survey: null }; })));
+      mark('A', a);
+      timings.A.cached = surveys.filter((x) => x.cached).length;
+    }
+    // B — the director pass from the surveys; pictures only where the surveys are not enough.
+    const prior = ctx0.sceneMap && typeof ctx0.sceneMap === 'object' ? ctx0.sceneMap : null;
+    const lk = cleanLook(body.look) || {};
+    const panel = { genre: lk.genre || null, era: lk.era || null, palette: lk.palette || null, light: lk.light || null };
+    const crewHits = crewTermsIn([typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n'));
+    const { optics: _o, ...ctxA } = ctx;
+    const surveyJson = surveys.filter((x) => x.survey).map((x) => x.survey);
+    const bMsg = () => `PROMPT:\n${typed}\n\nCONTEXT (data):\n${JSON.stringify(contextBlock(ctxA, tags, false), null, 2)}${prior ? `\n\nSCENE MAP FROM THE PREVIOUS SHOT (data):\n${JSON.stringify(prior)}` : ''}\n\nPICTURE SURVEYS (data):\n${JSON.stringify(surveyJson)}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}${crewHits.some((h) => h.ambiguous) ? `\n\nCREW WORDS, ambiguous (data):\n${JSON.stringify(crewHits.filter((h) => h.ambiguous).map((h) => ({ term: h.term, said: h.alias })))}` : ''}`;
+    let need = picturesNeeded(surveys);
+    const urlOf = (tag) => pics.find((p) => p.tag.toLowerCase() === String(tag).toLowerCase())?.url;
+    let raw;
+    let analysis;
+    const b0 = Date.now();
+    const runB = async (withTags) => {
+      const imgs = withTags.map(urlOf).filter(Boolean);
+      const norm = (j) => { const an = normalizeAnalysis(j); raw = j; return an; };
+      try { return await twice('B', directorPrompt({ modelName, priorScene: Boolean(prior), withPictures: imgs.length > 0 }), bMsg(), 'crew-director', norm, imgs, 10000); } catch (error) {
+        // A picture that cannot be read fails before anything is sent: once more from the surveys and names only.
+        if (!error?.beforeSend || !imgs.length) throw error;
+        need = [];
+        return twice('B', directorPrompt({ modelName, priorScene: Boolean(prior), withPictures: false }), bMsg(), 'crew-director', norm, [], 10000);
+      }
+    };
+    try {
+      ({ value: analysis } = await runB(need));
+      const more = (Array.isArray(raw?.needsVision) ? raw.needsVision : []).filter((t) => urlOf(t) && !need.includes(t));
+      if (more.length) { need = [...need, ...more]; ({ value: analysis } = await runB(need)); }
+    } catch (error) {
+      if (error instanceof ShotMapError || error instanceof SyntaxError) fail(`the director pass: ${error.message}`);
+      throw error;
+    }
+    mark('B', b0);
+    timings.B.pictures = need.length;
+    // Survey entities ("fromSurvey") are kept for the boxes and finishes.
+    const fromSurvey = new Map((raw?.scene?.entities || []).filter((e) => e?.fromSurvey).map((e) => [String(e.id), String(e.fromSurvey)]));
+    for (const e of analysis.scene.entities) if (fromSurvey.has(e.id)) e.fromSurvey = fromSurvey.get(e.id);
+    const setRoles = Object.fromEntries((Array.isArray(ctx0.tags) ? ctx0.tags : []).filter((t) => ROLES.includes(t?.role)).map((t) => [`@${String(t.tag).toLowerCase()}`, t.role]));
+    for (const [tag, role] of Object.entries(cleanRoles(ctx0.roles))) if (ROLES.includes(role)) setRoles[tag] = role;
+    for (const r of analysis.scene.references) { const want = setRoles[r.tag.toLowerCase()]; if (want) r.role = want; }
+    if (prior) mergePriorScene(analysis, prior);
+    const director = normalizeDirector(raw, analysis, { surveys, crewHits });
+    const brief = productionBrief(analysis, director, { surveys, look: lk });
+
+    // C1–C4 in parallel on the same brief; a failed department never blocks the others.
+    const briefMsg = (cols, extra = '') => `PRODUCTION BRIEF (data):\n${JSON.stringify(brief)}\n\nARCHETYPES (data):\n${JSON.stringify(archetypeSlice(director.archetypes, cols))}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}${extra}`;
+    const dept = async (node, fn) => { const a = Date.now(); try { const v = await fn(); mark(node, a); return v; } catch (error) { mark(node, a); timings[node].failed = clean(error.message, 120); log?.warn?.(`crew ${node}: ${error.message}`); return null; } };
+    const directorText = dirOk ? directorLayer(dirOk, [typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n')) : '';
+    const [c1, c2, c3, c4] = await Promise.all([
+      dept('C1', async () => (await twice('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure']), 'crew-light', (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); return { ...pl, audit, practicalLight: (Array.isArray(j.practicalLight) ? j.practicalLight : []).slice(0, 4).map((x) => ({ practicalId: String(x?.practicalId || ''), result: clean(x?.result, 140) })).filter((x) => x.result) }; }, [], 6000)).value),
+      dept('C2', async () => (await twice('C2', designPrompt(), briefMsg(['grammar', 'dressing', 'failure']), 'crew-design', (j) => normalizeDesign(j, analysis), [], 4000)).value),
+      dept('C3', async () => (await twice('C3', atmosPrompt(), briefMsg(['grammar', 'dressing']), 'crew-atmosphere', normalizeAtmos, [], 3000)).value),
+      dept('C4', async () => (await twice('C4', colourPrompt(), briefMsg(['colourLens']), 'crew-colour', normalizeColour, [], 3000)).value),
+    ]);
+
+    // D — merge (author > continuity > observation > department), inject, resolve.
+    const d0 = Date.now();
+    const merged = mergeCrew(analysis, director, brief, { design: c2, atmos: c3, colour: c4, look: lk, userText: typed });
+    // A practical the designer placed and the gaffer lit: one thing, its light described.
+    for (const pl of c1?.practicalLight || []) { const it = (c2?.items || []).find((x) => x.practicalId && x.practicalId === pl.practicalId); const d = it && merged.dressing.find((x) => x.name === it.name); if (d) d.result = [d.result, pl.result].filter(Boolean).join('; '); }
+    injectCrew(analysis, merged);
+    const plan = c1 ? { ...c1, intent: director.intent.beat, styles: director.styles, styleParameters: director.styleParameters, colourRelationship: director.colourRelationship, atmosphere: merged.atmosphere ? { policy: ['haze', 'smoke', 'steam', 'fog', 'dust', 'rain'].includes(merged.atmosphere.medium) ? merged.atmosphere.medium : 'haze', reason: 'crew', result: merged.atmosphere.result } : { policy: 'none', reason: '', result: null } } : null;
+    const warnings0 = c1 ? [] : [{ id: 'reduced-plan', note: 'The light plan was unusable: only the author\'s light is written.' }];
+    let measured = body.measured && typeof body.measured === 'object' ? body.measured : null;
+    if (!measured && measureDepth) { try { measured = await measureDepth(user, analysis, ctx0); } catch (error) { log?.warn?.(`depth: ${error.message}`); } }
+    const map = resolveShot(analysis, plan, { look: body.look, userText: typed, family: memo.id, priorScene: prior, measured });
+    if (!plan) { map.writerView.style.parameters = Object.fromEntries(Object.entries(director.styleParameters).map(([k, v]) => [k, v.value])); }
+    map.warnings.unshift(...warnings0);
+    finishMap(map, merged, director, analysis);
+    mark('D', d0);
+
+    // E — writer, F — checks; hard problems are never returned.
+    const view = JSON.stringify({ ...map.writerView, requiredTags: tags.map((t) => `@${t}`) }, null, 2);
+    const check = (out) => {
+      if (!out?.prompt) return { hard: ['no JSON answer'], soft: [] };
+      const base = validateWritten(out.prompt, map, { tags });
+      const extra = validateCrew(out.prompt, map, { userText: typed });
+      return { hard: [...base.filter(isHardProblem), ...extra.hard], soft: [...base.filter((p) => !isHardProblem(p)), ...extra.soft] };
+    };
+    const e0 = Date.now();
+    const write = (notes = '') => call('E', writerPrompt({ modelName, family: memo.id, notes }), `WRITER VIEW (data):\n${view}`, 'adapt-prompt', [], 4000);
+    let rw = await write();
+    let outW = parseWriter(rw.text);
+    let res = check(outW);
+    mark('E', e0);
+    if (res.hard.length || res.soft.length) {
+      const r0 = Date.now();
+      const rw2 = await write([...res.hard, ...res.soft].join('; '));
+      const out2 = parseWriter(rw2.text);
+      const res2 = check(out2);
+      const score = (x) => x.hard.length * 10 + x.soft.length;
+      if (out2 && score(res2) < score(res)) { outW = out2; res = res2; rw = rw2; }
+      mark('rewrite', r0);
+    }
+    timings.critical = Date.now() - t0;
+    timings.queue = queue;
+    const crewInfo = { ...map.crew, audits: { C1: c1?.audit || null, C2: c2?.audit || null, C3: c3?.audit || null, C4: c4?.audit || null }, intent: director.intent };
+    if (res.hard.length) fail(`the written prompt broke a hard rule: ${res.hard[0]}`, { problems: res.hard, crew: crewInfo });
+    const lostW = tags.filter((t) => !tagsIn(outW.prompt).includes(t));
+    const d = map.debug;
+    return {
+      prompt: outW.prompt.trim(), changes: outW.changes, lostTags: lostW.map((t) => `@${t}`), leftOut: outW.leftOut || [],
+      missing: Array.isArray(outW.missing) ? outW.missing : null,
+      ...(map.lightScheme ? { lightScheme: map.lightScheme } : {}),
+      imagesSeen: need.length, surveys: surveys.length, ...(imagesNote ? { imagesNote } : {}),
+      format: 'text', memo: { id: memo.id, name: memo.name, generic: memo.generic, blocks: memo.blocks },
+      optics: { shot_map: 'resolved', shot: d.shot, focal: d.f, aperture: d.n, focus: map.writerView.focus.mode },
+      shotMap: { status: plan ? 'resolved' : 'reduced', version: 'crew/3.1', conflicts: map.conflicts, warnings: map.warnings, problems: res.soft, scene: map.sceneMap, debug: d, measured: Boolean(measured),
+        plan: { intent: director.intent, styles: director.styles, styleParameters: director.styleParameters }, crew: crewInfo, timings,
+        ...(body.debug === true ? { raw: { surveys: surveyJson, analysis, director, brief, c1, c2, c3, c4, merged, writerView: map.writerView } } : {}) },
+      llm: rw.model, costUsd: costKnown ? Math.round(cost * 1e6) / 1e6 : null, ms: timings.critical,
+    };
+  }
+
   async function adapt(user, body = {}) {
     const typed = String(body.prompt || '').trim();
     if (!typed) throw new AdaptError('Write a prompt first.');
@@ -254,92 +437,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     let shotMapFallback = null;
     const addCost = (res) => { if (res?.costUsd == null) costKnown = false; else preCost += res.costUsd; preMs += res?.ms ?? 0; };
     if (body.look && shotMapApplies({ family: memo.id, kind, direction: dirOk, json, mode: ctx0.mode, text: typed })) {
-      const prior = ctx0.sceneMap && typeof ctx0.sceneMap === 'object' ? ctx0.sceneMap : null;
-      const { optics: _o, ...ctxA } = ctx;
-      const aMsg = `PROMPT:\n${prompt}\n\nCONTEXT (data):\n${JSON.stringify(contextBlock(ctxA, tags, false), null, 2)}${prior ? `\n\nSCENE MAP FROM THE PREVIOUS SHOT (data):\n${JSON.stringify(prior)}` : ''}`;
-      const call = (system, msg, purpose, imgs = [], maxTokens = 8000) => llm.chat(user, { model: body.llm || undefined, system, prompt: msg, purpose, maxTokens, temperature: 0.2, ...(imgs.length ? { images: imgs } : {}) });
-      let ra;
-      if (!images.length) ra = await call(analysisPrompt({ modelName, priorScene: Boolean(prior) }), aMsg, 'adapt-shot-analysis');
-      else {
-        try { ra = await call(analysisPrompt({ modelName, priorScene: Boolean(prior) }), aMsg, 'adapt-shot-analysis', images); } catch (error) {
-          if (!error?.beforeSend) throw error;
-          images = [];
-          imagesNote = 'The pictures could not be sent: the place and objects are described by their names only.';
-          ra = await call(analysisPrompt({ modelName, priorScene: Boolean(prior) }), aMsg, 'adapt-shot-analysis');
-        }
-      }
-      addCost(ra);
-      let analysis = null;
-      try { analysis = normalizeAnalysis(strictJson(ra.text)); } catch (error) {
-        if (!(error instanceof ShotMapError)) throw error;
-        // Once more with the reason (no pictures: they were read already), then the one-pass path, said in shotMap.
-        const ra2 = await call(analysisPrompt({ modelName, priorScene: Boolean(prior) }), `${aMsg}\n\n(Your previous answer was refused: ${clean(error.message, 160)}. Answer with the full JSON.)`, 'adapt-shot-analysis');
-        addCost(ra2);
-        try { analysis = normalizeAnalysis(strictJson(ra2.text)); } catch (error2) {
-          if (!(error2 instanceof ShotMapError)) throw error2;
-          shotMapFallback = clean(error2.message, 160);
-          log?.warn?.(`shot map fell back: ${shotMapFallback}`);
-        }
-      }
-      if (analysis) {
-        // Roles the person set in the studio are locked: Astra cannot relabel a wardrobe, place or background piece.
-        const setRoles = Object.fromEntries((Array.isArray(ctx0.tags) ? ctx0.tags : []).filter((t) => ROLES.includes(t?.role)).map((t) => [`@${String(t.tag).toLowerCase()}`, t.role]));
-        for (const [tag, role] of Object.entries(cleanRoles(ctx0.roles))) if (ROLES.includes(role)) setRoles[tag] = role;
-        for (const r of analysis.scene.references) { const want = setRoles[r.tag.toLowerCase()]; if (want) r.role = want; }
-        if (prior) mergePriorScene(analysis, prior);
-      }
-      if (analysis) {
-        const lk = cleanLook(body.look) || {};
-        const panel = { genre: lk.genre || null, era: lk.era || null, palette: lk.palette || null, light: lk.light || null };
-        const pMsg = `SCENE AND SHOT (data):\n${JSON.stringify({ scene: analysis.scene, shot: analysis.shot, authorFacts: analysis.facts })}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}`;
-        const rp = await call(planPrompt({ modelName, director: dirOk ? directorLayer(dirOk, [typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n')) : '' }), pMsg, 'adapt-shot-plan', [], 6000);
-        addCost(rp);
-        let plan = null;
-        const warnings0 = [];
-        try { plan = normalizePlan(strictJson(rp.text), analysis); } catch (error) {
-          if (!(error instanceof ShotMapError)) throw error;
-          warnings0.push({ id: 'reduced-plan', note: `The light plan was unusable (${clean(error.message, 80)}): only the author's light is written.` });
-        }
-        // Measured depth of the place pictures (MoGe-2 on the server, shot-map-v2.md §10): a hook; none → Astra's layers.
-        let measured = body.measured && typeof body.measured === 'object' ? body.measured : null;
-        if (!measured && measureDepth) { try { measured = await measureDepth(user, analysis, ctx0); } catch (error) { log?.warn?.(`depth: ${error.message}`); } }
-        const map = resolveShot(analysis, plan, { look: body.look, userText: typed, family: memo.id, priorScene: prior, measured });
-        map.warnings.unshift(...warnings0);
-        const view = JSON.stringify({ ...map.writerView, requiredTags: tags.map((t) => `@${t}`) }, null, 2);
-        const write = (notes = '') => call(writerPrompt({ modelName, family: memo.id, notes }), `WRITER VIEW (data):\n${view}`, 'adapt-prompt', [], 4000);
-        let rw = await write();
-        addCost(rw);
-        let outW = parseWriter(rw.text);
-        let problems = outW ? validateWritten(outW.prompt, map, { tags }) : ['no JSON answer'];
-        // One more writing pass on the same map when the check found problems (a deliberate second call, not a retry
-        // after a provider error).
-        if (problems.length) {
-          const rw2 = await write(problems.join('; '));
-          addCost(rw2);
-          const out2 = parseWriter(rw2.text);
-          const p2 = out2 ? validateWritten(out2.prompt, map, { tags }) : ['no JSON answer'];
-          if (out2 && p2.length < problems.length) { outW = out2; problems = p2; rw = rw2; }
-        }
-        if (!outW?.prompt) throw new AdaptError('The text model returned nothing usable. Try again or pick another text model.', 424);
-        const lostW = tags.filter((t) => !tagsIn(outW.prompt).includes(t));
-        const d = map.debug;
-        return {
-          prompt: outW.prompt.trim(),
-          changes: outW.changes,
-          lostTags: lostW.map((t) => `@${t}`),
-          leftOut: outW.leftOut || [],
-          missing: Array.isArray(outW.missing) ? outW.missing : null,
-          ...(map.lightScheme ? { lightScheme: map.lightScheme } : {}),
-          imagesSeen: images.length,
-          ...(imagesNote ? { imagesNote } : {}),
-          format: 'text',
-          memo: { id: memo.id, name: memo.name, generic: memo.generic, blocks: memo.blocks },
-          // The studio keeps this in meta.directed: the engine then adds no focus of its own (app.js).
-          optics: { shot_map: 'resolved', shot: d.shot, focal: d.f, aperture: d.n, focus: map.writerView.focus.mode },
-          shotMap: { status: plan ? 'resolved' : 'reduced', conflicts: map.conflicts, warnings: map.warnings, problems, scene: map.sceneMap, debug: d, measured: Boolean(measured), plan: plan ? { intent: plan.intent, styles: plan.styles, styleParameters: plan.styleParameters } : null, ...(body.debug === true ? { raw: { analysis, plan, writerView: map.writerView } } : {}) },
-          llm: rw.model, costUsd: costKnown ? Math.round(preCost * 1e6) / 1e6 : null, ms: preMs,
-        };
-      }
+      // Crew v3.1 (crew-spec-v3.md): no legacy fallback — a crew failure is a clear error, never an unchecked prompt.
+      return crewAdapt({ user, body, typed, memo, modelName, ctx, ctx0, tags, images, imagesNote, dirOk });
     }
     let r = await ask();
     let out = parseAnswer(r.text);
@@ -401,5 +500,5 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     return memo ? { id: memo.id, name: memo.name, generic: memo.generic, sources: memo.sources, body: memo.body } : null;
   }
 
-  return { adapt, notes, memoFor, list: () => fresh().map(({ id, name, kind, generic }) => ({ id, name, kind, generic })) };
+  return { adapt, prepare, notes, memoFor, list: () => fresh().map(({ id, name, kind, generic }) => ({ id, name, kind, generic })) };
 }

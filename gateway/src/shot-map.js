@@ -65,9 +65,25 @@ export const LAYER_WORDS = {
   sharp: 'sharp and clearly readable',
   slight: 'only slightly soft, clearly readable',
   soft: 'clearly soft: the larger shapes still read, small details do not',
-  strong: 'soft blurry shapes of their own colours; details unreadable',
-  dissolved: 'melted into smooth soft shapes of their own colours, nothing readable',
+  // Behind the focus a heavy blur is a wash of colour, not a list of things: naming the shelves, plants and cups made
+  // Seedance draw them (edge 3.9 px against 7 px physics); "a smooth wash" gave 7.3–7.9 px (12.40, café A).
+  strong: 'a smooth wash of their own colours; no edges or small shapes can be made out',
+  dissolved: 'a smooth wash of their own colours; no shapes or edges can be made out',
 };
+// In front of the focus a heavy blur stays a thing: "melted… nothing readable" erased the man at the lens in both
+// versions; "out of focus, a large soft shape" with its visible part and size drew him (12.40, corridor C).
+export const FRONT_WORDS = {
+  sharp: 'sharp and clearly readable',
+  slight: 'only slightly soft',
+  soft: 'out of focus, soft',
+  strong: 'out of focus, a large soft shape of its own colours',
+  dissolved: 'out of focus, a large soft shape of its own colours',
+};
+// How much of the frame width a thing at the lens fills, in words.
+export const shareWords = (x) => (x == null ? null : x >= 0.45 ? 'about half of the frame' : x >= 0.28 ? 'about a third of the frame' : x >= 0.18 ? 'about a quarter of the frame' : 'a small part of the frame');
+// A place picture seen from the other side: its layout and openings would come back (windows in the reverse, 12.36,
+// 12.40), so it gives only materials and colours.
+const MATERIAL_RE = /colou?r|material|wood|plaster|brick|stone|metal|fabric|tile|concrete|marble|paint|finish|texture|tone|palette|trim|surface/i;
 const EMITTER_WORDS = {
   small: { sharp: 'lit, crisp, its own shape clear', slight: 'lit, a little soft', soft: 'a soft glowing disc', strong: 'a large soft glowing disc', dissolved: 'a large soft glowing disc' },
   area: { sharp: 'a bright shape with clear edges', slight: 'a bright shape, slightly soft', soft: 'a soft bright patch', strong: 'a soft glowing area without edges', dissolved: 'a soft glowing area without edges' },
@@ -132,7 +148,8 @@ export function normalizeAnalysis(a) {
     return {
       entityId: id, presence: pick(s?.presence, PRESENCE, 'allowed'), frameState: pick(s?.frameState, FRAME_STATES, 'unknown'),
       screenRegion: pick(s?.screenRegion, REGIONS, null), depthLayer: pick(s?.depthLayer, LAYERS, null), depthRangeM: range(s?.depthRangeM),
-      readability: pick(s?.readability, READABILITY, null), faceOrientation: str(s?.faceOrientation, 30) || null, frameShare: num(s?.frameShare),
+      readability: pick(s?.readability, READABILITY, null), faceOrientation: str(s?.faceOrientation, 30) || null,
+      frameShare: (() => { const v = num(s?.frameShare); return v != null && v > 0 && v <= 1 ? v : null; })(), visiblePart: str(s?.visiblePart, 80) || null,
     };
   });
   const f = shot.focus && typeof shot.focus === 'object' ? shot.focus : {};
@@ -471,11 +488,17 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const layers = [];
   for (const x of visible.slice().sort((a, b) => mid(a.z) - mid(b.z))) {
     if (x.e.id === framedId || x.e.id === targetId || emitterEntity.has(x.e.id)) continue;
-    const where = x.z[1] < F ? 'in front of the focus, between it and the camera' : x.z[0] > F ? 'behind the focus' : 'at the focus';
-    const looks = x.request ? LAYER_WORDS[x.request] : null;
+    const front = x.z[1] < F;
+    const where = front ? 'in front of the focus, between it and the camera' : x.z[0] > F ? 'behind the focus' : 'at the focus';
+    const looks = x.request ? (front ? FRONT_WORDS : LAYER_WORDS)[x.request] : null;
+    // A person or an animal at the lens is said in Subject too, with its visible part and size, and it stays in the
+    // frame for the whole clip; such a layer is never merged with others.
+    const alive = front && ['person', 'animal'].includes(x.e.kind);
+    const extra = front ? { ...(x.s?.visiblePart ? { visiblePart: x.s.visiblePart } : {}), ...(shareWords(x.s?.frameShare) ? { share: shareWords(x.s.frameShare) } : {}), ...(x.s?.faceOrientation ? { facing: x.s.faceOrientation } : {}), ...(alive ? { alive: true } : {}) } : {};
+    const byColour = !front && x.z[0] > F && LEVEL_RANK[x.request] >= 3;
     const last = layers[layers.length - 1];
-    if (last && last.where === where && last.looks === looks && !x.mixed && !last.note) last.names.push(x.e.name);
-    else layers.push({ names: [x.e.name], where, ...(x.s?.screenRegion ? { region: x.s.screenRegion } : {}), looks, ...(x.mixed ? { note: 'it crosses the focus: the part at the focus is sharp, its nearer and farther parts soften' } : {}) });
+    if (last && !alive && !last.alive && !Object.keys(extra).length && last.where === where && last.looks === looks && !x.mixed && !last.note) last.names.push(x.e.name);
+    else layers.push({ names: [x.e.name], where, ...(x.s?.screenRegion ? { region: x.s.screenRegion } : {}), looks, ...extra, ...(byColour ? { byColour: true } : {}), ...(x.mixed ? { note: 'it crosses the focus: the part at the focus is sharp, its nearer and farther parts soften' } : {}) });
   }
   const visibleEmitters = [];
   for (const m of A.scene.emitters) {
@@ -496,11 +519,31 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   else if (n) focusSentence = `${n <= 2 ? 'Aperture wide open, thin focus' : n <= 4 ? 'Shallow focus' : 'Natural depth of field'}: ${targetName} is sharp${surface}${allStrong ? '; background details unreadable' : ''}.`;
   else focusSentence = `${targetName[0].toUpperCase()}${targetName.slice(1)} is in sharp focus${surface}.`;
   const userTimeOrLight = A.facts.some((x) => x.block === 'light') || /\b(?:night|evening|dusk|dawn|morning|noon|midday|afternoon|sunset|sunrise|golden hour)\b/i.test(userText);
+  // The camera looks at the place from the other side of its picture (a reverse): more than 110° between the views.
+  const framedPos = scenePos(framed.sceneCoord);
+  const turnedFrom = (r) => {
+    if (!r.view?.from?.bearing || !r.view.lookAt) return false;
+    const a = scenePos(r.view.from); const b = scenePos({ bearing: r.view.lookAt, radius: 'mid' });
+    const pv = [b[0] - a[0], b[1] - a[1]];
+    if (Math.hypot(...pv) < 1e-6) return false;
+    return Math.abs(wrap(angleOf(viewOf(camCoord, framedPos)) - angleOf(pv))) > 110;
+  };
+  const turned = A.scene.references.some((r) => r.role === 'place' && turnedFrom(r));
   const references = A.scene.references.map((r) => {
     if (r.role === 'place' || r.role === 'background-piece') {
       const ex = new Set([...r.excludes, 'its people', 'its camera angle', 'its depth of field']);
       if (userTimeOrLight) ex.add('its light and time of day');
-      return { tag: r.tag, role: r.role, contributes: r.contributes.length ? r.contributes : ['layout', 'materials', 'colours'], excludes: [...ex], ...(r.placement ? { placement: r.placement } : {}) };
+      let contributes = r.contributes.length ? r.contributes : ['layout', 'materials', 'colours'];
+      // A reverse, or a background that is only a wash of colour: the picture gives materials and colours, not the
+      // things and layout that would come back sharp or on the wrong side (12.40).
+      const onlyLook = (r.role === 'place' && turnedFrom(r)) || (allStrong && r.role === 'place');
+      if (onlyLook) {
+        const kept = contributes.filter((c) => MATERIAL_RE.test(c));
+        contributes = kept.length ? kept : ['materials', 'colours'];
+        ex.add('its layout');
+        if (turnedFrom(r)) ex.add('what its own camera sees');
+      }
+      return { tag: r.tag, role: r.role, contributes, excludes: [...ex], ...(r.placement ? { placement: r.placement } : {}) };
     }
     return { tag: r.tag, role: r.role, contributes: r.contributes, excludes: r.excludes };
   });
@@ -519,7 +562,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     sceneFacts: factsFor(['scene']),
     // The author's own light, framing and camera words: written even when the light plan failed (Codex x105).
     authorLight: factsFor(['light']), authorFraming: factsFor(['framing', 'camera', 'focus']),
-    frame: { shot, edges: shot && person ? shotFraming(shot, family) : null, height: A.shot.camera.height, angle: A.shot.camera.angle, behavior: A.shot.camera.behavior, framedSubject: framed.name, region: shotOf.get(framedId)?.screenRegion || null },
+    frame: { shot, edges: shot && person ? shotFraming(shot, family) : null, height: A.shot.camera.height, angle: A.shot.camera.angle, behavior: A.shot.camera.behavior, framedSubject: framed.name, region: shotOf.get(framedId)?.screenRegion || null, ...(turned ? { turned: true } : {}) },
     focus: { target: targetName, mode: mode.startsWith('deep') ? 'deep' : 'fixed', sentence: focusSentence },
     layers, visibleEmitters, lightingResults,
     atmosphere: P.atmosphere.policy !== 'none' ? P.atmosphere.result || P.atmosphere.policy : null,

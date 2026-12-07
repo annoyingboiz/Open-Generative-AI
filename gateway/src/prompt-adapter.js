@@ -65,7 +65,7 @@ export function loadMemos(dir = DIR) {
   return out;
 }
 
-export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => null, measureDepth = null, surveyCache = null, crewModels = {} }) {
+export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => null, measureDepth = null, surveyCache = null, crewModels = {}, crewSurveys = false, crewEffort = {} }) {
   let memos = loadMemos(dir);
   let loadedAt = Date.now();
   // Edited notes are picked up without a restart (checked at most once a minute).
@@ -234,8 +234,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     let cost = 0;
     let costKnown = true;
     const addCost = (node, res) => { if (res?.costUsd == null) costKnown = false; else cost += res.costUsd; nodeQueue[node] = (nodeQueue[node] || 0) + (res?.queueMs || 0); };
+    // Reasoning effort per node: the server's setting; a debug request may try others (dry runs, no redeploy).
+    const effortOf = (node) => (body.debug === true && body.crewEffort && typeof body.crewEffort === 'object' && typeof body.crewEffort[node] === 'string' ? body.crewEffort[node] : crewEffort[node]) || null;
     const resolvedLlm = body.llm || (llm.quickList ? (await llm.quickList(user).catch(() => null))?.default : null) || '';
-    const call = (node, system, msg, purpose, imgs = [], maxTokens = 8000) => llm.chat(user, { model: modelFor(node, body) || resolvedLlm || undefined, system, prompt: msg, purpose, maxTokens, temperature: 0.2, deadline, ...(imgs.length ? { images: imgs } : {}) }).then((r) => { addCost(node, r); return r; });
+    const call = (node, system, msg, purpose, imgs = [], maxTokens = 8000) => llm.chat(user, { model: modelFor(node, body) || resolvedLlm || undefined, system, prompt: msg, purpose, maxTokens, temperature: 0.2, deadline, ...(effortOf(node) ? { reasoningEffort: effortOf(node) } : {}), ...(imgs.length ? { images: imgs } : {}) }).then((r) => { addCost(node, r); return r; });
     // One deliberate retry for a refused answer (schema), with the same pictures; a provider error after sending is
     // never repeated.
     const twice = async (node, system, msg, purpose, norm, imgs = [], maxTokens = 8000) => {
@@ -251,7 +253,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // A — surveys (cached; missing ones now, in parallel).
     const pics = pictureTags(ctx0, images);
     let surveys = [];
-    if (pics.length) {
+    // Surveys only pay off when made before the button (Denis 7.12: no work on upload), so by default the director
+    // reads the pictures itself in one pass (crewSurveys=true brings the survey step back).
+    if (pics.length && crewSurveys) {
       const a = Date.now();
       surveys = await Promise.all(pics.map((p) => surveyOne(user, p, { llmId: modelFor('A', body) || resolvedLlm, deadline }).then((r) => ({ ...p, survey: r.value, cached: r.cached }), (e) => { log?.warn?.(`crew survey ${p.tag}: ${e.message}`); return { ...p, survey: null }; })));
       mark('A', a);
@@ -265,7 +269,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const { optics: _o, ...ctxA } = ctx;
     const surveyJson = surveys.filter((x) => x.survey).map((x) => x.survey);
     const bMsg = () => `PROMPT:\n${typed}\n\nCONTEXT (data):\n${JSON.stringify(contextBlock(ctxA, tags, false), null, 2)}${prior ? `\n\nSCENE MAP FROM THE PREVIOUS SHOT (data):\n${JSON.stringify(prior)}` : ''}\n\nPICTURE SURVEYS (data):\n${JSON.stringify(surveyJson)}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}${crewHits.some((h) => h.ambiguous) ? `\n\nCREW WORDS, ambiguous (data):\n${JSON.stringify(crewHits.filter((h) => h.ambiguous).map((h) => ({ term: h.term, said: h.alias })))}` : ''}`;
-    let need = picturesNeeded(surveys);
+    let need = crewSurveys ? picturesNeeded(surveys) : pics.map((p) => p.tag);
     const urlOf = (tag) => pics.find((p) => p.tag.toLowerCase() === String(tag).toLowerCase())?.url;
     let raw;
     let analysis;

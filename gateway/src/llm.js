@@ -412,7 +412,7 @@ export function createLlm({ db, providers, generations, config, log, chatgpt = n
       out = source === 'local'
         ? await callLocal(model, msgs, images, { maxTokens, temperature })
         : source === 'chatgpt'
-          ? await chatgpt.chat(user, { model, msgs, images, deadline: Number(body.deadline) || null, maxOutputTokens: Number(body.maxOutputTokens) || null }).catch((error) => { throw new LlmError(error.message, error.status || 424); })
+          ? await chatgpt.chat(user, { model, msgs, images, deadline: Number(body.deadline) || null, maxOutputTokens: Number(body.maxOutputTokens) || null, reasoningEffort: ['minimal', 'low', 'medium', 'high'].includes(body.reasoningEffort) ? body.reasoningEffort : null }).catch((error) => { throw new LlmError(error.message, error.status || 424); })
           : await callOpenAiStyle(source, model, msgs, images, { maxTokens, temperature });
       const costUsd = costOf(price, out.usage);
       const ms = Date.now() - started;

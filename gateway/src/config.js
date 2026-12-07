@@ -46,4 +46,7 @@ export const config = {
   chatgptConcurrency: Number(env.DZ_CHATGPT_CONCURRENCY) || 4,
   // Text model per crew node (empty = the model the request names): DZ_CREW_MODEL_C2=chatgpt:… etc.
   crewModels: Object.fromEntries(['A', 'B', 'C1', 'C2', 'C3', 'C4', 'E'].map((k) => [k, env[`DZ_CREW_MODEL_${k}`] || ''])),
+  // Reasoning effort per crew node (minimal|low|medium|high; empty = the model's own). Speed lever (crew 7.12 dry run).
+  crewEffort: Object.fromEntries(['A', 'B', 'C1', 'C2', 'C3', 'C4', 'E'].map((k) => [k, env[`DZ_CREW_EFFORT_${k}`] || ''])),
+  crewSurveys: env.DZ_CREW_SURVEYS === '1',
 };

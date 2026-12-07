@@ -25,7 +25,7 @@ import { elevenlabs, configureElevenlabsFiles, toSrt } from './providers/elevenl
 import { ProviderHttpError } from './providers/http.js';
 import { validateProxyUrl } from './providers/http.js';
 import { loginPage, setupPage } from './pages.js';
-import { createStorage, sendFile, isAllowedUploadMime } from './storage.js';
+import { newId, createStorage, sendFile, isAllowedUploadMime } from './storage.js';
 import { createCatalog, DEFAULT_RECOMMENDED, ADMIN_ONLY } from './catalog/index.js';
 import { createChanges } from './catalog/changes.js';
 import { createGenerations, GenerationError } from './generations.js';
@@ -253,9 +253,11 @@ export async function buildApp(config, { logger = true } = {}) {
   const llm = createLlm({ db, providers, generations, config, log: app.log, chatgpt });
   const familyNames = () => new Map(catalog.families().map((f) => [f.key, f.name]));
   const adapter = createPromptAdapter({ llm, log: app.log, familyName: (key) => familyNames().get(key) || null,
-    surveyCache: createSurveyCache({ dir: path.join(config.dataDir, 'crew-surveys') }), crewModels: config.crewModels || {} });
+    surveyCache: createSurveyCache({ dir: path.join(config.dataDir, 'crew-surveys') }), crewModels: config.crewModels || {},
+    crewSurveys: config.crewSurveys === true, crewEffort: config.crewEffort || {} });
   // Adapting costs a text-model call: at most 2 at once and 20 a minute per person.
   const adaptLoad = new Map(); // userId -> { running, times[] }
+  const adaptJobs = new Map(); // job id -> { user, at, status, result, error } (async Adapt, 15 minutes)
   const director = createDirector({ llm, adapter, familyName: (key) => familyNames().get(key) || null });
   const filmSort = createFilmSort({ llm });
   const assistants = createAssistants({ db, projects, generations, llm, adapter, log: app.log });
@@ -498,10 +500,29 @@ export async function buildApp(config, { logger = true } = {}) {
     load.running += 1;
     load.times.push(Date.now());
     adaptLoad.set(req.user.id, load);
+    // A long Auto-direct (crew passes) outlives a proxy's ~100 s limit: async:true answers at once with a job id to poll.
+    if (req.body?.async === true) {
+      const id = newId('adj');
+      const job = { user: req.user.id, at: Date.now(), status: 'running', result: null, error: null };
+      adaptJobs.set(id, job);
+      adapter.adapt(req.user, req.body || {}).then((r) => { job.status = 'done'; job.result = r; }, (error) => {
+        job.status = 'error';
+        job.error = error instanceof AdaptError ? { status: error.status, error: error.message, ...(error.details ? { details: error.details } : {}) } : { status: error.status || 424, error: String(error.message || error).slice(0, 300) };
+      }).finally(() => { load.running -= 1; });
+      for (const [k, j] of adaptJobs) if (Date.now() - j.at > 15 * 60_000) adaptJobs.delete(k);
+      return reply.code(202).send({ job: id });
+    }
     try { return await adapter.adapt(req.user, req.body || {}); } catch (error) {
       if (error instanceof AdaptError) return reply.code(error.status).send({ error: error.message, ...(error.details ? { details: error.details } : {}) });
       return llmError(reply, error);
     } finally { load.running -= 1; }
+  });
+  app.get('/dz/api/prompt/adapt/job/:id', async (req, reply) => {
+    const job = adaptJobs.get(String(req.params.id));
+    if (!job || job.user !== req.user.id) return reply.code(404).send({ error: 'No such Adapt job.' });
+    if (job.status === 'running') return { status: 'running', ms: Date.now() - job.at };
+    if (job.status === 'done') return { status: 'done', result: job.result };
+    return reply.code(job.error.status || 424).send({ status: 'error', ...job.error });
   });
   app.get('/dz/api/prompt/notes', async (req, reply) => {
     reply.header('cache-control', 'private, no-store');

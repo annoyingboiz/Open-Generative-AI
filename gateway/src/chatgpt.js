@@ -429,7 +429,7 @@ export function createChatGpt({ db, masterKey, config, log }) {
   // One answer through the Responses API (streamed; only response.completed is success).
   // deadline: epoch ms for this call (queue + answer); maxTokens: a protective output cap.
   // maxOutputTokens: only when a caller asks for a hard cap (it counts reasoning too); maxTokens is not used here.
-  async function chat(user, { model, msgs, images = [], deadline = null, maxOutputTokens = null }) {
+  async function chat(user, { model, msgs, images = [], deadline = null, maxOutputTokens = null, reasoningEffort = null }) {
     const rec = recordFor(user);
     if (!rec) throw new ChatGptError('Connect your ChatGPT in Settings first.', 409);
     if (rec.c.lost) throw new ChatGptError('Your ChatGPT connection has expired or was revoked. Reconnect it in Settings.', 409);
@@ -439,9 +439,10 @@ export function createChatGpt({ db, masterKey, config, log }) {
     let waited = 0;
     // While waiting out a 429 the slot goes to the next call in line, and is taken again afterwards.
     const pause = async (ms) => { giveSlot(rec.key); await new Promise((res) => setTimeout(res, ms)); const q0 = Date.now(); await takeSlot(rec.key, deadline); waited += Date.now() - q0; };
-    try { const out = await answer(rec, { model, msgs, images, deadline, maxOutputTokens: maxOutputTokens || null, pause }); return { ...out, queueMs: queueMs + waited }; } finally { giveSlot(rec.key); }
+    try { const out = await answer(rec, { model, msgs, images, deadline, maxOutputTokens: maxOutputTokens || null, reasoningEffort: noEffort.has(model) ? null : reasoningEffort, pause }); return { ...out, queueMs: queueMs + waited }; } finally { giveSlot(rec.key); }
   }
-  async function answer(rec, { model, msgs, images, deadline, maxOutputTokens, pause }) {
+  const noEffort = new Set(); // models that refused a reasoning effort (asked once, then never again)
+  async function answer(rec, { model, msgs, images, deadline, maxOutputTokens, reasoningEffort, pause }) {
     const instructions = msgs.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n') || undefined;
     const input = msgs.filter((m) => m.role !== 'system').map((m, i, all) => {
       const last = i === all.length - 1 && m.role === 'user';
@@ -449,7 +450,9 @@ export function createChatGpt({ db, masterKey, config, log }) {
       if (last) for (const img of images) parts.push({ type: 'input_image', image_url: `data:${img.mime};base64,${img.b64}` });
       return { role: m.role, content: parts };
     });
-    const payload = JSON.stringify({ model, input, ...(instructions ? { instructions } : {}), store: false, stream: true, ...(maxOutputTokens ? { max_output_tokens: maxOutputTokens } : {}) });
+    let effort = reasoningEffort;
+    const payloadOf = () => JSON.stringify({ model, input, ...(instructions ? { instructions } : {}), store: false, stream: true, ...(maxOutputTokens ? { max_output_tokens: maxOutputTokens } : {}), ...(effort ? { reasoning: { effort } } : {}) });
+    let payload = payloadOf();
     let r;
     let usedToken = null;
     let refreshed = false;
@@ -467,6 +470,12 @@ export function createChatGpt({ db, masterKey, config, log }) {
         body: payload,
       });
       if (r.status === 401 && !refreshed) { refreshed = true; await r.body?.cancel?.().catch?.(() => {}); continue; }
+      // A model that does not take a reasoning effort refuses before answering: once more without it.
+      if (r.status === 400 && effort) {
+        const text = await r.text().catch(() => '');
+        if (/reasoning|effort/i.test(text)) { noEffort.add(model); effort = null; payload = payloadOf(); continue; }
+        throw inferenceError(400, (() => { try { return JSON.parse(text)?.error?.code || ''; } catch { return ''; } })(), (() => { try { return JSON.parse(text)?.error?.message || ''; } catch { return text.slice(0, 200); } })());
+      }
       // Refused before any answer was made: waiting the time it asks is safe, within this call's deadline.
       if (r.status === 429 && limited < 2) {
         const h = r.headers.get('retry-after');

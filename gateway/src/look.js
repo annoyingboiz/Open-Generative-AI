@@ -326,10 +326,13 @@ export function placeTagOf(text, roles = {}) {
 // Frame edges of a shot size without its name ("Top edge … bottom edge at mid-chest."): added to a framing line that
 // names the shot but not where the frame ends (6.12, comparison 12.04: "head-and-shoulders close-up" alone came out
 // waist-up in about 5 of 9 clips; with the edges the close-ups of 11.93 held).
-export const shotEdges = (id) => {
-  const t = SHOTS.find((x) => x.id === id)?.framing || '';
-  return t.replace(/^[^.]+\.\s*/, '');
-};
+// Seedance only (12.28): "Head-and-shoulders … bottom edge at mid-chest" came out chest-up or wider (12.24: 4 of 4; with
+// the edges moved to the first line or said as a visible result: the same). Written one step tighter — "Close-up", the
+// frame ending just below the shoulders — it gave head and shoulders (2 of 2): Seedance follows the size words
+// literally, and the blur words widen the shot (stage 16). Kling keeps the common ladder (measured separately).
+const SEEDANCE_SHOTS = { 'head-shoulders': { name: 'close-up', framing: 'Close-up. Top edge of the frame at the top of the hair, bottom edge just below the shoulders.' } };
+export const shotFraming = (id, family = null) => (family === 'seedance' && SEEDANCE_SHOTS[id]?.framing) || SHOTS.find((x) => x.id === id)?.framing || '';
+export const shotEdges = (id, family = null) => shotFraming(id, family).replace(/^[^.]+\.\s*/, '');
 // A framing text that already says where the frame ends: ours is not added.
 // "Fills the frame" alone is not an edge: it is the line that came out waist-up in 12.04.
 // (Dry run 7.12: "the counter edge runs level across the bottom of the frame at her waist" read as an edge — it is not.)
@@ -411,7 +414,7 @@ export function opticsBrief(look, userText = '', family = null) {
   const authorShot = shotFromText(userText);
   const shot = l.shot || authorShot || (l.focal && subject === 'person' ? FOCAL_SHOT[l.focal] : null) || 'waist';
   const out = { shot_size: SHOTS.find((x) => x.id === shot)?.label || shot };
-  if (!authorShot && !l.shot && l.focal && subject === 'person') out.shot_frame = SHOTS.find((x) => x.id === shot)?.framing;
+  if (!authorShot && !l.shot && l.focal && subject === 'person') out.shot_frame = shotFraming(shot, 'seedance');
   if (l.focal) out.camera_distance = metres(cameraDistance({ focal: l.focal, shot, camera: cam?.id || 'modern' }));
   if (ap) {
     const level = modelLevel(dofLevel(blurShare({ focal: l.focal || 35, n: ap.n, shot, camera: cam?.id || 'modern' })));
@@ -761,7 +764,7 @@ export function renderLook(prompt, look, { kind = 'video', memo = null, framed =
         const fKey = Object.keys(out).find((x) => x.toLowerCase() === 'framing');
         let edges = null;
         if (fKey && typeof out[fKey] === 'string' && rule.framing) {
-          edges = framingEdges(out[fKey], look);
+          edges = framingEdges(out[fKey], look, family);
           if (edges?.swap) out[fKey] = out[fKey].replace(edges.swap.from, edges.swap.to);
           if (edges) out[fKey] = `${out[fKey].trim().replace(/[.;,\s]+$/, '')}. ${edges.text}`;
         }
@@ -876,7 +879,7 @@ export function lookBlocks(look, { family = null, framing = false, framed = fals
     const subject = look.subject || 'person';
     const shot = look.shot || (on && look.focal && subject === 'person' ? FOCAL_SHOT[look.focal] : null);
     const objShot = !look.shot && on && look.focal && subject === 'object' ? FOCAL_OBJECT[look.focal] : null;
-    if (framing && shot) b.FRAMING.push(SHOTS.find((x) => x.id === shot)?.framing);
+    if (framing && shot) b.FRAMING.push(shotFraming(shot, family));
     if (framing && objShot) b.FRAMING.push(OBJECT_SHOTS.find((x) => x.id === objShot)?.framing);
     // Perspective (lexicon v1) rides in FRAMING, so the user's own FRAMING replaces it, and only when the
     // shot size comes from the focal length too: an explicit shot size can contradict it (Codex x81).
@@ -950,7 +953,7 @@ function labeledLook(text, look, opts) {
     // it leaves out (6.12): the frame edges of the shot size and each missing part of the focus wording.
     if (label === 'FRAMING' && intoLabeledBlock(out, label, '') !== null) {
       const theirs = blockText(out, 'FRAMING');
-      const edges = opts.framing ? framingEdges(theirs, look) : null;
+      const edges = opts.framing ? framingEdges(theirs, look, opts.family) : null;
       if (edges?.swap) {
         // Anywhere in their framing block (it may run over several lines), first mention only.
         const lines = out.split('\n');
@@ -1015,7 +1018,7 @@ function blockText(text, label) {
 }
 // The frame edges to add to a framing text: the shot size from the panel, else the one the text names, else the
 // focal length's default; nothing when the text already says where the frame ends (6.12).
-export function framingEdges(theirs, look) {
+export function framingEdges(theirs, look, family = null) {
   const l = look || {};
   if (HAS_EDGES.test(theirs || '')) return null;
   // A group in the frame: the edges of one person's head and waist would crop the others (Codex x95, 12.12 dry run).
@@ -1025,8 +1028,12 @@ export function framingEdges(theirs, look) {
   const shot = l.shot || named || (l.on !== false && l.focal && subject === 'person' ? FOCAL_SHOT[l.focal] : null);
   if (!shot || subject !== 'person') return null;
   // The panel's size against another one named in the text: the text's words are swapped for the panel's.
-  const swap = l.shot && named && named !== l.shot ? { from: new RegExp(`(?:${SHOT_WORDS.find(([id]) => id === named)[1].source})(?:\\s+shot)?`, 'i'), to: SHOT_NAME[l.shot] } : null;
-  return { shot, text: shotEdges(shot), swap };
+  let swap = l.shot && named && named !== l.shot ? { from: new RegExp(`(?:${SHOT_WORDS.find(([id]) => id === named)[1].source})(?:\\s+shot)?`, 'i'), to: SHOT_NAME[l.shot] } : null;
+  // Seedance: the head-and-shoulders words become the one-step-tighter name (12.28).
+  const seed = family === 'seedance' ? SEEDANCE_SHOTS[shot] : null;
+  if (seed && swap) swap = { ...swap, to: seed.name };
+  else if (seed && named === shot && !/\bclose-?up\b/i.test(theirs || '')) swap = { from: /\b(?:head[- ]and[- ]shoulders|medium close-?up|chest[- ]up)(?:\s+shot)?/i, to: seed.name };
+  return { shot, text: shotEdges(shot, family), swap };
 }
 const SHOT_NAME = { full: 'full-body shot', knees: 'knees-up shot', waist: 'waist-up shot', 'head-shoulders': 'head-and-shoulders shot', face: 'face close-up' };
 // Shot size in the panel and in the author's framing line disagree: the panel's is used, the person is told (6.12).

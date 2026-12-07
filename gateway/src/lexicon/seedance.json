@@ -264,9 +264,9 @@
    "id": "shot.head-shoulders",
    "area": "framing",
    "control": "head and shoulders",
-   "text": "Head-and-shoulders shot. Top edge of the frame just above the head, bottom edge at mid-chest.",
+   "text": "Close-up. Top edge of the frame at the top of the hair, bottom edge just below the shoulders.",
    "status": "ok",
-   "evidence": "REPORT-shot-size"
+   "evidence": "REPORT-shot-size; 12.28 (the mid-chest wording came out chest-up or wider)"
   },
   {
    "id": "shot.face",

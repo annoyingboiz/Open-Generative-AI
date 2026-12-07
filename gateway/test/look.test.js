@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanLook, renderLook, lookHints, lookAdvice, lookForClient } from '../src/look.js';
+import { cleanLook, renderLook, lookHints, lookAdvice, lookForClient, shotEdges, framingEdges } from '../src/look.js';
 import { loadMemos } from '../src/prompt-adapter.js';
 
 const look = cleanLook({ on: true, camera: 'film-35', lens: 'anamorphic', focal: 50, aperture: 'f/2.8', era: '1970s', light: 'golden-hour', move: 'dolly-in' });
@@ -234,7 +234,7 @@ test('block mode (docs/ux/43 §3, 44 §C): FRAMING from shot size or focal, user
   // Seedance (5.12): the blur the optics give — default 35 mm, waist-up, modern: f/1.4 ≈ 0.9 % soft (asked as strong), f/2.8 ≈ 0.45 % slight.
   assert.match(sd({ on: true, aperture: 'f/1.4' }), /^FOCUS Aperture wide open, thin focus: the subject is sharp/m, 'physics soft → asked one step stronger (the model under-delivers)');
   assert.match(sd({ on: true, aperture: 'f/2.8' }), /^FOCUS Natural depth of field: the subject is sharp; the background is only slightly soft/m);
-  assert.match(sd({ on: true, focal: 85, aperture: 'f/1.4' }), /^FRAMING Head-and-shoulders shot\..*Aperture wide open, very thin focus/m, 'close + long + wide open: dissolved, inside FRAMING');
+  assert.match(sd({ on: true, focal: 85, aperture: 'f/1.4' }), /^FRAMING Close-up\..*Aperture wide open, very thin focus/m, 'close + long + wide open: dissolved, inside FRAMING (Seedance names head and shoulders one step tighter, 12.28)');
   assert.match(sd({ on: true, camera: 'super-8', focal: 50, aperture: 'f/1.4' }), /Natural depth of field/, 'a small film frame barely blurs even at f/1.4');
   assert.match(sd({ on: true, focal: 24, aperture: 'f/1.4' }), /^FRAMING Full-body shot\..*Natural depth of field/m);
   assert.match(sd({ on: true, focal: 50, aperture: 'f/11' }), /Deep focus: everything from the subject to the far background is sharp\./);
@@ -367,7 +367,7 @@ test('depth of field from the optics (5.12): shot size, focal, aperture, frame s
   assert.doesNotMatch(out, /^FOCUS /m);
   assert.ok(!rl('A woman eats.', cl({ on: true, focal: 50, aperture: 'f/1.4' }), { kind: 'video', memo }).includes(DOF_PLACE), 'no references, no place line');
   const close = rl(txt.replace('waist-up shot', 'head-and-shoulders shot'), cl({ on: true, camera: 'modern', focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo });
-  assert.match(close, /^Framing: head-and-shoulders shot.*very thin focus/m, 'the author\'s frame decides the blur, not the focal default');
+  assert.match(close, /^Framing: close-up.*very thin focus/m, 'the author\'s frame decides the blur, not the focal default');
 });
 
 test('optics (5.12): camera distance from frame + focal, bokeh shape per lens only when the background is soft', async () => {
@@ -407,7 +407,7 @@ test('auto-directed prompt: the engine adds only the parts it leaves out (5.12, 
   const dir = rl('References: @image2 defines the shop.\nFraming: Head-and-shoulders shot from two metres away. She is sharp; the shelves and the lamps melt into soft shapes.\nCamera: locked-off.', cl({ on: true, lens: 'anamorphic', focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo, directed: true, placeTag: '@image2' });
   assert.doesNotMatch(dir, /The camera is about/);
   assert.match(dir, /Aperture wide open, very thin focus/, 'the tested level sentence beside Auto-direct\'s own words (12.06)');
-  assert.match(dir, /Top edge of the frame just above the head, bottom edge at mid-chest\./, 'frame edges added');
+  assert.match(dir, /Top edge of the frame at the top of the hair, bottom edge just below the shoulders\./, 'frame edges added');
   assert.match(dir, /tall vertical ovals/, 'bokeh shape added');
   assert.match(dir, /@image2 is the place: .*out-of-focus background\./, 'place line by its tag');
   assert.match(rl('A woman eats.', cl({ on: true, focal: 85, aperture: 'f/1.4' }), { kind: 'video', memo }), /Aperture wide open/);
@@ -418,7 +418,7 @@ test('frame edges for every shot size: panel or named size, author edges kept, p
   const memo = loadMemos().find((m) => m.id === 'seedance');
   const r = (txt, look) => rl(txt, cl({ on: true, ...look }), { kind: 'video', memo });
   // Named in the text without edges (the 12.04 case: "fill the frame" is not an edge).
-  assert.match(r('A.\nFraming: head-and-shoulders close-up. Her face and shoulders fill the frame.', { aperture: 'f/4' }), /fill the frame\. Top edge of the frame just above the head, bottom edge at mid-chest\./);
+  assert.match(r('A.\nFraming: head-and-shoulders close-up. Her face and shoulders fill the frame.', { aperture: 'f/4' }), /fill the frame\. Top edge of the frame at the top of the hair, bottom edge just below the shoulders\./);
   // Panel size, author line without a size.
   assert.match(r('A.\nFraming: central composition.', { shot: 'face', aperture: 'f/4' }), /central composition\. Top edge of the frame at the hairline, bottom edge just below the chin\./);
   // The author wrote the edges: nothing added.
@@ -426,7 +426,7 @@ test('frame edges for every shot size: panel or named size, author edges kept, p
   assert.doesNotMatch(own, /hairline/);
   // Panel against text: the panel's size replaces the text's words, and the person is told.
   const both = r('A.\nFraming: waist-up shot, central composition.', { shot: 'head-shoulders', aperture: 'f/4' });
-  assert.match(both, /^Framing: head-and-shoulders shot, central composition\. Top edge of the frame just above the head, bottom edge at mid-chest\./m);
+  assert.match(both, /^Framing: close-up, central composition\. Top edge of the frame at the top of the hair, bottom edge just below the shoulders\./m);
   assert.match(framingConflict('Framing: waist-up shot.', { shot: 'head-shoulders', aperture: 'f/4' }), /prompt says "waist up", the camera panel "head and shoulders"/);
   assert.equal(framingConflict('Framing: waist-up shot.', { shot: 'waist', aperture: 'f/4' }), null);
   // An object as the subject: no person edges.
@@ -480,4 +480,13 @@ test('dry run 12.07: a counter edge at the bottom of the frame is not a frame ed
   const memo = loadMemos().find((m) => m.id === 'seedance');
   const out = rl('A.\nFraming: Waist-up medium shot. The counter edge runs level across the bottom of the frame at her waist.', cl({ on: true, aperture: 'f/4' }), { kind: 'video', memo });
   assert.match(out, /at her waist\. Top edge of the frame just above the head, bottom edge at the waist\./);
+});
+
+test('Seedance names head and shoulders one step tighter; Kling keeps the common ladder (12.28)', () => {
+  assert.match(shotEdges('head-shoulders', 'seedance'), /just below the shoulders/);
+  assert.match(shotEdges('head-shoulders', 'kling'), /mid-chest/);
+  assert.match(shotEdges('waist', 'seedance'), /at the waist/);
+  const e = framingEdges('Head-and-shoulders shot, central composition.', { on: true }, 'seedance');
+  assert.equal(e.swap.to, 'close-up');
+  assert.equal(framingEdges('Head-and-shoulders shot.', { on: true }, 'kling').swap, null);
 });

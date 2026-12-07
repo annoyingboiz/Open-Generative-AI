@@ -4,7 +4,7 @@
 // edits it and only then generates; nothing is rewritten without the button.
 import { opticsBrief, cleanLook, REF_ROLES, cleanRoles, placeTagOf } from './look.js';
 import { directorLayer, DIRECTIONS } from './cinema.js';
-import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMapApplies, ShotMapError } from './shot-map.js';
+import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMapApplies, mergePriorScene, ShotMapError, ROLES } from './shot-map.js';
 import { analysisPrompt, planPrompt, writerPrompt } from './shot-map-prompts.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -272,8 +272,21 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       let analysis = null;
       try { analysis = normalizeAnalysis(strictJson(ra.text)); } catch (error) {
         if (!(error instanceof ShotMapError)) throw error;
-        shotMapFallback = clean(error.message, 160);
-        log?.warn?.(`shot map fell back: ${shotMapFallback}`);
+        // Once more with the reason (no pictures: they were read already), then the one-pass path, said in shotMap.
+        const ra2 = await call(analysisPrompt({ modelName, priorScene: Boolean(prior) }), `${aMsg}\n\n(Your previous answer was refused: ${clean(error.message, 160)}. Answer with the full JSON.)`, 'adapt-shot-analysis');
+        addCost(ra2);
+        try { analysis = normalizeAnalysis(strictJson(ra2.text)); } catch (error2) {
+          if (!(error2 instanceof ShotMapError)) throw error2;
+          shotMapFallback = clean(error2.message, 160);
+          log?.warn?.(`shot map fell back: ${shotMapFallback}`);
+        }
+      }
+      if (analysis) {
+        // Roles the person set in the studio are locked: Astra cannot relabel a wardrobe, place or background piece.
+        const setRoles = Object.fromEntries((Array.isArray(ctx0.tags) ? ctx0.tags : []).filter((t) => ROLES.includes(t?.role)).map((t) => [`@${String(t.tag).toLowerCase()}`, t.role]));
+        for (const [tag, role] of Object.entries(cleanRoles(ctx0.roles))) if (ROLES.includes(role)) setRoles[tag] = role;
+        for (const r of analysis.scene.references) { const want = setRoles[r.tag.toLowerCase()]; if (want) r.role = want; }
+        if (prior) mergePriorScene(analysis, prior);
       }
       if (analysis) {
         const lk = cleanLook(body.look) || {};
@@ -298,8 +311,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         addCost(rw);
         let outW = parseWriter(rw.text);
         let problems = outW ? validateWritten(outW.prompt, map, { tags }) : ['no JSON answer'];
-        // One more writing pass on the same map when the text model is free and the check found problems.
-        if (problems.length && rw.costUsd === 0) {
+        // One more writing pass on the same map when the check found problems (a deliberate second call, not a retry
+        // after a provider error).
+        if (problems.length) {
           const rw2 = await write(problems.join('; '));
           addCost(rw2);
           const out2 = parseWriter(rw2.text);
@@ -338,6 +352,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     if (out && lost.length && r.costUsd === 0) {
       const r2 = await ask(`\n\n(Your previous answer dropped these tags; keep them all: ${lost.map((t) => `@${t}`).join(', ')})`);
       const out2 = parseAnswer(r2.text);
+      if (r2.costUsd == null) costKnown = false;
       cost += r2.costUsd ?? 0;
       ms += r2.ms;
       const lost2 = out2 ? tags.filter((t) => !tagsIn(out2.prompt).includes(t)) : tags;

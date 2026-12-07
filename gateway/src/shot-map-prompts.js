@@ -10,15 +10,15 @@ export const writerMemo = (family) => { try { return fs.readFileSync(path.join(W
 // Styles as parameters (research-dp-light.md §3–5): mixing takes each parameter from one parent or a named compromise.
 export const STYLES = {
   documentary: { contrast: 'natural, as the place gives it', keyHardness: 'as the real sources', fill: 'only what the place bounces', separation: 'by the place itself', background: 'as it is', haze: 'never added', colour: 'true to life', addedLight: 'none (available light only)', focusDefault: 'deeper' },
-  blockbuster: { contrast: 'high (about 4:1 or more)', keyHardness: 'hard key or hard back/side edge', fill: 'low', separation: 'strong back or side edge', background: 'darker than the subject, with many small soft lights in depth', haze: 'when the place allows (smoke, dust, rain, fog)', colour: 'warm against cool', addedLight: 'motivated accents', focusDefault: 'shallow' },
-  'commercial-daylight': { contrast: 'low (about 2:1)', keyHardness: 'softened sun, soft-edged shadows', fill: 'bright, from below and the sides', separation: 'a thin bright edge on hair and shoulders; background brighter', background: 'bright, airy, lower contrast', haze: 'none', colour: 'clean, saturated, natural skin', addedLight: 'soft wrap and bounce as results only', focusDefault: 'shallow to medium' },
+  blockbuster: { contrast: 'high: deep shadows', keyHardness: 'hard key or hard back/side edge', fill: 'low', separation: 'strong back or side edge', background: 'darker than the subject, with many small soft lights in depth', haze: 'when the place allows (smoke, dust, rain, fog)', colour: 'warm against cool', addedLight: 'motivated accents', focusDefault: 'shallow' },
+  'commercial-daylight': { contrast: 'low: open, light shadows', keyHardness: 'softened sun, soft-edged shadows', fill: 'bright, from below and the sides', separation: 'a thin bright edge on hair and shoulders; background brighter', background: 'bright, airy, lower contrast', haze: 'none', colour: 'clean, saturated, natural skin', addedLight: 'soft wrap and bounce as results only', focusDefault: 'shallow to medium' },
   drama: { contrast: 'medium to high', keyHardness: 'soft', fill: 'low', separation: 'by value', background: 'darker than the subject', haze: 'only when motivated', colour: 'restrained', addedLight: 'motivated only', focusDefault: 'shallow' },
   thriller: { contrast: 'high', keyHardness: 'hard', fill: 'very low', separation: 'edges and silhouettes', background: 'dark with pools of light', haze: 'when the place allows', colour: 'cool', addedLight: 'motivated only', focusDefault: 'shallow' },
   'music-video': { contrast: 'high', keyHardness: 'mixed', fill: 'low', separation: 'coloured edges', background: 'graphic, coloured lights', haze: 'often, when the place allows', colour: 'bold, saturated', addedLight: 'stylised accents', focusDefault: 'shallow' },
 };
 // Named compromises (Codex x104 §2): a value between parents is allowed only under a rule with a name.
 export const COMPROMISES = {
-  'blockbuster+commercial-daylight': { contrast: 'medium, about 2.5–3.5:1 (named rule K4)', keyHardness: 'hard sun as back/side edge from the blockbuster; softened light on the face from the commercial', haze: 'only far away and only when the place allows' },
+  'blockbuster+commercial-daylight': { contrast: 'medium: shadows clearly present but open (named rule K4)', keyHardness: 'hard sun as back/side edge from the blockbuster; softened light on the face from the commercial', haze: 'only far away and only when the place allows' },
 };
 
 const enumLine = (name, list) => `${name}: ${list.join(' | ')}`;

@@ -84,7 +84,7 @@ test('R180: the camera turned around — the window moves to frame right, out of
   const r = run(a);
   assert.match(frameDirection({ bearing: 'axis-left', elevation: 'level' }, a.shot.camera.coord).words, /frame right/);
   assert.equal(item(r, 'pendant').state, 'offFrame', 'outside the field of view by geometry');
-  assert.ok(r.writerView.lightingResults.some((l) => /front/.test(l.direction)));
+  assert.ok(r.warnings.some((w) => w.id === 'rim-c1'), 'a rim from a front light is dropped');
 });
 
 test('light rules: creative-unseen needs a source and is off with available light; off sources neither glow nor light; bounce needs a surface', () => {
@@ -134,10 +134,16 @@ test('a broken analysis is refused; a missing plan gives the reduced plan (autho
   assert.equal(REDUCED_PLAN.availableLightOnly, true);
 });
 
-test('validator: equipment, numbers, out-of-frame names and anchors, tags, author facts', () => {
+const goodFor = (r) => {
+  const v = r.writerView;
+  return ['Subject: The woman from @image1 wears a light linen shirt.', 'Action: She sips her coffee. {Ещё кофе?}', 'References: @image2 is the place: it gives the layout and materials, not its people or camera angle.',
+    'Scene: an evening café.', `Framing: ${v.frame.edges} ${v.layers.map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
+    `Style: ${v.lightingResults.map((l) => `Light ${l.direction}: ${l.results.join('; ')}.`).join(' ')}`, 'Camera: Locked-off camera, eye-level, straight-on front view.'].join('\n');
+};
+test('validator: equipment, numbers, out-of-frame names and anchors, tags, author facts, the view content', () => {
   const r = run();
-  const good = 'Subject: The woman from @image1 wears a light linen shirt.\nAction: She sips her coffee. {Ещё кофе?}\nReferences: @image2 is the place.';
-  assert.deepEqual(validateWritten(good, r, { tags: ['image1', 'image2'] }), []);
+  assert.deepEqual(validateWritten(goodFor(r), r, { tags: ['image1', 'image2'] }), []);
+  assert.ok(validateWritten('Subject: The woman from @image1 wears a light linen shirt. She sips her coffee. {Ещё кофе?} @image2', r, { tags: ['image1', 'image2'] }).some((e) => /focus sentence/.test(e)));
   const bad = 'Subject: The woman. A softbox and a reflector light her from the arched window over the counter at 85mm f/1.4.';
   const e = validateWritten(bad, r, { tags: ['image1'] });
   for (const want of [/softbox/, /reflector/, /millimetre/, /over the counter/, /arched window/, /@image1/, /not kept/]) assert.ok(e.some((x) => want.test(x)), String(want));
@@ -156,7 +162,7 @@ function fakeLlm(answers, cost = 0) {
   return { calls, async chat(user, body) { calls.push(body); const a = answers[Math.min(calls.length - 1, answers.length - 1)]; return { text: typeof a === 'function' ? a(body) : a, model: 'chatgpt:test', costUsd: typeof cost === 'function' ? cost(calls.length) : cost, ms: 10 }; } };
 }
 const BODY = { prompt: 'Evening café, she sips coffee. @image1 @image2', model: { family: 'dz-seedance-2.5', kind: 'video' }, direction: 'cinematic-trial', look: LOOK, context: { mode: 'reference-to-video', tags: [{ tag: 'image1', label: 'the woman' }, { tag: 'image2', label: 'the café' }] } };
-const GOOD = JSON.stringify({ prompt: 'Subject: The woman from @image1 wears a light linen shirt.\nAction: She sips her coffee. {Ещё кофе?}\nReferences: @image2 is the place.', changes: ['map'] });
+const GOOD = JSON.stringify({ prompt: goodFor(run()), changes: ['map'] });
 
 test('adapter: three passes — analysis with pictures, plan, writer from the view only', async () => {
   const llm = fakeLlm([JSON.stringify(cafe()), JSON.stringify(planOf()), GOOD]);
@@ -172,9 +178,9 @@ test('adapter: three passes — analysis with pictures, plan, writer from the vi
 });
 
 test('adapter: broken analysis → one-pass fallback; broken plan → reduced; a failed check rewrites once; unknown cost stays unknown', async () => {
-  let llm = fakeLlm(['no json', GOOD]);
+  let llm = fakeLlm(['no json', 'still no json', GOOD]);
   let r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY);
-  assert.equal(llm.calls.length, 2);
+  assert.equal(llm.calls.length, 3, 'pass 1 once more, then the one-pass path');
   assert.equal(r.shotMap.status, 'legacy-fallback');
   llm = fakeLlm([JSON.stringify(cafe()), 'prose', GOOD]);
   r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY);

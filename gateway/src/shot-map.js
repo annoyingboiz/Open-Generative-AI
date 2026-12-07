@@ -124,6 +124,7 @@ export function normalizeAnalysis(a) {
     };
   });
   const cam = shot.camera && typeof shot.camera === 'object' ? shot.camera : {};
+  if (!Array.isArray(shot.entities) || !shot.entities.length) throw new ShotMapError('pass 1: no shot entities');
   const shotEntities = (Array.isArray(shot.entities) ? shot.entities : []).map((s) => {
     const id = str(s?.entityId, 40);
     if (!byId.has(id)) throw new ShotMapError(`pass 1: shot entity ${id} is not in the scene`);
@@ -137,10 +138,17 @@ export function normalizeAnalysis(a) {
   const known = (id) => (id && byId.has(id) ? id : null);
   const focus = { mode: pick(f.mode, ['fixed', 'deep', 'rack', 'track'], 'fixed'), chosenTargetId: known(str(f.chosenTargetId, 40)), targetSurfaceId: str(f.targetSurfaceId, 30) || null,
     extraTargetIds: strs(f.extraTargetIds, 3, 40).filter((x) => byId.has(x)), nearRequiredId: known(str(f.nearRequiredId, 40)), farRequiredId: known(str(f.farRequiredId, 40)), sourceFactId: str(f.sourceFactId, 20) || null };
-  const facts = (Array.isArray(a.authorFacts) ? a.authorFacts : []).slice(0, 40).map((x, i) => ({
-    id: str(x?.id, 20) || `u${i + 1}`, block: pick(x?.block, FACT_BLOCKS, 'scene'), original: str(x?.original, 600), normalized: str(x?.normalized, 400),
-    required: x?.required !== false, verbatim: x?.verbatim === true, tags: strs(x?.tags, 8, 40), terms: strs(x?.terms, 8, 40),
-  })).filter((x) => x.original || x.normalized);
+  const STOP = /^(?:the|and|with|from|that|this|her|his|their|into|onto|over|under|while|then|very|wears?|wearing|is|are)$/i;
+  const facts = (Array.isArray(a.authorFacts) ? a.authorFacts : []).slice(0, 40).map((x, i) => {
+    const normalized = str(x?.normalized, 400);
+    const terms = strs(x?.terms, 8, 40);
+    // Every fact can be checked in the final prompt: its own terms, else the longer words of its English form.
+    const derived = terms.length ? terms : [...new Set((normalized.match(/[A-Za-z][A-Za-z-]{3,}/g) || []).filter((w) => !STOP.test(w)))].slice(0, 4);
+    return { id: str(x?.id, 20) || `u${i + 1}`, block: pick(x?.block, FACT_BLOCKS, 'scene'), original: str(x?.original, 600), normalized,
+      required: true, verbatim: x?.verbatim === true, tags: strs(x?.tags, 8, 40), terms: derived };
+  }).filter((x) => x.original || x.normalized);
+  // The user's request may not vanish: an analysis without the subject or the action is broken (Codex x105).
+  if (!facts.some((x) => ['subject', 'action'].includes(x.block))) throw new ShotMapError('pass 1: no subject or action facts');
   const references = (Array.isArray(scene.references) ? scene.references : []).slice(0, 16).map((r) => ({
     tag: str(r?.tag, 40), role: pick(r?.role, ROLES, 'object'), contributes: strs(r?.contributes, 8, 40), excludes: strs(r?.excludes, 8, 40),
     entityIds: strs(r?.entityIds, 12, 40).filter((x) => byId.has(x)), view: coord(r?.viewFrom) ? { from: coord(r.viewFrom), lookAt: pick(r?.viewLookAt, BEARINGS, null) } : null,
@@ -156,7 +164,7 @@ export function normalizeAnalysis(a) {
       entities, emitters, references, uncertainties: strs(scene.uncertainties, 8, 200),
     },
     shot: {
-      camera: { coord: coord(cam.coord), lookAtEntityId: known(str(cam.lookAtEntityId, 40)), shotSize: pick(cam.shotSize, SHOTS, null),
+      camera: { coord: coord(cam.coord), lookAtEntityId: known(str(cam.lookAtEntityId, 40)), shotSize: pick(cam.shotSize, SHOTS, null), shotSizeSource: pick(cam.shotSizeSource, SOURCES, 'astra-inference'),
         height: str(cam.height, 30) || null, angle: str(cam.angle, 40) || null, behavior: cam.behavior === 'handheld' ? 'handheld' : 'locked-off', fieldHeightM: num(cam.fieldHeightM) },
       entities: shotEntities, focus,
     },
@@ -171,7 +179,7 @@ export function normalizePlan(p, analysis) {
     id: str(c?.id, 20) || `c${i + 1}`, kind: pick(c?.kind, CONTRIBUTION_KINDS, null), role: str(c?.role, 30) || null,
     emitterId: ems.has(c?.emitterId) ? c.emitterId : null, motivationEmitterId: ems.has(c?.motivationEmitterId) ? c.motivationEmitterId : null,
     createsEmitter: c?.createsEmitter === true, pathSurfaceIds: strs(c?.pathSurfaceIds, 4, 40),
-    targetResults: (Array.isArray(c?.targetResults) ? c.targetResults : []).slice(0, 6).map((t) => ({ entityId: ents.has(t?.entityId) ? t.entityId : null, surfaceId: str(t?.surfaceId, 30) || null, effect: str(t?.effect, 220) })).filter((t) => t.effect),
+    targetResults: (Array.isArray(c?.targetResults) ? c.targetResults : []).slice(0, 6).map((t) => ({ entityId: ents.has(t?.entityId) ? t.entityId : null, surfaceId: str(t?.surfaceId, 30) || null, effect: str(t?.effect, 220) })).filter((t) => t.effect && t.entityId),
     relativeStrength: num(c?.relativeStrength), sceneDirection: coord(c?.sceneDirection), hardness: pick(c?.hardness, ['hard', 'soft', 'mixed'], null), colour: str(c?.colour, 40) || null,
   })).filter((c) => c.kind);
   const sp = p.styleParameters && typeof p.styleParameters === 'object' ? p.styleParameters : {};
@@ -188,14 +196,28 @@ export function normalizePlan(p, analysis) {
 // A plan when pass 2 failed: no added light, no style, no atmosphere (Codex x104 §3 reduced map).
 export const REDUCED_PLAN = { intent: '', priorities: [], availableLightOnly: true, styles: [], styleParameters: {}, contributions: [], colourRelationship: null, atmosphere: { policy: 'none', reason: 'reduced', result: null }, lightScheme: null };
 
-// ── Geometry: scene bearings → frame directions ─────────────────────────────────────────────────────────────────
+// ── Geometry: scene coordinates → frame directions ───────────────────────────────────────────────────────────
+// Coarse positions in metres on the scene basis (y = axis-forward, x = axis-right); radius words → distances.
+const RADIUS_M = { contact: 0, near: 1, mid: 3, far: 8, infinite: 1000 };
 const wrap = (x) => ((x + 540) % 360) - 180;
-// The camera looks from its own bearing toward the scene centre (Phase 1, static shot); unknown → along the axis.
-const viewDeg = (camCoord) => (camCoord?.bearing && camCoord.bearing !== 'centre' ? (BEARING_DEG[camCoord.bearing] + 180) % 360 : 0);
+const angleOf = ([x, y]) => (Math.atan2(x, y) * 180) / Math.PI; // clockwise from axis-forward
+export function scenePos(c, mode = 'position') {
+  if (!c?.bearing || c.bearing === 'centre') return [0, 0];
+  const r = mode === 'incoming-direction' ? 1000 : RADIUS_M[c.radius || 'mid'];
+  const t = (BEARING_DEG[c.bearing] * Math.PI) / 180;
+  return [Math.sin(t) * r, Math.cos(t) * r];
+}
 export const hfovDeg = (f, crop = 1) => (2 * Math.atan(18 / crop / (f / crop)) * 180) / Math.PI;
-export function frameDirection(sourceCoord, camCoord) {
+// The camera looks from its place at the framed subject (Phase 1, static shot); unknown camera → from axis-back.
+const camPos = (camCoord) => (camCoord?.bearing && camCoord.bearing !== 'centre' ? scenePos(camCoord) : [0, -3]);
+const viewOf = (camCoord, subjPos) => { const c = camPos(camCoord); const v = [subjPos[0] - c[0], subjPos[1] - c[1]]; return Math.hypot(...v) > 1e-6 ? v : [0, 1]; };
+// Where the light comes from on the subject, in frame words: the angle between the view and subject → source.
+export function frameDirection(sourceCoord, camCoord, { subject = null, mode = 'position' } = {}) {
+  const sp = subject ? scenePos(subject) : [0, 0];
   if (!sourceCoord?.bearing || sourceCoord.bearing === 'centre') return { words: ['overhead', 'sky', 'high'].includes(sourceCoord?.elevation) ? 'from above' : null, rel: null };
-  const r = wrap(BEARING_DEG[sourceCoord.bearing] - viewDeg(camCoord));
+  const L = (() => { const q = scenePos(sourceCoord, mode); return [q[0] - sp[0], q[1] - sp[1]]; })();
+  if (Math.hypot(...L) < 1e-6) return { words: null, rel: null };
+  const r = wrap(angleOf(L) - angleOf(viewOf(camCoord, sp)));
   const side = r > 0 ? 'right' : 'left';
   const a = Math.abs(r);
   let words;
@@ -209,6 +231,47 @@ export function frameDirection(sourceCoord, camCoord) {
   else if (el === 'overhead' || el === 'sky') words += ', high above';
   else if (el === 'low' || el === 'below') words += ', from low down';
   return { words, rel: r };
+}
+// Is a scene position inside the camera's horizontal field of view (in front of the camera)?
+export function inView(coord, camCoord, subject, hfov, margin = 15) {
+  if (!coord?.bearing || !camCoord?.bearing || camCoord.bearing === 'centre') return null;
+  const c = camPos(camCoord);
+  const p = scenePos(coord);
+  const d = [p[0] - c[0], p[1] - c[1]];
+  if (Math.hypot(...d) < 1e-6) return false;
+  return Math.abs(wrap(angleOf(d) - angleOf(viewOf(camCoord, subject ? scenePos(subject) : [0, 0])))) < hfov / 2 + margin;
+}
+
+// A prior scene map (a later shot of the same place), merged before the plan pass so the plan sees every source:
+// the author's facts of this shot win; the earlier states persist (a lamp stays on, off-frame or not); contradictions
+// by Astra's guess are said and the earlier state kept, never averaged (Codex x104 §2, x105).
+export function mergePriorScene(A, prior) {
+  const conflicts = [];
+  if (!prior || typeof prior !== 'object') return conflicts;
+  const env = prior.environment && typeof prior.environment === 'object' ? prior.environment : {};
+  for (const k of ['insideOutside', 'placeType', 'scale', 'timeOfDay', 'weather', 'era']) if (A.scene.environment[k] == null && env[k] != null) A.scene.environment[k] = env[k];
+  if (!A.scene.basis.from && prior.basis?.from) A.scene.basis = prior.basis;
+  const ids = new Set([...A.scene.entities.map((e) => e.id), ...A.scene.emitters.map((m) => m.id)]);
+  for (const pe of Array.isArray(prior.entities) ? prior.entities : []) {
+    if (!pe?.id || ids.has(pe.id)) continue;
+    A.scene.entities.push({ id: pe.id, kind: pick(pe.kind, KINDS, 'prop'), name: str(pe.name, 80) || pe.id, sceneCoord: coord(pe.sceneCoord), surfaceIds: [], referenceTags: [], refBox: null, refTag: null, anchor: str(pe.anchor, 80) || null, source: 'reference-observation', era: null });
+    ids.add(pe.id);
+  }
+  const ents = new Set(A.scene.entities.map((e) => e.id));
+  for (const pm of Array.isArray(prior.emitters) ? prior.emitters : []) {
+    if (!pm?.id) continue;
+    const here = A.scene.emitters.find((m) => m.id === pm.id);
+    if (!here) {
+      if (ids.has(pm.id)) continue;
+      A.scene.emitters.push({ id: pm.id, entityId: pm.entityId && ents.has(pm.entityId) ? pm.entityId : null, kind: str(pm.kind, 40) || 'light', coordMode: pm.coordMode === 'incoming-direction' ? 'incoming-direction' : 'position', sceneCoord: coord(pm.sceneCoord), state: pm.state === 'off' ? 'off' : 'on', colour: str(pm.colour, 40) || null, hardness: pick(pm.hardness, ['hard', 'soft', 'mixed'], null), size: pick(pm.size, EMITTER_SIZES, 'small'), reach: null, source: 'reference-observation', anchor: str(pm.anchor, 80) || null });
+      ids.add(pm.id);
+    } else if (pm.state && here.state !== pm.state) {
+      if (here.source === 'user-text') conflicts.push({ id: `scene-${pm.id}`, severity: 'override', note: `${here.kind}: ${pm.state} in the previous shot, ${here.state} here as the prompt says.` });
+      else { conflicts.push({ id: `scene-${pm.id}`, severity: 'warning', note: `${here.kind} stays ${pm.state} as in the previous shot.` }); here.state = pm.state === 'off' ? 'off' : 'on'; }
+    }
+  }
+  A.mergeConflicts = conflicts;
+  return conflicts;
 }
 
 // ── Resolver ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -224,21 +287,13 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const shotOf = new Map(A.shot.entities.map((s) => [s.entityId, s]));
   const ems = new Map(A.scene.emitters.map((m) => [m.id, m]));
 
-  // A prior scene map (a later shot of the same place): this shot's author facts win, compatible facts enrich it,
-  // contradictions are said, never averaged.
-  if (priorScene && Array.isArray(priorScene.emitters)) {
-    for (const pm of priorScene.emitters) {
-      if (!pm?.id) continue;
-      const here = ems.get(pm.id);
-      if (!here) { const add = { ...pm, entityId: pm.entityId && ents.has(pm.entityId) ? pm.entityId : null, source: 'reference-observation' }; A.scene.emitters.push(add); ems.set(add.id, add); }
-      else if (pm.state && here.state !== pm.state && here.source !== 'user-text') conflicts.push({ id: `scene-${pm.id}`, severity: 'warning', note: `${here.kind} was ${pm.state} in the previous shot and is ${here.state} here.` });
-    }
-  }
+  if (priorScene) conflicts.push(...(A.mergeConflicts || []));
   const emitterEntity = new Map(A.scene.emitters.filter((m) => m.entityId).map((m) => [m.entityId, m]));
 
   // 1. Optics: the author's words > the panel > Auto.
   const typed = userOptics(userText);
-  const typedShot = userShot(userText);
+  // The author's shot size: typed in English, or read by Astra from any language (source user-text).
+  const typedShot = userShot(userText) || (A.shot.camera.shotSizeSource === 'user-text' ? A.shot.camera.shotSize : null);
   const panelShot = look.on !== false ? look.shot || null : null;
   if (typedShot && panelShot && typedShot !== panelShot) conflicts.push({ id: 'shot-size', severity: 'override', note: `The prompt says ${typedShot}, the camera panel ${panelShot}: the prompt's is used.` });
   const framedId = A.shot.camera.lookAtEntityId || A.shot.entities.find((s) => s.depthLayer === 'focus')?.entityId || A.scene.entities[0].id;
@@ -280,11 +335,10 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     // "visible" or "unknown": in frame only with a place in the frame (never "visible where possible"); a light
     // fixture also has to sit inside the field of view by scene geometry when the camera's place is known.
     if (!s.screenRegion) return 'offFrame';
+    // Any thing with a scene place (not only lamps) has to sit in front of the camera, inside its field of view.
     const em = emitterEntity.get(id);
-    if (em?.sceneCoord?.bearing && em.sceneCoord.bearing !== 'centre' && camCoord?.bearing && camCoord.bearing !== 'centre') {
-      const rel = Math.abs(wrap(BEARING_DEG[em.sceneCoord.bearing] - viewDeg(camCoord)));
-      if (rel > hfov / 2 + 25) return 'offFrame';
-    }
+    const where = em?.coordMode === 'position' && em?.sceneCoord?.bearing ? em.sceneCoord : ents.get(id)?.sceneCoord;
+    if (inView(where, camCoord, framed.sceneCoord, hfov, 25) === false) return 'offFrame';
     return 'visible';
   };
   const items = A.scene.entities.map((e) => {
@@ -375,8 +429,18 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     if (c.kind === 'atmospheric' && P.atmosphere.policy === 'none') { drop('nothing in the place makes haze'); continue; }
     if (c.kind === 'subtractive' && onlyLight && !c.targetResults.length) { drop('nothing to darken'); continue; }
     const src = em || mot;
-    const dir = frameDirection(c.sceneDirection || src?.sceneCoord || null, camCoord).words;
-    contributions.push({ ...c, frameDirection: dir, src });
+    // An added light repeats its source: its direction and colour (Codex x105).
+    const dirCoord = c.kind === 'creative-unseen' ? mot.sceneCoord : (c.sceneDirection || src?.sceneCoord || null);
+    const fd = frameDirection(dirCoord, camCoord, { subject: framed.sceneCoord, mode: src?.coordMode || 'position' });
+    if (c.kind === 'creative-unseen' && !c.colour) c.colour = mot.colour;
+    // A rim or edge needs light from behind; a front light cannot make one (R180, Codex x105).
+    c.targetResults = c.targetResults.filter((t) => {
+      const rim = /\b(?:rim|edge|outline|halo|backlit|contour)\b/i.test(t.effect);
+      const ok = !rim || fd.rel == null || Math.abs(fd.rel) < 100;
+      if (!ok) warnings.push({ id: `rim-${c.id}`, note: `"${t.effect}" needs light from behind; this light comes ${fd.words}: dropped.` });
+      return ok;
+    });
+    contributions.push({ ...c, frameDirection: fd.words, src });
   }
 
   // 5. Writer view: words only; nothing out of frame; no room anchors.
@@ -400,6 +464,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     visibleEmitters.push({ name: x.e.name, region: x.s?.screenRegion || null, where: x.z[1] < F ? 'in front of the focus' : x.z[0] > F ? 'behind the focus' : 'at the focus', looks: m.state === 'off' ? 'switched off, not glowing' : (big ? EMITTER_WORDS.area : EMITTER_WORDS.small)[x.request || 'sharp'] });
   }
   const targetName = byItem.get(targetId).e.name;
+  const surface = targetId === A.shot.focus.chosenTargetId && A.shot.focus.targetSurfaceId ? `, especially the ${A.shot.focus.targetSurfaceId}` : '';
   const behind = visible.filter((x) => x.z[0] > F && x.request && !emitterEntity.has(x.e.id)).map((x) => x.request);
   const allStrong = behind.length && behind.every((r) => LEVEL_RANK[r] >= 3);
   let focusSentence;
@@ -407,8 +472,8 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     const names = [...new Set(deepEnds.map((x) => x.e.name).concat(targetName))];
     focusSentence = `Deep focus: ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]} all stay sharp.`;
   } else if (mode === 'deep-partial') focusSentence = `Focus holds ${targetName}; the nearest and farthest things are only slightly soft.`;
-  else if (n) focusSentence = `${n <= 2 ? 'Aperture wide open, thin focus' : n <= 4 ? 'Shallow focus' : 'Natural depth of field'}: ${targetName} is sharp${allStrong ? '; background details unreadable' : ''}.`;
-  else focusSentence = `${targetName[0].toUpperCase()}${targetName.slice(1)} is in sharp focus.`;
+  else if (n) focusSentence = `${n <= 2 ? 'Aperture wide open, thin focus' : n <= 4 ? 'Shallow focus' : 'Natural depth of field'}: ${targetName} is sharp${surface}${allStrong ? '; background details unreadable' : ''}.`;
+  else focusSentence = `${targetName[0].toUpperCase()}${targetName.slice(1)} is in sharp focus${surface}.`;
   const userTimeOrLight = A.facts.some((x) => x.block === 'light') || /\b(?:night|evening|dusk|dawn|morning|noon|midday|afternoon|sunset|sunrise|golden hour)\b/i.test(userText);
   const references = A.scene.references.map((r) => {
     if (r.role === 'place' || r.role === 'background-piece') {
@@ -431,6 +496,8 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     subject: factsFor(['subject']), action: factsFor(['action', 'dialogue']), references,
     place: { type: A.scene.environment.placeType, insideOutside: A.scene.environment.insideOutside, timeOfDay: A.scene.environment.timeOfDay, weather: A.scene.environment.weather },
     sceneFacts: factsFor(['scene']),
+    // The author's own light, framing and camera words: written even when the light plan failed (Codex x105).
+    authorLight: factsFor(['light']), authorFraming: factsFor(['framing', 'camera', 'focus']),
     frame: { shot, edges: shot && person ? shotFraming(shot, family) : null, height: A.shot.camera.height, angle: A.shot.camera.angle, behavior: A.shot.camera.behavior, framedSubject: framed.name, region: shotOf.get(framedId)?.screenRegion || null },
     focus: { target: targetName, mode: mode.startsWith('deep') ? 'deep' : 'fixed', sentence: focusSentence },
     layers, visibleEmitters, lightingResults,
@@ -445,7 +512,8 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   };
   return {
     status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: P.lightScheme,
-    check: { facts: A.facts.filter((x) => x.required), offNames, anchors },
+    check: { facts: A.facts.filter((x) => x.required), offNames, anchors, focusSentence,
+      layerNames: layers.map((l) => l.names[0]), emitterNames: visibleEmitters.map((e) => e.name), lightResults: lightingResults.flatMap((l) => l.results) },
     debug: { f, n, crop, shot, framed: framedId, target: targetId, F: Math.round(F), D: Math.round(D), scale, mode, hfov: Math.round(hfov),
       items: items.map((x) => ({ id: x.e.id, z: x.z.map(Math.round), zSource: x.zSource, state: x.state, level: x.level, request: x.request, mixed: x.mixed })),
       contributions: contributions.map((c) => ({ id: c.id, kind: c.kind, dir: c.frameDirection })) },
@@ -466,6 +534,17 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   for (const nm of resolved.check.offNames) if (nm.length > 3 && prose.includes(nm)) errors.push(`"${nm}" is out of frame`);
   const lower = text.toLowerCase();
   for (const t of tags) if (!lower.includes(`@${t}`.toLowerCase())) errors.push(`tag @${t} missing`);
+  // The view's own content has to be there: the focus sentence, every layer, every visible source, most light results.
+  const words = text.split(/\s+/).filter(Boolean).length;
+  if (words < 50 || words > 330) errors.push(`length ${words} words (about 120–220)`);
+  const norm = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  const has = (phrase) => { const ws = norm(phrase).split(' ').filter((w) => w.length > 3 && !/^(?:the|with|from|that|this|their|into|only|stay|stays)$/.test(w)); return !ws.length || ws.filter((w) => norm(text).includes(w)).length >= Math.ceil(ws.length * 0.6); };
+  if (resolved.check.focusSentence && !norm(text).includes(norm(resolved.check.focusSentence))) errors.push('the focus sentence is not written word for word');
+  for (const nm of resolved.check.layerNames) if (!has(nm)) errors.push(`layer "${nm}" is missing`);
+  for (const nm of resolved.check.emitterNames) if (!has(nm)) errors.push(`visible light "${nm}" is missing`);
+  const lr = resolved.check.lightResults;
+  if (lr.length && lr.filter(has).length < Math.ceil(lr.length / 2)) errors.push('the light results are mostly missing');
+  if (/\b\d+(?:[.,]\d+)?\s?(?:[:–-]\s?\d+(?:[.,]\d+)?\s?)?:\s?1\b/.test(text)) errors.push('a contrast ratio number');
   for (const f of resolved.check.facts) {
     if (f.verbatim && f.original && !text.includes(f.original)) { errors.push(`the author's words are not kept: "${f.original.slice(0, 60)}"`); continue; }
     if (f.terms.length && f.terms.filter((x) => lower.includes(x.toLowerCase())).length < Math.ceil(f.terms.length * 0.6)) errors.push(`the author's ${f.block} is not kept: "${(f.normalized || f.original).slice(0, 60)}"`);

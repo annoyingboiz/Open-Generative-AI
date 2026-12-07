@@ -70,6 +70,9 @@ export const LAYER_WORDS = {
   strong: 'a smooth wash of their own colours; no edges or small shapes can be made out',
   dissolved: 'a smooth wash of their own colours; no shapes or edges can be made out',
 };
+// What the author named behind the focus stays named under a heavy blur: a wash swallowed the painting and the
+// doorway of the reverse (12.41, R180).
+export const NAMED_WORDS = { strong: 'soft blurry shapes of their own colours; details unreadable', dissolved: 'soft blurry shapes of their own colours; nothing readable' };
 // In front of the focus a heavy blur stays a thing: "melted… nothing readable" erased the man at the lens in both
 // versions; "out of focus, a large soft shape" with its visible part and size drew him (12.40, corridor C).
 export const FRONT_WORDS = {
@@ -490,13 +493,14 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     if (x.e.id === framedId || x.e.id === targetId || emitterEntity.has(x.e.id)) continue;
     const front = x.z[1] < F;
     const where = front ? 'in front of the focus, between it and the camera' : x.z[0] > F ? 'behind the focus' : 'at the focus';
-    const looks = x.request ? (front ? FRONT_WORDS : LAYER_WORDS)[x.request] : null;
+    const named = !front && x.s?.presence === 'required' && LEVEL_RANK[x.request] >= 3;
+    const looks = x.request ? (front ? FRONT_WORDS : named ? NAMED_WORDS : LAYER_WORDS)[x.request] : null;
     // A person or an animal at the lens is said in Subject too, with its visible part and size, and it stays in the
     // frame for the whole clip; such a layer is never merged with others.
     // Only one the author wants seen (presence required), never a person Astra found on a place picture (Codex x111).
     const alive = front && ['person', 'animal'].includes(x.e.kind) && x.s?.presence === 'required';
     const extra = front ? { ...(x.s?.visiblePart ? { visiblePart: x.s.visiblePart } : {}), ...(shareWords(x.s?.frameShare) ? { share: shareWords(x.s.frameShare) } : {}), ...(x.s?.faceOrientation ? { facing: x.s.faceOrientation } : {}), ...(alive ? { alive: true } : {}) } : {};
-    const byColour = !front && x.z[0] > F && LEVEL_RANK[x.request] >= 3;
+    const byColour = !front && !named && x.z[0] > F && LEVEL_RANK[x.request] >= 3;
     const last = layers[layers.length - 1];
     // Merged only with the same place in the frame (a wash is one wash wherever it is) and nothing of its own.
     const sameSpot = byColour ? last?.byColour : (last?.region || null) === (x.s?.screenRegion || null);
@@ -514,8 +518,6 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const surface = targetId === A.shot.focus.chosenTargetId && A.shot.focus.targetSurfaceId ? `, especially the ${A.shot.focus.targetSurfaceId}` : '';
   const behind = visible.filter((x) => x.z[0] > F && x.request && !emitterEntity.has(x.e.id)).map((x) => x.request);
   const allStrong = behind.length && behind.every((r) => LEVEL_RANK[r] >= 3);
-  // The whole background is a wash only with one focus plane (not deep) and every thing behind heavily soft.
-  const allWash = !!allStrong && !mode.startsWith('deep');
   let focusSentence;
   if (mode === 'deep') {
     const names = [...new Set(deepEnds.map((x) => x.e.name).concat(targetName))];
@@ -550,10 +552,10 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
       const ex = new Set([...r.excludes, 'its people', 'its camera angle', 'its depth of field']);
       if (userTimeOrLight) ex.add('its light and time of day');
       let contributes = r.contributes.length ? r.contributes : ['layout', 'materials', 'colours'];
-      // A reverse, or a background that is only a wash of colour: the picture gives materials and colours, not the
-      // things and layout that would come back sharp or on the wrong side (12.40).
+      // A reverse: the picture gives materials and colours, not the layout that would come back on the wrong side
+      // (12.40). Never for a washed background alone: the café became another café (12.41, A).
       const rev = r.role === 'place' && turnedFrom(r) === true;
-      const onlyLook = r.role === 'place' && (rev || allWash) && !authorAsks(r.tag);
+      const onlyLook = rev && !authorAsks(r.tag);
       if (onlyLook) {
         const kept = contributes.filter(lookOnly);
         contributes = kept.length ? [...kept, ...(kept.some((c) => /colou?r/i.test(c)) ? [] : ['colours'])] : ['materials', 'colours'];

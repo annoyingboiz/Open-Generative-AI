@@ -190,7 +190,7 @@ test('Denis 7.12: a critical foreground thing is a focus target too; an unmotiva
 
 
 test('12.40: a person at the lens keeps a body; a washed background is colours; a reverse takes only the look of the place picture', () => {
-  // The café as is: the shelves are a wash, so the place picture gives materials, not its layout.
+  // The café as is: the shelves are a wash; the place picture still gives everything (12.41).
   let r = run();
   const shelves = r.writerView.layers.find((l) => l.names.includes('the wall shelves'));
   assert.equal(shelves.byColour, true);
@@ -198,8 +198,12 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   assert.equal(r.writerView.layers[0].looks, 'out of focus, a soft shape of its own colours', 'the table at the lens stays a thing');
   assert.ok(!r.check.layerNames.includes('the wall shelves'), 'a wash is not checked by the names of its things');
   const place = r.writerView.references.find((x) => x.tag === '@image2');
-  assert.deepEqual(place.contributes, ['materials', 'colours']);
-  assert.ok(place.excludes.includes('its layout'));
+  assert.deepEqual(place.contributes, ['layout', 'materials']);
+  assert.ok(!place.excludes.includes('its layout'));
+  // Shelves the author asked for stay named, soft, never a wash.
+  const req = cafe(); req.shot.entities.find((x) => x.entityId === 'shelves').presence = 'required';
+  const sh2 = run(req).writerView.layers.find((l) => l.names.includes('the wall shelves'));
+  assert.deepEqual([sh2.byColour, sh2.looks], [undefined, 'soft blurry shapes of their own colours; details unreadable']);
   assert.equal(r.writerView.frame.turned, undefined);
   // A man at the lens: alive, his visible part and his share of the frame; never merged with the table.
   const a = cafe();

@@ -136,7 +136,7 @@ test('a broken analysis is refused; a missing plan gives the reduced plan (autho
 
 const goodFor = (r) => {
   const v = r.writerView;
-  return ['Subject: The woman from @image1 wears a light linen shirt.', 'Action: She sips her coffee. {Ещё кофе?}', 'References: @image2 is the place: it gives the layout and materials, not its people or camera angle.',
+  return ['Subject: The woman from @image1 wears a light linen shirt.', 'Action: She sips her coffee. {Ещё кофе?}', (v.references.find((x) => x.asBackground) ? `References: @image2 is the place: ${v.references.find((x) => x.asBackground).asBackground}.` : 'References: @image2 is the place: it gives the layout and materials, not its people or camera angle.'),
     'Scene: an evening café.', `Framing: ${v.frame.edges} ${v.layers.map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
     `Style: ${v.lightingResults.map((l) => `Light ${l.direction}: ${l.results.join('; ')}.`).join(' ')}`, 'Camera: Locked-off camera, eye-level, straight-on front view.'].join('\n');
 };
@@ -146,7 +146,7 @@ test('validator: equipment, numbers, out-of-frame names and anchors, tags, autho
   assert.ok(validateWritten('Subject: The woman from @image1 wears a light linen shirt. She sips her coffee. {Ещё кофе?} @image2', r, { tags: ['image1', 'image2'] }).some((e) => /focus sentence/.test(e)));
   const bad = 'Subject: The woman. A softbox and a reflector light her from the arched window over the counter at 85mm f/1.4.';
   const e = validateWritten(bad, r, { tags: ['image1'] });
-  for (const want of [/softbox/, /reflector/, /millimetre/, /over the counter/, /arched window/, /@image1/, /not kept/]) assert.ok(e.some((x) => want.test(x)), String(want));
+  for (const want of [/softbox/, /reflector/, /millimetre/, /over the counter/, /arched window/, /@image1/, /not kept/, /place reference sentence/]) assert.ok(e.some((x) => want.test(x)), String(want));
 });
 
 test('gate: Seedance, direction, plain text, reference-to-video, static shot only', () => {

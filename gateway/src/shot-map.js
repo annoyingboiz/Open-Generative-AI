@@ -496,7 +496,9 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     const named = !front && x.s?.presence === 'required' && LEVEL_RANK[x.request] >= 3;
     // With one focus plane only the focus target is called sharp; other things at the focus read clearly (12.44:
     // "the shirt and the cup are sharp" went with a sharper background).
-    const atFocusWord = !front && x.z[0] <= F && x.request === 'sharp' && !mode.startsWith('deep') ? 'clearly readable' : null;
+    // A second target the author wants sharp (extraTargetIds, critical) keeps its word (Codex x112).
+    const wantedSharp = A.shot.focus.extraTargetIds.includes(x.e.id) || x.s?.readability === 'critical';
+    const atFocusWord = !front && !wantedSharp && x.z[0] <= F && x.request === 'sharp' && !mode.startsWith('deep') ? 'clearly readable' : null;
     const looks = x.request ? atFocusWord || (front ? FRONT_WORDS : named ? NAMED_WORDS : LAYER_WORDS)[x.request] : null;
     // A person or an animal at the lens is said in Subject too, with its visible part and size, and it stays in the
     // frame for the whole clip; such a layer is never merged with others.
@@ -549,6 +551,17 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const authorAsks = (tag) => A.facts.some((x) => `${x.original} ${x.normalized}`.toLowerCase().includes(tag.toLowerCase()) && /\b(?:layout|arrangement|same (?:view|angle)|this (?:view|angle)|as (?:in|on) the picture)\b/i.test(`${x.original} ${x.normalized}`));
   // A contribution is kept only as a material or colour that names no thing of the scene (no "window colours").
   const thingNouns = new Set(A.scene.entities.filter((e) => e.kind !== 'surface').map((e) => e.name.toLowerCase().split(' ').pop().replace(/s$/, '')));
+  // One place picture only, nothing of it asked for by the author, and every thing of it in frame strongly soft behind
+  // the focus (fixtures included); else its own job stays (Codex x112).
+  const placeRefs = A.scene.references.filter((r) => r.role === 'place' && turnedFrom(r) !== true);
+  const washPlace = (r) => {
+    if (placeRefs.length !== 1 || !allStrong || mode.startsWith('deep') || authorAsks(r.tag)) return false;
+    const own = items.filter((x) => x.state === 'visible' && x.e.id !== framedId && (r.entityIds.includes(x.e.id) || x.e.referenceTags.includes(r.tag) || x.e.refTag === r.tag));
+    if (own.some((x) => x.s?.presence === 'required' || ['critical', 'readable'].includes(x.s?.readability))) return false;
+    if (own.some((x) => !(x.z[0] > F && LEVEL_RANK[x.request] >= 3))) return false;
+    const names = own.map((x) => x.e.name.replace(/^the /, '').toLowerCase());
+    return !A.facts.some((f) => { const t = `${f.original} ${f.normalized}`.toLowerCase(); return t.includes(r.tag.toLowerCase()) && names.some((nm) => nm.length > 3 && t.includes(nm)); });
+  };
   const lookOnly = (c) => MATERIAL_RE.test(c) && !c.toLowerCase().split(/[^a-z]+/).some((w) => thingNouns.has(w.replace(/s$/, '')));
   const references = A.scene.references.map((r) => {
     if (r.role === 'place' || r.role === 'background-piece') {
@@ -567,7 +580,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
       }
       // The place behind a soft background, seen the way its picture was taken: the picture is the out-of-focus
       // background, never a list of its things (a list drew them sharp: 3.7 px against 6.7 px, place kept 3/3, 12.44).
-      if (r.role === 'place' && !rev && !authorAsks(r.tag) && allStrong && !mode.startsWith('deep')) {
+      if (r.role === 'place' && !rev && washPlace(r)) {
         return { tag: r.tag, role: r.role, asBackground: `the ${A.scene.environment.placeType || 'place'} keeps its layout, materials and colours, but in this shot it is the out-of-focus background${userTimeOrLight ? '; its light and time of day come from this shot' : ''}` };
       }
       return { tag: r.tag, role: r.role, contributes, excludes: [...ex], ...(r.placement ? { placement: r.placement } : {}) };
@@ -604,7 +617,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   return {
     status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: P.lightScheme,
     check: { facts: A.facts.filter((x) => x.required), allFacts: A.facts, offNames, anchors, focusSentence,
-      layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), emitterNames: visibleEmitters.map((e) => e.name), lightResults: lightingResults.flatMap((l) => l.results) },
+      layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.asBackground).map((x) => x.asBackground.split(';')[0]), emitterNames: visibleEmitters.map((e) => e.name), lightResults: lightingResults.flatMap((l) => l.results) },
     debug: { f, n, crop, shot, framed: framedId, target: targetId, F: Math.round(F), D: Math.round(D), scale, mode, hfov: Math.round(hfov),
       items: items.map((x) => ({ id: x.e.id, z: x.z.map(Math.round), zSource: x.zSource, state: x.state, level: x.level, request: x.request, mixed: x.mixed })),
       contributions: contributions.map((c) => ({ id: c.id, kind: c.kind, dir: c.frameDirection })) },
@@ -636,6 +649,8 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   if (resolved.check.focusSentence && !norm(text).includes(norm(resolved.check.focusSentence))) errors.push('the focus sentence is not written word for word');
   for (const nm of resolved.check.layerNames) if (!has(nm)) errors.push(`layer "${nm}" is missing`);
   for (const nm of resolved.check.emitterNames) if (!has(nm)) errors.push(`visible light "${nm}" is missing`);
+  // The tested reference sentence (12.44) is written word for word.
+  for (const job of resolved.check.referenceJobs || []) if (!norm(text).includes(norm(job))) errors.push('the place reference sentence is not written word for word');
   const lr = resolved.check.lightResults;
   if (lr.length && lr.filter(has).length < Math.ceil(lr.length / 2)) errors.push('the light results are mostly missing');
   if (/\b\d+(?:[.,]\d+)?\s?(?:[:–-]\s?\d+(?:[.,]\d+)?\s?)?:\s?1\b/.test(text)) errors.push('a contrast ratio number');

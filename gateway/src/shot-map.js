@@ -551,18 +551,16 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const authorAsks = (tag) => A.facts.some((x) => `${x.original} ${x.normalized}`.toLowerCase().includes(tag.toLowerCase()) && /\b(?:layout|arrangement|same (?:view|angle)|this (?:view|angle)|as (?:in|on) the picture)\b/i.test(`${x.original} ${x.normalized}`));
   // A contribution is kept only as a material or colour that names no thing of the scene (no "window colours").
   const thingNouns = new Set(A.scene.entities.filter((e) => e.kind !== 'surface').map((e) => e.name.toLowerCase().split(' ').pop().replace(/s$/, '')));
-  // One place picture only, nothing of it asked for by the author, and every thing of it in frame strongly soft behind
-  // the focus (fixtures included); else its own job stays (Codex x112).
-  const placeRefs = A.scene.references.filter((r) => r.role === 'place' && turnedFrom(r) !== true);
+  // Each place or background picture on its own (a background built from several pictures, Denis 8.12): it is the
+  // out-of-focus background when everything of it behind the focus is strongly soft. Things of it the author asked
+  // for stay named in Framing as soft shapes; the picture's job does not change for them.
   const washPlace = (r) => {
-    if (placeRefs.length !== 1 || !allStrong || mode.startsWith('deep') || authorAsks(r.tag)) return false;
+    if (!allStrong || mode.startsWith('deep')) return false;
     // Its things behind the focus are the background; its table in front or a lamp in frame are their own layers and
     // lights, named anyway (the tested 12.44 scene had both).
     const own = items.filter((x) => x.state === 'visible' && x.e.id !== framedId && x.z[0] > F && !emitterEntity.has(x.e.id) && (r.entityIds.includes(x.e.id) || x.e.referenceTags.includes(r.tag) || x.e.refTag === r.tag));
-    if (own.some((x) => x.s?.presence === 'required' || ['critical', 'readable'].includes(x.s?.readability))) return false;
-    if (own.some((x) => LEVEL_RANK[x.request] < 3)) return false;
-    const names = own.map((x) => x.e.name.replace(/^the /, '').toLowerCase());
-    return !A.facts.some((f) => { const t = `${f.original} ${f.normalized}`.toLowerCase(); return t.includes(r.tag.toLowerCase()) && names.some((nm) => nm.length > 3 && t.includes(nm)); });
+    if (own.some((x) => x.s?.readability === 'critical' || LEVEL_RANK[x.request] < 3)) return false;
+    return true;
   };
   const lookOnly = (c) => MATERIAL_RE.test(c) && !c.toLowerCase().split(/[^a-z]+/).some((w) => thingNouns.has(w.replace(/s$/, '')));
   const references = A.scene.references.map((r) => {
@@ -582,8 +580,12 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
       }
       // The place behind a soft background, seen the way its picture was taken: the picture is the out-of-focus
       // background, never a list of its things (a list drew them sharp: 3.7 px against 6.7 px, place kept 3/3, 12.44).
-      if (r.role === 'place' && !rev && washPlace(r)) {
-        return { tag: r.tag, role: r.role, asBackground: `the ${A.scene.environment.placeType || 'place'} keeps its layout, materials and colours, but in this shot it is the out-of-focus background${userTimeOrLight ? '; its light and time of day come from this shot' : ''}` };
+      // One wording for any place (no place names from the model: the same sentence everywhere, 8.12).
+      if (!rev && washPlace(r)) {
+        const tail = userTimeOrLight ? '; its light and time of day come from this shot' : '';
+        return { tag: r.tag, role: r.role, asBackground: r.role === 'place'
+          ? `it keeps its layout, materials and colours, but in this shot it is the out-of-focus background${tail}`
+          : `it keeps its shape, materials and colours for ${r.placement || 'its part of the background'}, but in this shot it is out of focus${tail}` };
       }
       return { tag: r.tag, role: r.role, contributes, excludes: [...ex], ...(r.placement ? { placement: r.placement } : {}) };
     }

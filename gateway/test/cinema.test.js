@@ -53,7 +53,7 @@ test('Adapt: the director layer goes in only when asked, built from the atlas', 
   assert.doesNotMatch(seen[0], /"scene":/);
   assert.doesNotMatch(seen[0], /DIRECTOR LAYER/);
   assert.match(seen[1], /12\. The one exception to rule 1[\s\S]*DIRECTOR LAYER/);
-  assert.match(seen[1], /and it is not light, composition, realism or the only-person line added by rule 12/);
+  assert.match(seen[1], /and it is not light, composition or realism added by rule 12/);
   const trialOnly = lightCards('cinematic-trial').find((c) => c.status === 'trial');
   assert.doesNotMatch(seen[1], new RegExp(`- ${trialOnly.id},`));
   assert.match(seen[2], new RegExp(`- ${trialOnly.id},`));
@@ -175,5 +175,5 @@ test('Adapt: the director layer lists only the schemes that fit the prompt and t
   assert.match(seen[0], /- L01,/); assert.doesNotMatch(seen[0], /- L13,/);
   assert.match(seen[1], /- L14,/); assert.doesNotMatch(seen[1], /- L01,/);
   assert.ok(wordCount(seen[0]) < wordCount(seen[0].replace(/- L01,[^\n]*\n?/, '')) + 400);
-  assert.match(seen[0], /only-person line added by rule 12/);
+  assert.doesNotMatch(seen[0], /only person/, 'no default only-person rule (Denis 7.12)');
 });

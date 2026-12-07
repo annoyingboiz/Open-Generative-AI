@@ -125,9 +125,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       '',
       ...(direction ? [
         // The director layer is built from the cinema atlas (docs/research/cinema-atlas → scripts/build-cinema.mjs).
-        `12. The one exception to rule 1, for light, composition and realism only (plus its line that the subject is the only person there). Light from this rule may create the Style line (or the light block) and counts as described, so it is not listed in "missing" — this overrides rules 4a and 9 for light.\n${directorLayer(direction, userText)}`,
+        `12. The one exception to rule 1, for light, composition and realism only. Light from this rule may create the Style line (or the light block) and counts as described, so it is not listed in "missing" — this overrides rules 4a and 9 for light.\n${directorLayer(direction, userText)}`,
       ] : []),
-      `Before you answer, check every detail of your prompt (time of day, light, colour, camera, shot size, background, props, sound, small actions): if it is not in the user\'s text, in camera_added_by_app or in the reference pictures the user points to${direction ? ', and it is not light, composition, realism or the only-person line added by rule 12' : ''}, delete it.`,
+      `Before you answer, check every detail of your prompt (time of day, light, colour, camera, shot size, background, props, sound, small actions): if it is not in the user\'s text, in camera_added_by_app or in the reference pictures the user points to${direction ? ', and it is not light, composition or realism added by rule 12' : ''}, delete it.`,
       '',
       `Answer ONLY with a JSON object: {"prompt": "<the rewritten prompt>", "changes": ["short note", "..."], "left_out": ["the bartender\'s hand", "..."], "missing": ["camera height", "..."]${direction ? ', "scene": "<your scene brief from rule 12, one or two sentences>", "light_scheme": "<the scheme id you used, or user>"' : ''}} — `+'1 to 4 very short notes in English about what you changed; "left_out" is empty when nothing was dropped or rewritten for the shot size; "missing" is empty when the user described all of rule 9.',
       '',

@@ -556,9 +556,11 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const placeRefs = A.scene.references.filter((r) => r.role === 'place' && turnedFrom(r) !== true);
   const washPlace = (r) => {
     if (placeRefs.length !== 1 || !allStrong || mode.startsWith('deep') || authorAsks(r.tag)) return false;
-    const own = items.filter((x) => x.state === 'visible' && x.e.id !== framedId && (r.entityIds.includes(x.e.id) || x.e.referenceTags.includes(r.tag) || x.e.refTag === r.tag));
+    // Its things behind the focus are the background; its table in front or a lamp in frame are their own layers and
+    // lights, named anyway (the tested 12.44 scene had both).
+    const own = items.filter((x) => x.state === 'visible' && x.e.id !== framedId && x.z[0] > F && !emitterEntity.has(x.e.id) && (r.entityIds.includes(x.e.id) || x.e.referenceTags.includes(r.tag) || x.e.refTag === r.tag));
     if (own.some((x) => x.s?.presence === 'required' || ['critical', 'readable'].includes(x.s?.readability))) return false;
-    if (own.some((x) => !(x.z[0] > F && LEVEL_RANK[x.request] >= 3))) return false;
+    if (own.some((x) => LEVEL_RANK[x.request] < 3)) return false;
     const names = own.map((x) => x.e.name.replace(/^the /, '').toLowerCase());
     return !A.facts.some((f) => { const t = `${f.original} ${f.normalized}`.toLowerCase(); return t.includes(r.tag.toLowerCase()) && names.some((nm) => nm.length > 3 && t.includes(nm)); });
   };

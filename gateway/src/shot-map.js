@@ -494,7 +494,10 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     const front = x.z[1] < F;
     const where = front ? 'in front of the focus, between it and the camera' : x.z[0] > F ? 'behind the focus' : 'at the focus';
     const named = !front && x.s?.presence === 'required' && LEVEL_RANK[x.request] >= 3;
-    const looks = x.request ? (front ? FRONT_WORDS : named ? NAMED_WORDS : LAYER_WORDS)[x.request] : null;
+    // With one focus plane only the focus target is called sharp; other things at the focus read clearly (12.44:
+    // "the shirt and the cup are sharp" went with a sharper background).
+    const atFocusWord = !front && x.z[0] <= F && x.request === 'sharp' && !mode.startsWith('deep') ? 'clearly readable' : null;
+    const looks = x.request ? atFocusWord || (front ? FRONT_WORDS : named ? NAMED_WORDS : LAYER_WORDS)[x.request] : null;
     // A person or an animal at the lens is said in Subject too, with its visible part and size, and it stays in the
     // frame for the whole clip; such a layer is never merged with others.
     // Only one the author wants seen (presence required), never a person Astra found on a place picture (Codex x111).
@@ -561,6 +564,11 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
         contributes = kept.length ? [...kept, ...(kept.some((c) => /colou?r/i.test(c)) ? [] : ['colours'])] : ['materials', 'colours'];
         ex.add('its layout');
         if (rev) ex.add('what its own camera sees');
+      }
+      // The place behind a soft background, seen the way its picture was taken: the picture is the out-of-focus
+      // background, never a list of its things (a list drew them sharp: 3.7 px against 6.7 px, place kept 3/3, 12.44).
+      if (r.role === 'place' && !rev && !authorAsks(r.tag) && allStrong && !mode.startsWith('deep')) {
+        return { tag: r.tag, role: r.role, asBackground: `the ${A.scene.environment.placeType || 'place'} keeps its layout, materials and colours, but in this shot it is the out-of-focus background${userTimeOrLight ? '; its light and time of day come from this shot' : ''}` };
       }
       return { tag: r.tag, role: r.role, contributes, excludes: [...ex], ...(r.placement ? { placement: r.placement } : {}) };
     }

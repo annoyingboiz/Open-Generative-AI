@@ -74,7 +74,7 @@ test('the café: Auto focal by shot, every layer its own level, the lamp a disc 
   assert.ok(wv.lightingResults.some((l) => l.from === 'the pendant lamp' && /behind the subject/.test(l.direction)));
   assert.ok(wv.lightingResults.some((l) => /frame left/.test(l.direction) && !l.from), 'the window out of frame lights from frame left, unnamed');
   assert.doesNotMatch(JSON.stringify(wv), /over the counter|arched window|\d+ ?mm|f\/\d/);
-  assert.ok(wv.references.find((x) => x.tag === '@image2').excludes.includes('its light and time of day'));
+  assert.match(wv.references.find((x) => x.tag === '@image2').asBackground, /out-of-focus background; its light and time of day come from this shot/, '12.44: a soft background seen as the picture is the out-of-focus background');
   assert.equal(r.sceneMap.emitters.find((m) => m.id === 'lamp').anchor, 'over the counter');
 });
 
@@ -198,8 +198,8 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   assert.equal(r.writerView.layers[0].looks, 'out of focus, a soft shape of its own colours', 'the table at the lens stays a thing');
   assert.ok(!r.check.layerNames.includes('the wall shelves'), 'a wash is not checked by the names of its things');
   const place = r.writerView.references.find((x) => x.tag === '@image2');
-  assert.deepEqual(place.contributes, ['layout', 'materials']);
-  assert.ok(!place.excludes.includes('its layout'));
+  assert.equal(place.contributes, undefined, 'no list of its things');
+  assert.match(place.asBackground, /^the café keeps its layout, materials and colours, but in this shot it is the out-of-focus background/);
   // Shelves the author asked for stay named, soft, never a wash.
   const req = cafe(); req.shot.entities.find((x) => x.entityId === 'shelves').presence = 'required';
   const sh2 = run(req).writerView.layers.find((l) => l.names.includes('the wall shelves'));

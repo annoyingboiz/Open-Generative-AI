@@ -842,7 +842,8 @@
 "cookie",
 "cucoloris",
 "cucaloris"
-]
+],
+"ambiguous": true
 },
 {
 "term": "Gobo — projected pattern",
@@ -870,7 +871,8 @@
 "scrim",
 "diffusion frame",
 "grid cloth"
-]
+],
+"ambiguous": true
 },
 {
 "term": "Butterfly / overhead — grip frame",

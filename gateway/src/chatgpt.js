@@ -406,7 +406,7 @@ export function createChatGpt({ db, masterKey, config, log }) {
 
   // A fair queue per connected account (crew spec v3.1 §1.2): calls run in parallel up to a cap; more wait in order
   // before anything is sent (never "send, get 429, back off").
-  const CAP = Math.max(1, Number(config.chatgptConcurrency) || 4);
+  const CAP = Math.max(1, Math.floor(Number(config.chatgptConcurrency) || 4));
   const slots = new Map(); // key -> { running, waiting: [resolve] }
   async function takeSlot(key, deadline) {
     const s = slots.get(key) || { running: 0, waiting: [] };
@@ -428,16 +428,20 @@ export function createChatGpt({ db, masterKey, config, log }) {
 
   // One answer through the Responses API (streamed; only response.completed is success).
   // deadline: epoch ms for this call (queue + answer); maxTokens: a protective output cap.
-  async function chat(user, { model, msgs, images = [], deadline = null, maxTokens = null }) {
+  // maxOutputTokens: only when a caller asks for a hard cap (it counts reasoning too); maxTokens is not used here.
+  async function chat(user, { model, msgs, images = [], deadline = null, maxOutputTokens = null }) {
     const rec = recordFor(user);
     if (!rec) throw new ChatGptError('Connect your ChatGPT in Settings first.', 409);
     if (rec.c.lost) throw new ChatGptError('Your ChatGPT connection has expired or was revoked. Reconnect it in Settings.', 409);
     const queued = Date.now();
     await takeSlot(rec.key, deadline);
     const queueMs = Date.now() - queued;
-    try { return { ...(await answer(rec, { model, msgs, images, deadline, maxTokens })), queueMs }; } finally { giveSlot(rec.key); }
+    let waited = 0;
+    // While waiting out a 429 the slot goes to the next call in line, and is taken again afterwards.
+    const pause = async (ms) => { giveSlot(rec.key); await new Promise((res) => setTimeout(res, ms)); const q0 = Date.now(); await takeSlot(rec.key, deadline); waited += Date.now() - q0; };
+    try { const out = await answer(rec, { model, msgs, images, deadline, maxOutputTokens: maxOutputTokens || null, pause }); return { ...out, queueMs: queueMs + waited }; } finally { giveSlot(rec.key); }
   }
-  async function answer(rec, { model, msgs, images, deadline, maxTokens }) {
+  async function answer(rec, { model, msgs, images, deadline, maxOutputTokens, pause }) {
     const instructions = msgs.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n') || undefined;
     const input = msgs.filter((m) => m.role !== 'system').map((m, i, all) => {
       const last = i === all.length - 1 && m.role === 'user';
@@ -445,9 +449,7 @@ export function createChatGpt({ db, masterKey, config, log }) {
       if (last) for (const img of images) parts.push({ type: 'input_image', image_url: `data:${img.mime};base64,${img.b64}` });
       return { role: m.role, content: parts };
     });
-    // The cap counts reasoning too, so it is generous: it only stops a runaway answer.
-    const cap = maxTokens ? Math.min(32_000, Math.max(16_000, maxTokens * 2)) : null;
-    const payload = JSON.stringify({ model, input, ...(instructions ? { instructions } : {}), store: false, stream: true, ...(cap ? { max_output_tokens: cap } : {}) });
+    const payload = JSON.stringify({ model, input, ...(instructions ? { instructions } : {}), store: false, stream: true, ...(maxOutputTokens ? { max_output_tokens: maxOutputTokens } : {}) });
     let r;
     let usedToken = null;
     let refreshed = false;
@@ -467,11 +469,12 @@ export function createChatGpt({ db, masterKey, config, log }) {
       if (r.status === 401 && !refreshed) { refreshed = true; await r.body?.cancel?.().catch?.(() => {}); continue; }
       // Refused before any answer was made: waiting the time it asks is safe, within this call's deadline.
       if (r.status === 429 && limited < 2) {
-        const ra = Number(r.headers.get('retry-after'));
-        const wait = Number.isFinite(ra) && ra > 0 ? ra * 1000 : 1500 * (limited + 1) + Math.floor(Math.random() * 500);
+        const h = r.headers.get('retry-after');
+        const ra = h == null ? NaN : /^\d+(?:\.\d+)?$/.test(h.trim()) ? Number(h) * 1000 : Date.parse(h) - Date.now();
+        const wait = Number.isFinite(ra) && ra > 0 ? Math.min(ra, 60_000) : 1500 * (limited + 1) + Math.floor(Math.random() * 500);
         if (!deadline || Date.now() + wait + 5000 < deadline) {
           const text = await r.text().catch(() => '');
-          if (!/usage_limit|unavailable/.test(text)) { limited += 1; await new Promise((res) => setTimeout(res, wait)); continue; }
+          if (!/usage_limit|unavailable/.test(text)) { limited += 1; await pause(wait); continue; }
           throw inferenceError(429, (() => { try { return JSON.parse(text)?.error?.code || ''; } catch { return ''; } })(), '');
         }
       }

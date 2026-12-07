@@ -240,7 +240,7 @@ test('the older single-account record moves to its owner', async () => {
   assert.equal(cg.canUse({ id: 2 }), true, 'it was shared, so it still is');
 });
 
-test('calls run in parallel up to the cap per account, the rest wait; a 429 with Retry-After is waited out; the output cap is sent', async () => {
+test('calls run in parallel up to the cap per account, the rest wait; a 429 with Retry-After is waited out; an output cap only when asked', async () => {
   const { cg } = setup({ chatgptConcurrency: 2 });
   cg.importCredentials(creds(), { username: 'denis' });
   respMode = 'slow';
@@ -248,7 +248,9 @@ test('calls run in parallel up to the cap per account, the rest wait; a 429 with
   const outs = await Promise.all([1, 2, 3, 4, 5].map(() => cg.chat({ id: 1 }, { model: 'gpt-x', msgs: [{ role: 'user', content: 'hi' }], maxTokens: 4000 })));
   assert.equal(seen.peak, 2);
   assert.ok(outs.some((o) => o.queueMs > 30), 'some waited in the queue');
-  assert.equal(seen.payloads.at(-1).max_output_tokens, 16000);
+  assert.equal(seen.payloads.at(-1).max_output_tokens, undefined, 'no cap unless asked: reasoning counts against it');
+  await cg.chat({ id: 1 }, { model: 'gpt-x', msgs: [{ role: 'user', content: 'hi' }], maxOutputTokens: 9000 });
+  assert.equal(seen.payloads.at(-1).max_output_tokens, 9000);
   respMode = 'busy-once';
   seen.busyDone = false;
   const t = Date.now();

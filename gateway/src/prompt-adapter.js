@@ -6,7 +6,7 @@ import { opticsBrief, cleanLook, REF_ROLES, cleanRoles, placeTagOf } from './loo
 import { directorLayer, DIRECTIONS } from './cinema.js';
 import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMapApplies, mergePriorScene, ShotMapError, ROLES } from './shot-map.js';
 import { writerPrompt } from './shot-map-prompts.js';
-import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeDesign, normalizeAtmos, normalizeColour, mergeCrew, injectCrew, finishMap, validateCrew, isHardProblem } from './crew.js';
+import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeDesign, normalizeAtmos, normalizeColour, mergeCrew, injectCrew, finishMap, validateCrew, isHardProblem, authorFactsOnly } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, designPrompt, atmosPrompt, colourPrompt } from './crew-prompts.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -207,46 +207,42 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       return { url, tag, role };
     });
   }
-  // A — one survey per picture, all at once, cached per user (a survey never sees the prompt).
+  // A — one survey per picture, all at once, cached per user, picture, role and model. The cached survey carries no
+  // tag (the same picture may be @image2 today and @place tomorrow); every hit is checked again before use.
   async function surveyOne(user, pic, { llmId, deadline }) {
     const make = async () => {
-      const call = (note = '') => llm.chat(user, { model: llmId, system: surveyPrompt({ role: pic.role }), prompt: `Survey this picture (${pic.tag}). Return the JSON.${note}`, images: [pic.url], purpose: 'crew-survey', maxTokens: 6000, temperature: 0.1, deadline });
+      const call = (note = '') => llm.chat(user, { model: llmId || undefined, system: surveyPrompt({ role: pic.role }), prompt: `Survey this picture. Return the JSON.${note}`, images: [pic.url], purpose: 'crew-survey', maxTokens: 6000, temperature: 0.1, deadline });
       let r = await call();
-      try { return normalizeSurvey(strictJson(r.text), pic); } catch (error) {
-        if (!(error instanceof ShotMapError)) throw error;
+      try { return normalizeSurvey(strictJson(r.text), { role: pic.role }); } catch (error) {
+        if (!(error instanceof ShotMapError) && !(error instanceof SyntaxError)) throw error;
         r = await call(` (Your previous answer was refused: ${clean(error.message, 120)}.)`);
-        return normalizeSurvey(strictJson(r.text), pic);
+        return normalizeSurvey(strictJson(r.text), { role: pic.role });
       }
     };
-    if (!surveyCache) return { value: await make(), cached: false };
-    return surveyCache.getOrMake({ uid: user.id, media: pic.url, role: pic.role, version: SURVEY_VERSION, model: llmId || '' }, make);
-  }
-  async function prepare(user, body = {}) {
-    const urls = (Array.isArray(body.images) ? body.images : []).map((x) => (typeof x === 'string' ? x : x?.url)).filter((u) => typeof u === 'string' && /^\/media\//.test(u)).slice(0, MAX_REF_IMAGES);
-    const ctx0 = { tags: (Array.isArray(body.images) ? body.images : []).filter((x) => x && typeof x === 'object').map((x) => ({ tag: String(x.tag || '').replace(/^@/, ''), role: x.role, url: x.url })) };
-    const pics = pictureTags(ctx0, urls);
-    const t0 = Date.now();
-    const llmId = modelFor('A', body);
-    const out = await Promise.all(pics.map((p) => surveyOne(user, p, { llmId, deadline: t0 + 120_000 }).then((r) => [p.tag, r.cached ? 'cached' : 'surveyed'], (e) => [p.tag, `failed: ${clean(e.message, 80)}`])));
-    return { surveys: Object.fromEntries(out), ms: Date.now() - t0 };
+    const withTag = (v) => normalizeSurvey(v, { tag: pic.tag, role: pic.role });
+    if (!surveyCache) return { value: withTag(await make()), cached: false };
+    const got = await surveyCache.getOrMake({ uid: user.id, media: pic.url, role: pic.role, version: SURVEY_VERSION, model: llmId || '' }, make);
+    try { return { value: withTag(got.value), cached: got.cached }; } catch { return { value: withTag(await make()), cached: false }; }
   }
 
   async function crewAdapt({ user, body, typed, memo, modelName, ctx, ctx0, tags, images, imagesNote, dirOk }) {
     const t0 = Date.now();
     const deadline = t0 + 270_000;
     const timings = {};
-    const mark = (k, a) => { timings[k] = { start: a - t0, end: Date.now() - t0 }; };
+    const nodeQueue = {};
+    const mark = (k, a) => { timings[k] = { start: a - t0, end: Date.now() - t0, queue: nodeQueue[k] || 0 }; };
     let cost = 0;
     let costKnown = true;
-    let queue = 0;
-    const addCost = (res) => { if (res?.costUsd == null) costKnown = false; else cost += res.costUsd; queue += res?.queueMs || 0; };
-    const call = (node, system, msg, purpose, imgs = [], maxTokens = 8000) => llm.chat(user, { model: modelFor(node, body), system, prompt: msg, purpose, maxTokens, temperature: 0.2, deadline, ...(imgs.length ? { images: imgs } : {}) }).then((r) => { addCost(r); return r; });
-    // One deliberate retry for a refused answer (schema); a provider error after sending is never repeated.
+    const addCost = (node, res) => { if (res?.costUsd == null) costKnown = false; else cost += res.costUsd; nodeQueue[node] = (nodeQueue[node] || 0) + (res?.queueMs || 0); };
+    const resolvedLlm = body.llm || (llm.quickList ? (await llm.quickList(user).catch(() => null))?.default : null) || '';
+    const call = (node, system, msg, purpose, imgs = [], maxTokens = 8000) => llm.chat(user, { model: modelFor(node, body) || resolvedLlm || undefined, system, prompt: msg, purpose, maxTokens, temperature: 0.2, deadline, ...(imgs.length ? { images: imgs } : {}) }).then((r) => { addCost(node, r); return r; });
+    // One deliberate retry for a refused answer (schema), with the same pictures; a provider error after sending is
+    // never repeated.
     const twice = async (node, system, msg, purpose, norm, imgs = [], maxTokens = 8000) => {
       let r = await call(node, system, msg, purpose, imgs, maxTokens);
       try { return { value: norm(strictJson(r.text)), r }; } catch (error) {
         if (!(error instanceof ShotMapError) && !(error instanceof SyntaxError)) throw error;
-        r = await call(node, system, `${msg}\n\n(Your previous answer was refused: ${clean(error.message, 160)}. Answer with the full JSON.)`, purpose, [], maxTokens);
+        r = await call(node, system, `${msg}\n\n(Your previous answer was refused: ${clean(error.message, 160)}. Answer with the full JSON.)`, purpose, imgs, maxTokens);
         return { value: norm(strictJson(r.text)), r };
       }
     };
@@ -257,7 +253,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     let surveys = [];
     if (pics.length) {
       const a = Date.now();
-      surveys = await Promise.all(pics.map((p) => surveyOne(user, p, { llmId: modelFor('A', body), deadline }).then((r) => ({ ...p, survey: r.value, cached: r.cached }), (e) => { log?.warn?.(`crew survey ${p.tag}: ${e.message}`); return { ...p, survey: null }; })));
+      surveys = await Promise.all(pics.map((p) => surveyOne(user, p, { llmId: modelFor('A', body) || resolvedLlm, deadline }).then((r) => ({ ...p, survey: r.value, cached: r.cached }), (e) => { log?.warn?.(`crew survey ${p.tag}: ${e.message}`); return { ...p, survey: null }; })));
       mark('A', a);
       timings.A.cached = surveys.filter((x) => x.cached).length;
     }
@@ -276,7 +272,15 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const b0 = Date.now();
     const runB = async (withTags) => {
       const imgs = withTags.map(urlOf).filter(Boolean);
-      const norm = (j) => { const an = normalizeAnalysis(j); raw = j; return an; };
+      const norm = (j) => {
+        const an = normalizeAnalysis(j);
+        // Facts that are not in what the author typed are dropped (a picture's text never becomes an author fact).
+        const gone = authorFactsOnly(an, [typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n'));
+        if (!an.facts.some((x) => ['subject', 'action'].includes(x.block))) throw new ShotMapError('the subject and action are not the author\'s words');
+        an.droppedFacts = gone.map((f) => f.original).slice(0, 6);
+        raw = j;
+        return an;
+      };
       try { return await twice('B', directorPrompt({ modelName, priorScene: Boolean(prior), withPictures: imgs.length > 0 }), bMsg(), 'crew-director', norm, imgs, 10000); } catch (error) {
         // A picture that cannot be read fails before anything is sent: once more from the surveys and names only.
         if (!error?.beforeSend || !imgs.length) throw error;
@@ -289,8 +293,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const more = (Array.isArray(raw?.needsVision) ? raw.needsVision : []).filter((t) => urlOf(t) && !need.includes(t));
       if (more.length) { need = [...need, ...more]; ({ value: analysis } = await runB(need)); }
     } catch (error) {
-      if (error instanceof ShotMapError || error instanceof SyntaxError) fail(`the director pass: ${error.message}`);
-      throw error;
+      if (error instanceof AdaptError) throw error;
+      // Any failure of the director pass (refused twice, or the provider failed) is the controlled failed map.
+      fail(`the director pass: ${error.message}`);
     }
     mark('B', b0);
     timings.B.pictures = need.length;
@@ -309,7 +314,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const dept = async (node, fn) => { const a = Date.now(); try { const v = await fn(); mark(node, a); return v; } catch (error) { mark(node, a); timings[node].failed = clean(error.message, 120); log?.warn?.(`crew ${node}: ${error.message}`); return null; } };
     const directorText = dirOk ? directorLayer(dirOk, [typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n')) : '';
     const [c1, c2, c3, c4] = await Promise.all([
-      dept('C1', async () => (await twice('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure']), 'crew-light', (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); return { ...pl, audit, practicalLight: (Array.isArray(j.practicalLight) ? j.practicalLight : []).slice(0, 4).map((x) => ({ practicalId: String(x?.practicalId || ''), result: clean(x?.result, 140) })).filter((x) => x.result) }; }, [], 6000)).value),
+      dept('C1', async () => (await twice('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure']), 'crew-light', (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); pl.contributions = pl.contributions.slice(0, 8); return { ...pl, audit, practicalLight: (Array.isArray(j.practicalLight) ? j.practicalLight : []).slice(0, 4).map((x) => ({ practicalId: String(x?.practicalId || ''), result: clean(x?.result, 140) })).filter((x) => x.result) }; }, [], 6000)).value),
       dept('C2', async () => (await twice('C2', designPrompt(), briefMsg(['grammar', 'dressing', 'failure']), 'crew-design', (j) => normalizeDesign(j, analysis), [], 4000)).value),
       dept('C3', async () => (await twice('C3', atmosPrompt(), briefMsg(['grammar', 'dressing']), 'crew-atmosphere', normalizeAtmos, [], 3000)).value),
       dept('C4', async () => (await twice('C4', colourPrompt(), briefMsg(['colourLens']), 'crew-colour', normalizeColour, [], 3000)).value),
@@ -335,7 +340,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const view = JSON.stringify({ ...map.writerView, requiredTags: tags.map((t) => `@${t}`) }, null, 2);
     const check = (out) => {
       if (!out?.prompt) return { hard: ['no JSON answer'], soft: [] };
-      const base = validateWritten(out.prompt, map, { tags });
+      const okWords = new Set(map.check.allowedWords || []);
+      const base = validateWritten(out.prompt, map, { tags }).filter((p) => { const m = /^equipment word "(.+)"$/.exec(p); return !m || !okWords.has(m[1].toLowerCase()); });
       const extra = validateCrew(out.prompt, map, { userText: typed });
       return { hard: [...base.filter(isHardProblem), ...extra.hard], soft: [...base.filter((p) => !isHardProblem(p)), ...extra.soft] };
     };
@@ -355,7 +361,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       mark('rewrite', r0);
     }
     timings.critical = Date.now() - t0;
-    timings.queue = queue;
+    timings.queue = Object.values(nodeQueue).reduce((a, b) => a + b, 0);
     const crewInfo = { ...map.crew, audits: { C1: c1?.audit || null, C2: c2?.audit || null, C3: c3?.audit || null, C4: c4?.audit || null }, intent: director.intent };
     if (res.hard.length) fail(`the written prompt broke a hard rule: ${res.hard[0]}`, { problems: res.hard, crew: crewInfo });
     const lostW = tags.filter((t) => !tagsIn(outW.prompt).includes(t));
@@ -367,7 +373,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       imagesSeen: need.length, surveys: surveys.length, ...(imagesNote ? { imagesNote } : {}),
       format: 'text', memo: { id: memo.id, name: memo.name, generic: memo.generic, blocks: memo.blocks },
       optics: { shot_map: 'resolved', shot: d.shot, focal: d.f, aperture: d.n, focus: map.writerView.focus.mode },
-      shotMap: { status: plan ? 'resolved' : 'reduced', version: 'crew/3.1', conflicts: map.conflicts, warnings: map.warnings, problems: res.soft, scene: map.sceneMap, debug: d, measured: Boolean(measured),
+      shotMap: { status: plan ? 'resolved' : 'reduced', version: 'crew/3.1', conflicts: map.conflicts, warnings: [...map.warnings, ...(analysis.droppedFacts || []).map((t) => ({ id: 'not-author', note: `"${clean(t, 60)}" is not in the prompt: not used as the author's.` }))], problems: res.soft, scene: map.sceneMap, debug: d, measured: Boolean(measured),
         plan: { intent: director.intent, styles: director.styles, styleParameters: director.styleParameters }, crew: crewInfo, timings,
         ...(body.debug === true ? { raw: { surveys: surveyJson, analysis, director, brief, c1, c2, c3, c4, merged, writerView: map.writerView } } : {}) },
       llm: rw.model, costUsd: costKnown ? Math.round(cost * 1e6) / 1e6 : null, ms: timings.critical,
@@ -500,5 +506,5 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     return memo ? { id: memo.id, name: memo.name, generic: memo.generic, sources: memo.sources, body: memo.body } : null;
   }
 
-  return { adapt, prepare, notes, memoFor, list: () => fresh().map(({ id, name, kind, generic }) => ({ id, name, kind, generic })) };
+  return { adapt, notes, memoFor, list: () => fresh().map(({ id, name, kind, generic }) => ({ id, name, kind, generic })) };
 }

@@ -24,9 +24,11 @@ const hasWord = (text, w) => wordRe(w).test(String(text || '').toLowerCase());
 // ── Vocabulary ────────────────────────────────────────────────────────────────────────────────────────────────────
 // Every word that must never reach the renderer (R3): the shot map's list, the crew terms' forbidden words, "lens".
 export const FORBIDDEN = [...new Set([...EQUIPMENT, ...PRODUCTION.crewTerms.flatMap((t) => t.forbidden), 'lens', 'lenses'].map((w) => w.toLowerCase()))];
-export function forbiddenIn(prose) {
+// allowed: words the author used in their own (non-lighting) meaning — a silk dress, a flag on a pole.
+export function forbiddenIn(prose, allowed = []) {
   const p = String(prose || '').replace(/\{[^}]*\}/g, ' ').replace(/【[^】]*】/g, ' ');
-  return FORBIDDEN.filter((w) => hasWord(p, w));
+  const ok = new Set(allowed.map((w) => w.toLowerCase()));
+  return FORBIDDEN.filter((w) => !ok.has(w) && hasWord(p, w));
 }
 // Crew words in the author's text: unambiguous ones resolved here; ambiguous ones go to the director pass.
 export function crewTermsIn(text) {
@@ -69,7 +71,7 @@ export function allowClassOf(name) {
 // Story-claim words. Names of crew-added things (broad: a name is a noun phrase) and, narrower, the written prompt
 // (prose: "broken reflections" or "screen left" must not trip it).
 const CLAIM_RE = /\b(?:photo|photograph|portrait|picture frame|framed picture|poster|letter|newspaper|magazine|sign(?:age)?|label|logo|crucifix|cross|rosary|icon|flag|banner|medal|trophy|award|certificate|diploma|pill|pills|medicine|medication|syringe|bottle|whisk(?:e)?y|wine|beer|vodka|liquor|cigarette|cigar|ashtray|drug|money|cash|banknote|coins?|jewell?ery|diamond|gun|pistol|rifle|knife|sword|weapon|blood|stain|broken|shattered|cracked|toy|drawing|child'?s|pregnan\w*|ultrasound|eviction|police|badge|uniform|phone|smartphone|laptop|computer|tv|television|screen|cat|dog|bird|animal)\b/i;
-const CLAIM_PROSE_RE = /\b(?:photograph|photo|framed photo|crucifix|rosary|medal|trophy|pills|medication|syringe|whisk(?:e)?y|wine bottle|beer|vodka|cigarette|cigar|ashtray|cash|banknotes|gun|pistol|rifle|knife|weapon|blood|toy|pregnancy test|ultrasound|eviction|police badge|smartphone|laptop)\b/i;
+const CLAIM_PROSE_RE = /(?<![\w-])(?:photograph|photo|framed photo|portrait of|picture of|poster|letter|newspaper|logo|banner|certificate|crucifix|rosary|medal|trophy|pills|medication|syringe|drugs|cash|banknotes|coins|jewell?ery|whisk(?:e)?y|wine bottle|beer|vodka|cigarette|cigar|ashtray|gun|pistol|rifle|knife|sword|weapon|blood|bloodstain|stains|toy|child's drawing|pregnancy test|ultrasound|eviction|police badge|smartphone|laptop|television|tv screen|dog|cat|parrot)(?![\w-])/i;
 
 // The author's negatives: which words may appear only negated ("no smoke", "without bottles"); "dry" and "clean
 // air" forbid their opposites; "empty"/"bare" forbid added things in the background.
@@ -109,7 +111,7 @@ export function normalizeSurvey(s, { tag, role }) {
   const cam = s.referenceCamera && typeof s.referenceCamera === 'object' ? s.referenceCamera : {};
   const env = s.environment && typeof s.environment === 'object' ? s.environment : {};
   const out = {
-    surveyVersion: 'picture-survey/1', tag, lockedRole: role || pick(s.lockedRole || s.role, ['character', 'wardrobe', 'place', 'background-piece', 'object', 'style'], 'object'),
+    surveyVersion: 'picture-survey/1', ...(tag ? { tag } : {}), lockedRole: role || pick(s.lockedRole || s.role, ['character', 'wardrobe', 'place', 'background-piece', 'object', 'style'], 'object'),
     description: str(s.description, 200),
     environment: { insideOutside: pick(env.insideOutside, ['interior', 'exterior', 'mixed'], null), placeType: str(env.placeType, 60) || null, scale: str(env.scale, 30) || null, eraCues: strs(env.eraCues, 4, 40) },
     basis: s.basis && typeof s.basis === 'object' ? { originAnchorId: known.has(s.basis.originAnchorId) ? s.basis.originAnchorId : null, axis: { from: known.has(s.basis.axis?.fromAnchorId) ? s.basis.axis.fromAnchorId : null, to: known.has(s.basis.axis?.toAnchorId) ? s.basis.axis.toAnchorId : null }, confidence: num(s.basis.confidence) } : null,
@@ -119,7 +121,7 @@ export function normalizeSurvey(s, { tag, role }) {
     spatialRelations: (Array.isArray(s.spatialRelations) ? s.spatialRelations : []).slice(0, 30).map((r) => ({ subject: str(r?.subject, 30), relation: str(r?.relation, 20), object: str(r?.object, 30) })).filter((r) => known.has(r.subject) && known.has(r.object)),
     standSpots: (Array.isArray(s.standSpots) ? s.standSpots : []).slice(0, 8).map((p, i) => ({ id: str(p?.id, 20) || `s${i + 1}`, supportEntityId: known.has(p?.supportEntityId) ? p.supportEntityId : null, refBox: box(p?.refBox), sceneCoord: coord(p?.sceneCoord), posture: pick(p?.posture, ['standing', 'sitting'], 'standing'), confidence: num(p?.confidence) })),
     palette: strs(s.palette, 5, 30), wallValue: pick(s.wallValue, VALUES, null), glossySurfaces: strs(s.glossySurfaces, 6, 40),
-    roleData: s.roleData && typeof s.roleData === 'object' && !Array.isArray(s.roleData) && JSON.stringify(s.roleData).length <= 2000 ? s.roleData : null,
+    roleData: s.roleData && typeof s.roleData === 'object' && !Array.isArray(s.roleData) ? Object.fromEntries(Object.entries(s.roleData).slice(0, 10).map(([k, v]) => [str(k, 30), Array.isArray(v) ? strs(v, 6, 80) : str(typeof v === 'string' ? v : '', 160)]).filter(([k, v]) => k && (Array.isArray(v) ? v.length : v))) : null,
     uncertainties: strs(s.uncertainties, 6, 120), needsVisionReasons: strs(s.needsVisionReasons, 4, 120),
   };
   if (!out.entities.length && !out.description) throw new ShotMapError('survey: empty');
@@ -131,7 +133,7 @@ export function picturesNeeded(surveys) {
   const need = new Set(surveys.filter((s) => !s.survey).map((s) => s.tag));
   for (const p of places) {
     const c = p.survey.referenceCamera?.confidence;
-    if ((c != null && c < 0.5) || p.survey.needsVisionReasons.length) need.add(p.tag);
+    if ((c != null && c < 0.5) || (p.survey.needsVisionReasons || []).length) need.add(p.tag);
   }
   // Several place views: no registration pass yet → the director sees them together.
   if (places.length > 1) for (const p of places) need.add(p.tag);
@@ -145,7 +147,7 @@ export function normalizeDirector(raw, analysis, { surveys = [], crewHits = [] }
   const archIds = new Set(PRODUCTION.archetypes.map((a) => a.id));
   const ids = new Set(analysis.scene.entities.map((e) => e.id));
   // Entities taken from a survey: the survey's own box and finish win over what the text pass copied.
-  const byTag = new Map(surveys.filter((s) => s.survey).map((s) => [`@${String(s.tag).toLowerCase()}`, s.survey]));
+  const byTag = new Map(surveys.filter((s) => s.survey).map((s) => [`@${String(s.tag).replace(/^@/, '').toLowerCase()}`, s.survey]));
   for (const e of analysis.scene.entities) {
     const m = /^(@[a-z][a-z0-9_]*):(.+)$/i.exec(String(e.fromSurvey || ''));
     const sv = m ? byTag.get(m[1].toLowerCase()) : null;
@@ -189,7 +191,7 @@ export function normalizeDirector(raw, analysis, { surveys = [], crewHits = [] }
 
 // The brief every department reads (spec §2): one object, built in code from A, B and the author.
 export function productionBrief(analysis, director, { surveys = [], look = {} } = {}) {
-  const locks = analysis.facts.filter((f) => f.required || f.polarity === 'negative').map((f) => {
+  const locks = analysis.facts.map((f) => {
     const hit = director.crewTerms.find((t) => hasWord(`${f.original} ${f.normalized}`, t.alias));
     return { factId: f.id, block: f.block, polarity: f.polarity, text: f.normalized || f.original, ...(hit ? { visibleResult: hit.result } : {}) };
   });
@@ -234,7 +236,7 @@ function normAudit(raw, dept) {
 // An audit with gaps is a refused answer (one deliberate retry of that department only).
 export function auditOrThrow(raw, dept) {
   const { audit, missing } = normAudit(raw?.audit, dept);
-  if (missing.length > Math.floor(AUDIT[dept].length / 3)) throw new ShotMapError(`${dept}: audit items missing: ${missing.join(', ')}`);
+  if (missing.length) throw new ShotMapError(`${dept}: audit items missing: ${missing.join(', ')}`);
   return audit;
 }
 export function normalizeDesign(raw, analysis) {
@@ -285,11 +287,17 @@ export function mergeCrew(analysis, director, brief, { design = null, atmos = nu
   let accent = 0;
   let life = 0;
   for (const it of design?.items || []) {
-    const cls = allowClassOf(it.name);
-    const named = authorText && it.name.toLowerCase().split(/\s+/).filter((w) => w.length > 3).some((w) => hasWord(authorText, w));
+    // The author's own thing: its head noun (last word) is in the author's text. A story word in the name is refused
+    // unless that very word is the author's (a table the author named does not let "a family photo on the table" in).
+    const head = it.name.toLowerCase().replace(/[^\p{L}\s-]/gu, ' ').trim().split(/\s+/).filter((w) => !/^(?:on|in|at|of|by|near|with)$/.test(w));
+    const headNoun = head[head.length - 1] || '';
+    const pre = it.name.toLowerCase().split(/\s+(?:on|in|at|by|near|with|under|over|behind)\s+/)[0];
+    const cls = allowClassOf(pre);
+    const named = Boolean(headNoun) && hasWord(authorText, headNoun) && !/\s(?:on|in|at|by|near|with|under|over|behind)\s/.test(it.name.toLowerCase());
+    const claim = [...it.name.matchAll(new RegExp(CLAIM_RE.source, 'gi'))].map((m) => m[0]).find((w) => !hasWord(authorText, w)) ? { 0: 'x' } : null;
     const no = vetoed(it.name);
     const why = no ? `the author said "${(no.original || no.normalized).slice(0, 50)}"`
-      : !named && CLAIM_RE.test(it.name) ? 'it would say something about the story'
+      : claim ? 'it would say something about the story'
         : !named && !cls ? 'not a neutral set-dressing thing'
           : !named && cls?.from && range && cls.from > range[1] ? `not of the scene's time (${brief.continuity.era})`
             : FRONTISH(it.layer) && covers(it.screenRegion) ? 'it would cover the subject'
@@ -341,7 +349,7 @@ export function mergeCrew(analysis, director, brief, { design = null, atmos = nu
   if (colour) {
     const allowed = new Set([...brief.palette.physical, ...brief.palette.protected, ...dressing.map((d) => d.name)].join(' ').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2));
     const keep = (v, k) => { if (!v) return null; if (DIRECTION_RE.test(v)) { dropped.push({ by: 'colour', what: `${k}: ${v}`, why: 'a grade cannot make light directions or reflections' }); return null; } return vetoed(v) ? null : v; };
-    const paletteUse = colour.paletteUse.filter((c) => { const ok = c.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2).every((w) => allowed.has(w) || /^(?:warm|cool|deep|pale|soft|neutral|dark|light|muted|rich|clean|dirty|golden|amber|cyan|teal|blue|green|red|orange|yellow|white|black|grey|gray|brown|purple|magenta|pink|cream|ivory|steel|silver|olive|navy|rust|ochre|sodium|tungsten)$/.test(w)); if (!ok) dropped.push({ by: 'colour', what: c, why: 'a colour the scene does not have' }); return ok; });
+    const paletteUse = colour.paletteUse.filter((c) => { const ok = c.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2).every((w) => allowed.has(w) || /^(?:warm|cool|deep|pale|soft|neutral|dark|light|muted|rich|clean|dirty|natural|skin|tones?|whites?|blacks?)$/.test(w)); if (!ok) dropped.push({ by: 'colour', what: c, why: 'a colour the scene does not have' }); return ok; });
     col = { curve: keep(colour.curve, 'curve'), blacks: keep(colour.blacks, 'blacks'), highlights: keep(colour.highlights, 'highlights'), skin: keep(colour.skin, 'skin'), finish: keep(colour.finish, 'finish'), palette: paletteUse };
   }
   return { add, dressing, surfaces, atmosphere, colour: col, dropped };
@@ -378,6 +386,10 @@ export function finishMap(map, merged, director, analysis) {
     f.terms = (f.terms || []).filter((t) => !words.some((w) => t.toLowerCase().includes(w) || w.includes(t.toLowerCase())));
     f.own = (f.own || []).filter((t) => !words.some((w) => t.toLowerCase().includes(w) || w.includes(t.toLowerCase())));
   }
+  // A forbidden word the author used in its everyday meaning (not resolved as a crew word) may stay.
+  const crewWords = new Set(director.crewTerms.flatMap((c) => [c.alias, ...c.forbidden]).map((w) => w.toLowerCase()));
+  const authorAll = (map.check.allFacts || []).map((f) => `${f.original} ${f.normalized}`).join(' ');
+  map.check.allowedWords = FORBIDDEN.filter((w) => !crewWords.has(w) && hasWord(authorAll, w));
   map.check.dressingNames = merged.dressing.map((d) => d.name);
   map.check.atmosphereMedium = merged.atmosphere?.medium && merged.atmosphere.medium !== 'none' ? merged.atmosphere.medium : null;
   map.check.palette = merged.colour?.palette || [];
@@ -394,7 +406,7 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
   const soft = [];
   const text = String(prompt || '');
   const prose = text.replace(/\{[^}]*\}/g, ' ').replace(/【[^】]*】/g, ' ');
-  for (const w of forbiddenIn(prose)) hard.push(`equipment word "${w}"`);
+  for (const w of forbiddenIn(prose, map.check.allowedWords || [])) hard.push(`equipment word "${w}"`);
   const lower = prose.toLowerCase();
   const author = `${userText} ${(map.check.allFacts || []).map((f) => `${f.original} ${f.normalized}`).join(' ')}`.toLowerCase();
   // A story claim the author did not make and the scene does not have.
@@ -404,7 +416,7 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
   for (const f of map.check.negatives || []) {
     // The noun of a negative may appear only negated ("no smoke", "without bottles").
     for (const w of f.neg?.words || []) {
-      const re = new RegExp(`((?:[\\p{L}'-]+\\s+){0,3})${esc(w.toLowerCase())}`, 'giu');
+      const re = new RegExp(`((?:[\\p{L}'-]+\\s+){0,3})(?<![\\p{L}-])${esc(w.toLowerCase())}(?:s|es)?(?![\\p{L}-])`, 'giu');
       if ([...lower.matchAll(re)].some((m) => !/\b(?:no|without|never|not|nothing|free of|clear of|instead of|rather than)\b/.test(m[1]))) { hard.push(`the author said "${(f.original || f.normalized).slice(0, 50)}"`); break; }
     }
   }
@@ -417,4 +429,19 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
 }
 // Which of the shot map's own problems are hard (spec §1.1): the author's facts and tags, out-of-frame names,
 // equipment, numbers; the rest (length, counts) are soft.
-export const isHardProblem = (p) => /equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene/.test(p);
+export const isHardProblem = (p) => /equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence/.test(p);
+
+// The author's facts come from the director pass: a fact whose "original" words are not in what the author typed
+// (or a picture tag's label) is not the author's — a picture's text cannot make itself an author fact.
+export function authorFactsOnly(analysis, typed) {
+  const src = String(typed || '').toLowerCase();
+  const kept = [];
+  const dropped = [];
+  for (const f of analysis.facts) {
+    const ws = String(f.original || '').toLowerCase().match(/[\p{L}\p{N}@_-]{4,}/gu) || [];
+    const hit = ws.filter((w) => src.includes(w)).length;
+    if (!ws.length || hit >= Math.ceil(ws.length * 0.5)) kept.push(f); else dropped.push(f);
+  }
+  analysis.facts = kept;
+  return dropped;
+}

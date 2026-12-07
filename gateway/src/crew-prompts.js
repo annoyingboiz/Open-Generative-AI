@@ -13,7 +13,7 @@ export function surveyPrompt({ role }) {
     `The picture's role in the studio: ${role || 'unknown (guess: character, wardrobe, place, background-piece, object or style)'}.`,
     '',
     'What to give:',
-    '- environment (for a place): inside/outside, place type, scale (tabletop | small-room | medium-room | large-interior | long-interior | street | landscape), era cues.',
+    '- environment (for a place): insideOutside (interior | exterior | mixed), place type, scale (tabletop | small-room | medium-room | large-interior | long-interior | street | landscape), era cues.',
     '- basis: a stable axis for the place between two anchor entities (door → window, the length of a counter, a corridor, a street), and referenceCamera: where the picture\'s camera stands and looks in that basis, its height and angle, field of view class (wide | normal | long), confidence 0–1.',
     '- planes: walls, floor, ceiling, windows, openings with their place in the basis, material, finish, value (dark | mid | light), colours.',
     '- entities: every visible thing that matters (people, furniture, objects, fixtures, plants) — localId, a 2–5 word name, kind, refBox [x0,y0,x1,y1] in 0–1, sceneCoord in the basis, the plane or thing it stands on/against (anchorWords), material, finish, value, colours, era cues, state (open, lit, wet…), confidence.',

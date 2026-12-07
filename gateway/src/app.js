@@ -254,7 +254,6 @@ export async function buildApp(config, { logger = true } = {}) {
   const familyNames = () => new Map(catalog.families().map((f) => [f.key, f.name]));
   const adapter = createPromptAdapter({ llm, log: app.log, familyName: (key) => familyNames().get(key) || null,
     surveyCache: createSurveyCache({ dir: path.join(config.dataDir, 'crew-surveys') }), crewModels: config.crewModels || {} });
-  const prepareLoad = new Map(); // userId -> picture calls in the last minute
   // Adapting costs a text-model call: at most 2 at once and 20 a minute per person.
   const adaptLoad = new Map(); // userId -> { running, times[] }
   const director = createDirector({ llm, adapter, familyName: (key) => familyNames().get(key) || null });
@@ -503,17 +502,6 @@ export async function buildApp(config, { logger = true } = {}) {
       if (error instanceof AdaptError) return reply.code(error.status).send({ error: error.message, ...(error.details ? { details: error.details } : {}) });
       return llmError(reply, error);
     } finally { load.running -= 1; }
-  });
-  // Crew v3.1: survey the attached pictures while the person is still writing (cached per user and picture).
-  app.post('/dz/api/prompt/prepare', async (req, reply) => {
-    const imgs = Array.isArray(req.body?.images) ? req.body.images.slice(0, 16) : [];
-    const recent = (prepareLoad.get(req.user.id) || []).filter((t) => Date.now() - t < 60_000);
-    if (recent.length + imgs.length > 30) return reply.code(429).send({ error: 'Too many pictures to prepare — wait a moment.' });
-    prepareLoad.set(req.user.id, [...recent, ...imgs.map(() => Date.now())]);
-    try { return await adapter.prepare(req.user, req.body || {}); } catch (error) {
-      if (error instanceof AdaptError) return reply.code(error.status).send({ error: error.message });
-      return llmError(reply, error);
-    }
   });
   app.get('/dz/api/prompt/notes', async (req, reply) => {
     reply.header('cache-control', 'private, no-store');

@@ -6,8 +6,8 @@ import { opticsBrief, cleanLook, REF_ROLES, cleanRoles, placeTagOf } from './loo
 import { directorLayer, DIRECTIONS } from './cinema.js';
 import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMapApplies, mergePriorScene, ShotMapError, ROLES } from './shot-map.js';
 import { writerPrompt } from './shot-map-prompts.js';
-import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeDesign, normalizeAtmos, normalizeColour, mergeCrew, injectCrew, finishMap, validateCrew, isHardProblem, authorFactsOnly } from './crew.js';
-import { surveyPrompt, directorPrompt, lightPrompt, designPrompt, atmosPrompt, colourPrompt } from './crew-prompts.js';
+import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem, authorFactsOnly } from './crew.js';
+import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt } from './crew-prompts.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -323,19 +323,16 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const briefMsg = (cols, extra = '') => `PRODUCTION BRIEF (data):\n${JSON.stringify(brief)}\n\nARCHETYPES (data):\n${JSON.stringify(archetypeSlice(director.archetypes, cols))}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}${extra}`;
     const dept = async (node, fn) => { const a = Date.now(); try { const v = await fn(); mark(node, a); return v; } catch (error) { mark(node, a); timings[node].failed = clean(error.message, 120); log?.warn?.(`crew ${node}: ${error.message}`); return null; } };
     const directorText = dirOk ? directorLayer(dirOk, [typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n')) : '';
-    const [c1, c2, c3, c4] = await Promise.all([
-      dept('C1', async () => (await twice('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure']), 'crew-light', (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); pl.contributions = pl.contributions.slice(0, 8); return { ...pl, audit, practicalLight: (Array.isArray(j.practicalLight) ? j.practicalLight : []).slice(0, 4).map((x) => ({ practicalId: String(x?.practicalId || ''), result: clean(x?.result, 140) })).filter((x) => x.result) }; }, [], 6000)).value),
-      dept('C2', async () => (await twice('C2', designPrompt(), briefMsg(['grammar', 'dressing', 'failure']), 'crew-design', (j) => normalizeDesign(j, analysis), [], 4000)).value),
-      dept('C3', async () => (await twice('C3', atmosPrompt(), briefMsg(['grammar', 'dressing']), 'crew-atmosphere', normalizeAtmos, [], 3000)).value),
+    // Light, air and colour only (Denis 7.12: no set dressing — nothing is added to the author's scene).
+    const [c1, c3, c4] = await Promise.all([
+      dept('C1', async () => (await twice('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure']), 'crew-light', (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); pl.contributions = pl.contributions.slice(0, 8); return { ...pl, audit }; }, [], 6000)).value),
+      dept('C3', async () => (await twice('C3', atmosPrompt(), briefMsg(['grammar']), 'crew-atmosphere', normalizeAtmos, [], 3000)).value),
       dept('C4', async () => (await twice('C4', colourPrompt(), briefMsg(['colourLens']), 'crew-colour', normalizeColour, [], 3000)).value),
     ]);
 
     // D — merge (author > continuity > observation > department), inject, resolve.
     const d0 = Date.now();
-    const merged = mergeCrew(analysis, director, brief, { design: c2, atmos: c3, colour: c4, look: lk, userText: typed });
-    // A practical the designer placed and the gaffer lit: one thing, its light described.
-    for (const pl of c1?.practicalLight || []) { const it = (c2?.items || []).find((x) => x.practicalId && x.practicalId === pl.practicalId); const d = it && merged.dressing.find((x) => x.name === it.name); if (d) d.result = [d.result, pl.result].filter(Boolean).join('; '); }
-    injectCrew(analysis, merged);
+    const merged = mergeCrew(analysis, director, brief, { atmos: c3, colour: c4, userText: typed });
     const plan = c1 ? { ...c1, intent: director.intent.beat, styles: director.styles, styleParameters: director.styleParameters, colourRelationship: director.colourRelationship, atmosphere: merged.atmosphere ? { policy: ['haze', 'smoke', 'steam', 'fog', 'dust', 'rain'].includes(merged.atmosphere.medium) ? merged.atmosphere.medium : 'haze', reason: 'crew', result: merged.atmosphere.result } : { policy: 'none', reason: '', result: null } } : null;
     const warnings0 = c1 ? [] : [{ id: 'reduced-plan', note: 'The light plan was unusable: only the author\'s light is written.' }];
     let measured = body.measured && typeof body.measured === 'object' ? body.measured : null;
@@ -374,7 +371,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     }
     timings.critical = Date.now() - t0;
     timings.queue = Object.values(nodeQueue).reduce((a, b) => a + b, 0);
-    const crewInfo = { ...map.crew, audits: { C1: c1?.audit || null, C2: c2?.audit || null, C3: c3?.audit || null, C4: c4?.audit || null }, intent: director.intent };
+    const crewInfo = { ...map.crew, audits: { C1: c1?.audit || null, C3: c3?.audit || null, C4: c4?.audit || null }, intent: director.intent };
     if (res.hard.length) fail(`the written prompt broke a hard rule: ${res.hard[0]}`, { problems: res.hard, crew: crewInfo });
     const lostW = tags.filter((t) => !tagsIn(outW.prompt).includes(t));
     const d = map.debug;
@@ -387,7 +384,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       optics: { shot_map: 'resolved', shot: d.shot, focal: d.f, aperture: d.n, focus: map.writerView.focus.mode },
       shotMap: { status: plan ? 'resolved' : 'reduced', version: 'crew/3.1', conflicts: map.conflicts, warnings: [...map.warnings, ...(analysis.droppedFacts || []).map((t) => ({ id: 'not-author', note: `"${clean(t, 60)}" is not in the prompt: not used as the author's.` }))], problems: res.soft, scene: map.sceneMap, debug: d, measured: Boolean(measured),
         plan: { intent: director.intent, styles: director.styles, styleParameters: director.styleParameters }, crew: crewInfo, timings,
-        ...(body.debug === true ? { raw: { surveys: surveyJson, analysis, director, brief, c1, c2, c3, c4, merged, writerView: map.writerView } } : {}) },
+        ...(body.debug === true ? { raw: { surveys: surveyJson, analysis, director, brief, c1, c3, c4, merged, writerView: map.writerView } } : {}) },
       llm: rw.model, costUsd: costKnown ? Math.round(cost * 1e6) / 1e6 : null, ms: timings.critical,
     };
   }

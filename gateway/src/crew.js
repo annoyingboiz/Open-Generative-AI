@@ -45,32 +45,8 @@ export function crewTermsIn(text) {
     .filter((x) => x.forbidden.some((w) => w.toLowerCase() === x.alias.toLowerCase()));
 }
 
-// ── Era (structured, R5): the scene's years; crew-added things newer than the scene end are dropped ───────────────
-export function eraRange(era) {
-  const t = String(era || '').toLowerCase();
-  if (!t || /\b(?:now|today|modern|contemporary|present|20(?:2|3)0s)\b/.test(t)) return null; // no limit
-  let m = /\b(1[5-9]|20)(\d)0s\b/.exec(t);
-  if (m) { const y = Number(`${m[1]}${m[2]}0`); return [y, y + 9]; }
-  m = /\b(?:'|’)?([2-9])0s\b/.exec(t);
-  if (m) { const y = 1900 + Number(m[1]) * 10; return [y, y + 9]; }
-  m = /\b(1[5-9]\d\d|20[0-2]\d)\b/.exec(t);
-  if (m) return [Number(m[1]), Number(m[1])];
-  m = /\b(1[5-9]|2[01])(?:th|st) century\b/.exec(t);
-  if (m) { const c = Number(m[1]); return [(c - 1) * 100, (c - 1) * 100 + 99]; }
-  if (/victorian/.test(t)) return [1837, 1901];
-  if (/medieval|middle ages/.test(t)) return [500, 1500];
-  return null;
-}
-const ALLOW = PRODUCTION.design.allowList;
-export function allowClassOf(name) {
-  const n = String(name || '').toLowerCase();
-  let best = null;
-  for (const c of ALLOW) for (const w of c.words) if (hasWord(n, w) && (!best || w.length > best.w.length)) best = { c, w };
-  return best?.c || null;
-}
-// Story-claim words. Names of crew-added things (broad: a name is a noun phrase) and, narrower, the written prompt
-// (prose: "broken reflections" or "screen left" must not trip it).
-const CLAIM_RE = /\b(?:photo|photograph|portrait|picture frame|framed picture|poster|letter|newspaper|magazine|sign(?:age)?|label|logo|crucifix|cross|rosary|icon|flag|banner|medal|trophy|award|certificate|diploma|pill|pills|medicine|medication|syringe|bottle|whisk(?:e)?y|wine|beer|vodka|liquor|cigarette|cigar|ashtray|drug|money|cash|banknote|coins?|jewell?ery|diamond|gun|pistol|rifle|knife|sword|weapon|blood|stain|broken|shattered|cracked|toy|drawing|child'?s|pregnan\w*|ultrasound|eviction|police|badge|uniform|phone|smartphone|laptop|computer|tv|television|screen|cat|dog|bird|animal)\b/i;
+// Story-claim words in the written prompt: the writer may not invent them (prose: "broken reflections" or "screen
+// left" must not trip it). Nothing is added to the author's scene (Denis 7.12: no set dressing).
 const CLAIM_PROSE_RE = /(?<![\w-])(?:photograph|photo|framed photo|portrait of|picture of|poster|letter|newspaper|logo|banner|certificate|crucifix|rosary|medal|trophy|pills|medication|syringe|drugs|cash|banknotes|coins|jewell?ery|whisk(?:e)?y|wine bottle|beer|vodka|cigarette|cigar|ashtray|gun|pistol|rifle|knife|sword|weapon|blood|bloodstain|stains|toy|child's drawing|pregnancy test|ultrasound|eviction|police badge|smartphone|laptop|television|tv screen|dog|cat|parrot)(?![\w-])/i;
 
 // The author's negatives: which words may appear only negated ("no smoke", "without bottles"); "dry" and "clean
@@ -182,7 +158,7 @@ export function normalizeDirector(raw, analysis, { surveys = [], crewHits = [] }
     brief: {
       valueRelation: pick(brief.valueRelation, ['darker', 'brighter', 'equal'], null),
       palette: { physical: strs(palette.physical, 6, 30), protected: strs(palette.protected, 4, 30) },
-      practicals: { existing: strs(pr.existing, 8, 40).filter((x) => ids.has(x)), candidates: (Array.isArray(pr.candidates) ? pr.candidates : []).slice(0, 4).map((c, i) => ({ id: str(c?.id, 20) || `p${i + 1}`, where: str(c?.where, 80), why: str(c?.why, 80) })).filter((c) => c.where) },
+      practicals: { existing: strs(pr.existing, 8, 40).filter((x) => ids.has(x)) },
       atmosphereIntent: { allowed: brief.atmosphereIntent?.allowed !== false, motivations: strs(brief.atmosphereIntent?.motivations, 4, 60) },
       surfaces: { wallValue: pick(brief.surfaces?.wallValue, VALUES, null), wet: brief.surfaces?.wet === true },
     },
@@ -221,7 +197,6 @@ export function archetypeSlice(ids, cols) {
 // ── C1..C4 normalisers ────────────────────────────────────────────────────────────────────────────────────────────
 const AUDIT = {
   C1: ['source-hierarchy', 'modelling', 'separation', 'exposure', 'practicals-reflections', 'motion', 'discretionary'],
-  C2: ['sightlines', 'depth-planes', 'practicals-windows', 'surfaces', 'palette-accent', 'provenance'],
   C3: ['medium', 'density', 'revealer', 'motion', 'receiving-surfaces'],
   C4: ['palette', 'curve', 'blacks', 'highlights', 'protected', 'finish'],
 };
@@ -239,19 +214,6 @@ export function auditOrThrow(raw, dept) {
   if (missing.length) throw new ShotMapError(`${dept}: audit items missing: ${missing.join(', ')}`);
   return audit;
 }
-export function normalizeDesign(raw, analysis) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ShotMapError('C2: not an object');
-  const audit = auditOrThrow(raw, 'C2');
-  const items = (Array.isArray(raw.addedForLook) ? raw.addedForLook : []).slice(0, 8).map((x, i) => ({
-    id: `d${i + 1}`, name: str(x?.name, 60).split(' ').slice(0, 6).join(' '), cls: str(x?.class || x?.cls, 40) || null,
-    layer: pick(x?.layer, ['extreme-foreground', 'foreground', 'near', 'middle', 'far'], 'middle'), screenRegion: pick(x?.screenRegion, REGIONS, null),
-    frameFunction: str(x?.frameFunction, 100), why: str(x?.whyHere || x?.why, 100), practicalId: str(x?.practicalId, 20) || null,
-    result: str(x?.result || x?.visibleResult, 140) || null, storyPermission: str(x?.storyPermission, 100) || null,
-  })).filter((x) => x.name);
-  const ents = new Set(analysis.scene.entities.map((e) => e.id));
-  const surfaces = (Array.isArray(raw.surfaces) ? raw.surfaces : []).slice(0, 4).map((s) => ({ target: ents.has(s?.target) ? s.target : str(s?.target, 40), change: str(s?.change, 60), result: str(s?.visibleResult || s?.result, 140) })).filter((s) => s.change && s.result);
-  return { audit, items, surfaces };
-}
 const MEDIA = ['none', 'haze', 'smoke', 'fog', 'steam', 'dust', 'rain', 'wet-down', 'breath', 'ash'];
 export function normalizeAtmos(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ShotMapError('C3: not an object');
@@ -267,102 +229,59 @@ export function normalizeColour(raw) {
 }
 
 // ── D: merge (spec §4) ────────────────────────────────────────────────────────────────────────────────────────────
-// Returns { add: entities/shot entries to inject before resolveShot, atmosphere, colour, dressing, surfaces, dropped }.
+// Returns { atmosphere, colour, surfaces (rain only), dropped }.
 const DIRECTION_RE = /\b(?:from (?:the )?(?:left|right|above|below|behind|front)|frame (?:left|right)|backlit|rim|edge light|shadow side|reflection|reflects|glow(?:s|ing)? (?:on|from)|beam|shaft)\b/i;
 const BEAM_RE = /\b(?:beam|beams|shaft|shafts|rays?|streaks?|god rays|volumetric)\b/i;
-export function mergeCrew(analysis, director, brief, { design = null, atmos = null, colour = null, look = {}, userText = '' } = {}) {
+// Atmosphere only from the author's words — weather, an action, or the medium itself (Denis 7.12). Never from the
+// kind of place ("a café has haze"), and no automatic paling of far things: glossy looks keep clean, bright air.
+// \b is ASCII-only even in u-mode: Cyrillic words need letter lookarounds.
+const W = (alts) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alts})(?![\\p{L}\\p{N}])`, 'iu');
+const ATMOS_REASON = {
+  rain: W('rain\\p{L}*|drizzle|showers?|downpour|storm\\p{L}*|дожд\\p{L}*|ливень|ливн\\p{L}*'),
+  'wet-down': W('rain\\p{L}*|wet|puddles?|мокр\\p{L}*|луж\\p{L}*|дожд\\p{L}*'),
+  fog: W('fog\\p{L}*|mist\\p{L}*|туман\\p{L}*|мгл\\p{L}*'),
+  haze: W('haz\\p{L}*|fog\\p{L}*|mist\\p{L}*|smog|smok\\p{L}*|дымк\\p{L}*|туман\\p{L}*|смог'),
+  smoke: W('smok\\p{L}*|fire|burn\\p{L}*|explo\\p{L}*|cigar\\p{L}*|дым\\p{L}*|огон\\p{L}*|огн\\p{L}*|пожар\\p{L}*|взрыв\\p{L}*|гори\\p{L}*'),
+  dust: W('dust\\p{L}*|sand\\p{L}*|car (?:drives|passes|speeds)\\p{L}*|drives? (?:past|by|off)|trucks?|gallop\\p{L}*|explo\\p{L}*|пыл\\p{L}*|песо?к\\p{L}*|проезжа\\p{L}*|проехал\\p{L}*|взрыв\\p{L}*'),
+  steam: W('steam\\p{L}*|boil\\p{L}*|kettle|simmer\\p{L}*|hot (?:soup|bath|shower)|cooking|пар(?:ит|ом|а)?|кип\\p{L}*|чайник\\p{L}*|дымящ\\p{L}*'),
+  breath: W('frost\\p{L}*|freez\\p{L}*|cold (?:air|morning|night)|winter|snow\\p{L}*|мороз\\p{L}*|холод\\p{L}*|зим\\p{L}*|снег\\p{L}*'),
+  ash: W('ash\\p{L}*|fire|burn\\p{L}*|volcan\\p{L}*|пепел\\p{L}*|пожар\\p{L}*'),
+};
+export function mergeCrew(analysis, director, brief, { atmos = null, colour = null, userText = '' } = {}) {
   const dropped = [];
   const negatives = analysis.facts.filter((f) => f.polarity === 'negative');
-  const authorText = `${userText} ${analysis.facts.map((f) => `${f.original} ${f.normalized}`).join(' ')}`.toLowerCase();
+  const authorText = `${userText} ${analysis.facts.map((f) => `${f.original} ${f.normalized}`).join(' ')} ${brief.continuity.weather || ''}`.toLowerCase();
   const vetoed = (text) => negatives.find((f) => (f.neg?.words || []).some((w) => hasWord(text, w)));
-  const emptyAsked = negatives.some((f) => f.neg?.empty);
-  const onlyLight = /\b(?:the only light|only light(?:ing)? (?:is|comes)|lit only by|no other lights?|available light only|only (?:the )?available light)\b/i.test(userText);
-  const range = eraRange(brief.continuity.era);
-  const subj = analysis.shot.entities.find((s) => s.entityId === analysis.shot.camera.lookAtEntityId);
-  const covers = (region) => region && subj?.screenRegion && (region === subj.screenRegion || region === 'full-frame' || (region === 'centre' && /centre/.test(subj.screenRegion)));
-
-  // C2 items: allow-list, story claims, author negatives, era, foreground cover, budgets.
-  const dressing = [];
-  const add = [];
-  let accent = 0;
-  let life = 0;
-  for (const it of design?.items || []) {
-    // The author's own thing: its head noun (last word) is in the author's text. A story word in the name is refused
-    // unless that very word is the author's (a table the author named does not let "a family photo on the table" in).
-    const head = it.name.toLowerCase().replace(/[^\p{L}\s-]/gu, ' ').trim().split(/\s+/).filter((w) => !/^(?:on|in|at|of|by|near|with)$/.test(w));
-    const headNoun = head[head.length - 1] || '';
-    const pre = it.name.toLowerCase().split(/\s+(?:on|in|at|by|near|with|under|over|behind)\s+/)[0];
-    const cls = allowClassOf(pre);
-    const named = Boolean(headNoun) && hasWord(authorText, headNoun) && !/\s(?:on|in|at|by|near|with|under|over|behind)\s/.test(it.name.toLowerCase());
-    const claim = [...it.name.matchAll(new RegExp(CLAIM_RE.source, 'gi'))].map((m) => m[0]).find((w) => !hasWord(authorText, w)) ? { 0: 'x' } : null;
-    const no = vetoed(it.name);
-    const why = no ? `the author said "${(no.original || no.normalized).slice(0, 50)}"`
-      : claim ? 'it would say something about the story'
-        : !named && !cls ? 'not a neutral set-dressing thing'
-          : !named && cls?.from && range && cls.from > range[1] ? `not of the scene's time (${brief.continuity.era})`
-            : FRONTISH(it.layer) && covers(it.screenRegion) ? 'it would cover the subject'
-              : emptyAsked && !FRONTISH(it.layer) ? 'the author wants it empty'
-              : cls?.practical && onlyLight ? 'the author allowed only the existing light'
-                : cls?.cls === 'background-life' && (life += 1) > 1 ? 'one piece of background life is enough'
-                  : dressing.length >= 4 ? 'four added things are enough' : null;
-    if (why) { dropped.push({ by: 'design', what: it.name, why }); continue; }
-    if (/accent/i.test(it.frameFunction) && (accent += 1) > 1) { dropped.push({ by: 'design', what: it.name, why: 'one colour accent is enough' }); continue; }
-    const id = `crew_${it.id}`;
-    add.push({
-      entity: { id, kind: cls?.practical ? 'light-fixture' : 'prop', name: it.name, sceneCoord: null, surfaceIds: [], referenceTags: [], refBox: null, refTag: null, anchor: null, source: 'astra-inference', era: null, crewAdded: true },
-      shot: { entityId: id, presence: 'allowed', frameState: 'visible', screenRegion: it.screenRegion || (FRONTISH(it.layer) ? 'edge' : null), depthLayer: it.layer, depthRangeM: null, readability: 'may-be-soft', faceOrientation: null, frameShare: null },
-      emitter: cls?.practical ? { id: `${id}_light`, entityId: id, kind: cls.cls.replace('practical-', ''), coordMode: 'position', sceneCoord: null, state: 'on', colour: null, hardness: 'soft', size: 'small', reach: null, source: 'astra-inference', anchor: null } : null,
-    });
-    dressing.push({ name: it.name, layer: it.layer, ...(it.result ? { result: it.result } : {}) });
-  }
   const surfaces = [];
-  for (const s of design?.surfaces || []) {
-    const no = vetoed(`${s.change} ${s.result}`);
-    if (no) { dropped.push({ by: 'design', what: s.change, why: `the author said "${(no.original || no.normalized).slice(0, 50)}"` }); continue; }
-    if (/\bwet\b/i.test(s.change) && brief.continuity.insideOutside === 'interior' && !/\bwet\b/i.test(authorText)) { dropped.push({ by: 'design', what: s.change, why: 'wet floors indoors need the author' }); continue; }
-    surfaces.push({ change: s.change, result: s.result });
-  }
 
-  // C3 atmosphere: author negatives, documentary, a revealer for beams, receiving surfaces for rain.
   let atmosphere = null;
   if (atmos && atmos.medium !== 'none') {
-    const no = vetoed(atmos.medium) || (atmos.medium === 'haze' && vetoed('smoke')) || (atmos.medium === 'wet-down' && vetoed('wet'));
-    const documentary = /documentary|available/i.test(brief.styles.join(' ')) || onlyLight;
-    const authorAsked = hasWord(authorText, atmos.medium) || (atmos.medium === 'wet-down' && /\bwet\b/i.test(authorText));
+    const no = vetoed(atmos.medium) || (atmos.medium === 'haze' && (vetoed('smoke') || vetoed('haze'))) || (atmos.medium === 'wet-down' && vetoed('wet'));
+    const fromWords = (ATMOS_REASON[atmos.medium] || /$^/).test(authorText);
     if (no) dropped.push({ by: 'atmosphere', what: atmos.medium, why: `the author said "${(no.original || no.normalized).slice(0, 50)}"` });
-    else if (documentary && !authorAsked && !/weather|action/i.test(atmos.motivation)) dropped.push({ by: 'atmosphere', what: atmos.medium, why: 'documentary or available light adds nothing to the air' });
-    else if (brief.atmosphereIntent.allowed === false && !authorAsked) dropped.push({ by: 'atmosphere', what: atmos.medium, why: 'nothing in the place, weather or action makes it' });
+    else if (!fromWords) dropped.push({ by: 'atmosphere', what: atmos.medium, why: 'the prompt gives no weather, action or word for it' });
     else {
       let result = atmos.result;
+      const zones0 = atmos.zones;
       const em = atmos.revealedByEmitterId ? analysis.scene.emitters.find((m) => m.id === atmos.revealedByEmitterId && m.state === 'on') : null;
       const fd = em ? frameDirection(em.sceneCoord, analysis.shot.camera.coord, { subject: analysis.scene.entities.find((e) => e.id === analysis.shot.camera.lookAtEntityId)?.sceneCoord, mode: em.coordMode }) : null;
       const behindOrSide = fd?.rel != null && Math.abs(fd.rel) < 112.5;
       if (result && BEAM_RE.test(result) && !behindOrSide) { dropped.push({ by: 'atmosphere', what: 'visible beams', why: 'no light from behind or the side to show them' }); result = null; }
-      const zones = Object.entries(atmos.zones).filter(([, v]) => v && !(BEAM_RE.test(v) && !behindOrSide)).map(([k, v]) => `${k === 'near' ? 'near the camera' : k === 'middle' ? 'around the subject' : 'far behind'}: ${v}`);
-      atmosphere = { medium: atmos.medium, result: result || null, zones: zones.slice(0, 3), physics: atmos.physics };
+      const zones = Object.entries(zones0).filter(([, v]) => v && !(BEAM_RE.test(v) && !behindOrSide)).map(([k, v]) => `${k === 'near' ? 'near the camera' : k === 'middle' ? 'around the subject' : 'far behind'}: ${v}`);
+      atmosphere = { medium: atmos.medium, result: result || null, zones: zones.slice(0, 3), physics: atmos.physics, reason: 'author' };
       if (atmos.medium === 'rain' && !vetoed('wet')) surfaces.push({ change: 'wet from the rain', result: 'wet ground and surfaces catch broken reflections' });
     }
   }
 
-  // C4 colour: words only; colours from the brief or the accepted accent; no directions, objects or reflections.
+  // C4 colour: words only; colours the scene has; no directions, objects or reflections.
   let col = null;
   if (colour) {
-    const allowed = new Set([...brief.palette.physical, ...brief.palette.protected, ...dressing.map((d) => d.name), authorText, ...analysis.scene.entities.map((e) => e.name)].join(' ').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2));
+    const allowed = new Set([...brief.palette.physical, ...brief.palette.protected, authorText, ...analysis.scene.entities.map((e) => e.name)].join(' ').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2));
     const keep = (v, k) => { if (!v) return null; if (DIRECTION_RE.test(v)) { dropped.push({ by: 'colour', what: `${k}: ${v}`, why: 'a grade cannot make light directions or reflections' }); return null; } return vetoed(v) ? null : v; };
     const paletteUse = colour.paletteUse.filter((c) => { const ok = c.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2).every((w) => allowed.has(w) || /^(?:warm|cool|deep|pale|soft|neutral|dark|light|muted|rich|clean|dirty|natural|skin|tones?|whites?|blacks?|near|subdued|faint|slight|bright|dim|low|high|dusty|burnt|warmish|coolish|greyish|grayish)$/.test(w)); if (!ok) dropped.push({ by: 'colour', what: c, why: 'a colour the scene does not have' }); return ok; });
     col = { curve: keep(colour.curve, 'curve'), blacks: keep(colour.blacks, 'blacks'), highlights: keep(colour.highlights, 'highlights'), skin: keep(colour.skin, 'skin'), finish: keep(colour.finish, 'finish'), palette: paletteUse };
   }
-  return { add, dressing, surfaces, atmosphere, colour: col, dropped };
-}
-const FRONTISH = (layer) => layer === 'extreme-foreground' || layer === 'foreground';
-
-// Inject the accepted crew things into the analysis (they get layers and blur from the resolver like any thing).
-export function injectCrew(analysis, merged) {
-  for (const a of merged.add) {
-    analysis.scene.entities.push(a.entity);
-    analysis.shot.entities.push(a.shot);
-    if (a.emitter) analysis.scene.emitters.push(a.emitter);
-  }
+  return { surfaces, atmosphere, colour: col, dropped };
 }
 
 // The writer view and the checks gain the crew's results (spec §4.9, §5).
@@ -375,7 +294,6 @@ export function finishMap(map, merged, director, analysis) {
     v.sceneFacts = v.sceneFacts.map(fix);
     v.style.facts = v.style.facts.map(fix);
   }
-  v.dressing = merged.dressing.map((d) => ({ name: d.name, where: d.layer === 'extreme-foreground' || d.layer === 'foreground' ? 'between the camera and the subject, soft' : d.layer === 'far' ? 'far behind' : 'behind the subject', ...(d.result ? { result: d.result } : {}) }));
   v.surfaces = merged.surfaces.map((s) => s.result);
   if (merged.atmosphere) v.atmosphere = { medium: merged.atmosphere.medium, result: merged.atmosphere.result, zones: merged.atmosphere.zones, physics: merged.atmosphere.physics };
   // Colour in one short line for the writer: palette, contrast, skin; a finish only when there is one (7.12 dry run:
@@ -386,7 +304,7 @@ export function finishMap(map, merged, director, analysis) {
     v.colour = { palette: c.palette.slice(0, 4), contrast: c.curve, skin: c.skin, ...(finish ? { finish } : {}) };
   }
   v.intent = { notice: director.intent.notice || null };
-  // Checks: fact terms without the crew word; dressing, atmosphere, palette present; negatives and claims.
+  // Checks: fact terms without the crew word; atmosphere and palette present; negatives and claims.
   for (const f of map.check.facts.concat(map.check.allFacts || [])) {
     const words = director.crewTerms.flatMap((c) => [c.alias, ...c.forbidden]).map((w) => w.toLowerCase());
     f.terms = (f.terms || []).filter((t) => !words.some((w) => t.toLowerCase().includes(w) || w.includes(t.toLowerCase())));
@@ -396,12 +314,11 @@ export function finishMap(map, merged, director, analysis) {
   const crewWords = new Set(director.crewTerms.flatMap((c) => [c.alias, ...c.forbidden]).map((w) => w.toLowerCase()));
   const authorAll = (map.check.allFacts || []).map((f) => `${f.original} ${f.normalized}`).join(' ');
   map.check.allowedWords = FORBIDDEN.filter((w) => !crewWords.has(w) && hasWord(authorAll, w));
-  map.check.dressingNames = merged.dressing.map((d) => d.name);
   map.check.atmosphereMedium = merged.atmosphere?.medium && merged.atmosphere.medium !== 'none' ? merged.atmosphere.medium : null;
   map.check.palette = (merged.colour?.palette || []).slice(0, 4);
   map.check.negatives = analysis.facts.filter((f) => f.polarity === 'negative');
   map.check.sceneNames = analysis.scene.entities.map((e) => e.name.toLowerCase());
-  map.crew = { archetypes: director.archetypes, school: director.lightingSchool, dressing: merged.dressing, surfaces: merged.surfaces, atmosphere: merged.atmosphere, colour: merged.colour, dropped: merged.dropped };
+  map.crew = { archetypes: director.archetypes, school: director.lightingSchool, surfaces: merged.surfaces, atmosphere: merged.atmosphere, colour: merged.colour, dropped: merged.dropped };
   return map;
 }
 
@@ -427,7 +344,6 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
     }
   }
   const has = (w) => lower.includes(String(w).toLowerCase());
-  for (const nm of map.check.dressingNames || []) if (!nm.toLowerCase().split(/\s+/).filter((w) => w.length > 3).some(has)) soft.push(`added "${nm}" is missing`);
   if (map.check.atmosphereMedium && !(MEDIUM_WORDS[map.check.atmosphereMedium] || [map.check.atmosphereMedium]).some(has)) soft.push(`the ${map.check.atmosphereMedium} is missing`);
   const pal = map.check.palette || [];
   if (pal.length >= 2 && pal.filter((c) => c.toLowerCase().split(/\s+/).some((w) => w.length > 2 && has(w))).length < 2) soft.push('the palette is missing');

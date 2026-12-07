@@ -195,7 +195,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
 
   // ── Crew v3.1 ──────────────────────────────────────────────────────────────────────────────────────────────────
   const SURVEY_VERSION = 'picture-survey/1';
-  const modelFor = (node, body) => crewModels[node] || body.llm || undefined;
+  // Model per crew node: the server's setting; a debug request may try others (dry runs, no redeploy).
+  const modelFor = (node, body) => (body.debug === true && body.crewModels && typeof body.crewModels === 'object' && typeof body.crewModels[node] === 'string' && /^chatgpt:[\w.-]+$/.test(body.crewModels[node]) ? body.crewModels[node] : crewModels[node]) || body.llm || undefined;
   // Which tag and role each attached picture has: the studio's tags in the same order, else unnamed.
   function pictureTags(ctx0, urls) {
     const tags = (Array.isArray(ctx0.tags) ? ctx0.tags : []).filter((t) => /^[a-z][a-z0-9_]*$/i.test(String(t?.tag || '')));

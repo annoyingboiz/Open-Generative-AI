@@ -378,7 +378,13 @@ export function finishMap(map, merged, director, analysis) {
   v.dressing = merged.dressing.map((d) => ({ name: d.name, where: d.layer === 'extreme-foreground' || d.layer === 'foreground' ? 'between the camera and the subject, soft' : d.layer === 'far' ? 'far behind' : 'behind the subject', ...(d.result ? { result: d.result } : {}) }));
   v.surfaces = merged.surfaces.map((s) => s.result);
   if (merged.atmosphere) v.atmosphere = { medium: merged.atmosphere.medium, result: merged.atmosphere.result, zones: merged.atmosphere.zones, physics: merged.atmosphere.physics };
-  if (merged.colour) v.colour = merged.colour;
+  // Colour in one short line for the writer: palette, contrast, skin; a finish only when there is one (7.12 dry run:
+  // five colour sentences made 400-word prompts).
+  if (merged.colour) {
+    const c = merged.colour;
+    const finish = c.finish && !/\b(?:no|without|clean|none)\b/i.test(c.finish) ? c.finish : null;
+    v.colour = { palette: c.palette.slice(0, 4), contrast: c.curve, skin: c.skin, ...(finish ? { finish } : {}) };
+  }
   v.intent = { notice: director.intent.notice || null };
   // Checks: fact terms without the crew word; dressing, atmosphere, palette present; negatives and claims.
   for (const f of map.check.facts.concat(map.check.allFacts || [])) {
@@ -392,7 +398,7 @@ export function finishMap(map, merged, director, analysis) {
   map.check.allowedWords = FORBIDDEN.filter((w) => !crewWords.has(w) && hasWord(authorAll, w));
   map.check.dressingNames = merged.dressing.map((d) => d.name);
   map.check.atmosphereMedium = merged.atmosphere?.medium && merged.atmosphere.medium !== 'none' ? merged.atmosphere.medium : null;
-  map.check.palette = merged.colour?.palette || [];
+  map.check.palette = (merged.colour?.palette || []).slice(0, 4);
   map.check.negatives = analysis.facts.filter((f) => f.polarity === 'negative');
   map.check.sceneNames = analysis.scene.entities.map((e) => e.name.toLowerCase());
   map.crew = { archetypes: director.archetypes, school: director.lightingSchool, dressing: merged.dressing, surfaces: merged.surfaces, atmosphere: merged.atmosphere, colour: merged.colour, dropped: merged.dropped };
@@ -429,7 +435,7 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
 }
 // Which of the shot map's own problems are hard (spec §1.1): the author's facts and tags, out-of-frame names,
 // equipment, numbers; the rest (length, counts) are soft.
-export const isHardProblem = (p) => /equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence/.test(p);
+export const isHardProblem = (p) => /equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
 
 // The author's facts come from the director pass: a fact whose "original" words are not in what the author typed
 // (or a picture tag's label) is not the author's — a picture's text cannot make itself an author fact.

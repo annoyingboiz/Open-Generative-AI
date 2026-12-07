@@ -490,3 +490,17 @@ test('Seedance names head and shoulders one step tighter; Kling keeps the common
   assert.equal(e.swap.to, 'close-up');
   assert.equal(framingEdges('Head-and-shoulders shot.', { on: true }, 'kling').swap, null);
 });
+
+test('Seedance: "head-and-shoulders close-up" from Astra also becomes "close-up" (12.28 Studio run)', () => {
+  const e = framingEdges('Head-and-shoulders close-up, central composition.', { on: true }, 'seedance');
+  assert.equal('Head-and-shoulders close-up, central composition.'.replace(e.swap.from, e.swap.to), 'close-up, central composition.');
+  assert.equal(framingEdges('Close-up of her face and shoulders.', { on: true }, 'seedance').swap, null);
+});
+
+test('Seedance: Astra\'s own edges stay, only the head-and-shoulders name is tightened (12.28 Studio run)', () => {
+  const memo = loadMemos().find((m) => m.id === 'seedance');
+  const p = 'Subject: The woman.\nFraming: Head-and-shoulders close-up, central composition. Top edge of the frame at the top of the hair, bottom edge just below the shoulders.\nCamera: Eye-level.';
+  const out = renderLook(p, cleanLook({ on: true, camera: 'modern', lens: 'clean', aperture: 'f/1.4' }), { kind: 'video', memo, directed: true });
+  assert.match(out, /^Framing: close-up, central composition\. Top edge of the frame at the top of the hair, bottom edge just below the shoulders\./m);
+  assert.equal((out.match(/Top edge of the frame/g) || []).length, 1, 'no second set of edges');
+});

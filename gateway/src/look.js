@@ -766,7 +766,7 @@ export function renderLook(prompt, look, { kind = 'video', memo = null, framed =
         if (fKey && typeof out[fKey] === 'string' && rule.framing) {
           edges = framingEdges(out[fKey], look, family);
           if (edges?.swap) out[fKey] = out[fKey].replace(edges.swap.from, edges.swap.to);
-          if (edges) out[fKey] = `${out[fKey].trim().replace(/[.;,\s]+$/, '')}. ${edges.text}`;
+          if (edges?.text) out[fKey] = `${out[fKey].trim().replace(/[.;,\s]+$/, '')}. ${edges.text}`;
         }
         if (blocks.FOCUS && family === 'seedance' && (directed || fKey)) {
           const zone = [fKey && out[fKey], ...Object.entries(out).filter(([k]) => /^(scene|focus)$/i.test(k)).map(([, v]) => v)].filter((v) => typeof v === 'string').join(' ');
@@ -963,9 +963,9 @@ function labeledLook(text, look, opts) {
           if (edges.swap.from.test(lines[i])) { lines[i] = lines[i].replace(edges.swap.from, edges.swap.to); out = lines.join('\n'); break; }
         }
       }
-      if (edges) out = intoLabeledBlock(out, label, edges.text);
+      if (edges?.text) out = intoLabeledBlock(out, label, edges.text);
       // Their framing, not ours: the "hold the close framing" and eye lines were for ours — unless ours now sets the frame.
-      const ours = edges && (edges.shot === 'face' || edges.shot === 'head-shoulders');
+      const ours = edges && !edges.nameOnly && (edges.shot === 'face' || edges.shot === 'head-shoulders');
       if (blocks.CAMERA && !ours) blocks.CAMERA = blocks.CAMERA.replace(HOLD_CLOSE, '').replace(/\s{2,}/g, ' ').trim();
       if (blocks.FOCUS && edges?.shot !== 'face') blocks.FOCUS = blocks.FOCUS.replace(EYES_SHARP, '').replace(/\s{2,}/g, ' ').trim();
       // Focus goes where the examples put it (5.12: Dreamina canvases, ByteDance, Higgsfield's guide): in the
@@ -1018,9 +1018,16 @@ function blockText(text, label) {
 }
 // The frame edges to add to a framing text: the shot size from the panel, else the one the text names, else the
 // focal length's default; nothing when the text already says where the frame ends (6.12).
+const SEED_HS_NAME = /\b(?:head[- ]and[- ]shoulders|medium|chest[- ]up)(?:\s+close-?up)?(?:\s+shot)?/i;
 export function framingEdges(theirs, look, family = null) {
   const l = look || {};
-  if (HAS_EDGES.test(theirs || '')) return null;
+  if (HAS_EDGES.test(theirs || '')) {
+    // Their own edges stay; on Seedance only the head-and-shoulders name becomes the one-step-tighter one (12.28: the
+    // Studio run kept "Head-and-shoulders close-up" next to the new edges and came out between the two sizes).
+    const named0 = SHOT_WORDS.find(([, re]) => re.test(theirs || ''))?.[0] || null;
+    if (family === 'seedance' && !l.shot && named0 === 'head-shoulders' && SEED_HS_NAME.test(theirs || '')) return { shot: named0, text: '', nameOnly: true, swap: { from: SEED_HS_NAME, to: SEEDANCE_SHOTS['head-shoulders'].name } };
+    return null;
+  }
   // A group in the frame: the edges of one person's head and waist would crop the others (Codex x95, 12.12 dry run).
   if (GROUP_FRAME.test(theirs || '')) return null;
   const named = SHOT_WORDS.find(([, re]) => re.test(theirs || ''))?.[0] || null;
@@ -1032,7 +1039,8 @@ export function framingEdges(theirs, look, family = null) {
   // Seedance: the head-and-shoulders words become the one-step-tighter name (12.28).
   const seed = family === 'seedance' ? SEEDANCE_SHOTS[shot] : null;
   if (seed && swap) swap = { ...swap, to: seed.name };
-  else if (seed && named === shot && !/\bclose-?up\b/i.test(theirs || '')) swap = { from: /\b(?:head[- ]and[- ]shoulders|medium close-?up|chest[- ]up)(?:\s+shot)?/i, to: seed.name };
+  // "Head-and-shoulders close-up" too (12.28 Studio run: Astra kept the old name, the frame came out between the two).
+  else if (seed && named === shot && SEED_HS_NAME.test(theirs || '')) swap = { from: SEED_HS_NAME, to: seed.name };
   return { shot, text: shotEdges(shot, family), swap };
 }
 const SHOT_NAME = { full: 'full-body shot', knees: 'knees-up shot', waist: 'waist-up shot', 'head-shoulders': 'head-and-shoulders shot', face: 'face close-up' };

@@ -354,6 +354,11 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     const where = placeOf(e.id, s);
     return { e, s, z: where.z, zSource: where.source, state: e.id === framedId ? 'visible' : frameStateOf(e.id, s) };
   });
+  // Nothing behind the subject left in frame (Astra gave the place no regions): the place's own things behind the
+  // framed subject show — an empty background lets the model copy the whole place picture (7.12 dry run, café A).
+  if (!items.some((x) => x.state === 'visible' && ['near', 'middle', 'far'].includes(x.s?.depthLayer))) {
+    for (const x of items) if (x.s?.presence === 'allowed' && x.s?.frameState !== 'offFrame' && ['near', 'middle', 'far'].includes(x.s?.depthLayer) && !emitterEntity.has(x.e.id)) x.state = 'visible';
+  }
   const byItem = new Map(items.map((x) => [x.e.id, x]));
   // The era (Phase 1: the panel's): a visible thing of another time is said.
   const era = look.on !== false ? look.era || null : null;

@@ -144,8 +144,13 @@ export function normalizeAnalysis(a) {
     const terms = strs(x?.terms, 8, 40);
     // Every fact can be checked in the final prompt: its own terms, else the longer words of its English form.
     const derived = terms.length ? terms : [...new Set((normalized.match(/[A-Za-z][A-Za-z-]{3,}/g) || []).filter((w) => !STOP.test(w)))].slice(0, 4);
-    return { id: str(x?.id, 20) || `u${i + 1}`, block: pick(x?.block, FACT_BLOCKS, 'scene'), original: str(x?.original, 600), normalized,
-      required: true, verbatim: x?.verbatim === true, tags: strs(x?.tags, 8, 40), terms: derived };
+    const block = pick(x?.block, FACT_BLOCKS, 'scene');
+    const own = [...new Set((normalized.match(/[A-Za-z][A-Za-z-]{3,}/g) || []).filter((w) => !STOP.test(w)))].slice(0, 5);
+    // Optics, framing and focus facts are carried by the resolved fields (the engine), not checked as words: their
+    // numbers must not reach the prompt anyway (Codex x104 §3).
+    const required = !['camera', 'framing', 'focus'].includes(block);
+    return { id: str(x?.id, 20) || `u${i + 1}`, block, original: str(x?.original, 600), normalized,
+      required, verbatim: x?.verbatim === true, tags: strs(x?.tags, 8, 40), terms: derived, own };
   }).filter((x) => x.original || x.normalized);
   // The user's request may not vanish: an analysis without the subject or the action is broken (Codex x105).
   if (!facts.some((x) => ['subject', 'action'].includes(x.block))) throw new ShotMapError('pass 1: no subject or action facts');
@@ -332,6 +337,8 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   };
   const frameStateOf = (id, s) => {
     if (!s || s.presence === 'forbidden' || s.frameState === 'offFrame') return 'offFrame';
+    // What the author wants seen is in frame even when Astra gave it no region (the saucer rim at the lens).
+    if (s.presence === 'required') return 'visible';
     // "visible" or "unknown": in frame only with a place in the frame (never "visible where possible"); a light
     // fixture also has to sit inside the field of view by scene geometry when the camera's place is known.
     if (!s.screenRegion) return 'offFrame';
@@ -512,7 +519,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   };
   return {
     status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: P.lightScheme,
-    check: { facts: A.facts.filter((x) => x.required), offNames, anchors, focusSentence,
+    check: { facts: A.facts.filter((x) => x.required), allFacts: A.facts, offNames, anchors, focusSentence,
       layerNames: layers.map((l) => l.names[0]), emitterNames: visibleEmitters.map((e) => e.name), lightResults: lightingResults.flatMap((l) => l.results) },
     debug: { f, n, crop, shot, framed: framedId, target: targetId, F: Math.round(F), D: Math.round(D), scale, mode, hfov: Math.round(hfov),
       items: items.map((x) => ({ id: x.e.id, z: x.z.map(Math.round), zSource: x.zSource, state: x.state, level: x.level, request: x.request, mixed: x.mixed })),
@@ -531,7 +538,9 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   for (const w of EQUIPMENT) if (new RegExp(`(^|[^a-z])${esc(w)}s?([^a-z]|$)`).test(prose)) errors.push(`equipment word "${w}"`);
   if (/\b\d{2,3}\s?mm\b|\bf\s?\/\s?\d/i.test(text)) errors.push('a millimetre or f-number');
   for (const a of resolved.check.anchors) if (a.length > 4 && prose.includes(a)) errors.push(`where something out of frame stands ("${a}")`);
-  for (const nm of resolved.check.offNames) if (nm.length > 3 && prose.includes(nm)) errors.push(`"${nm}" is out of frame`);
+  // A thing out of frame may still be named where the author named it ("soft window light from frame left").
+  const authorText = resolved.check.facts.concat(resolved.check.allFacts || []).map((f) => `${f.original} ${f.normalized}`).join(' ').toLowerCase();
+  for (const nm of resolved.check.offNames) if (nm.length > 3 && prose.includes(nm) && !authorText.includes(nm.replace(/^the /, ''))) errors.push(`"${nm}" is out of frame`);
   const lower = text.toLowerCase();
   for (const t of tags) if (!lower.includes(`@${t}`.toLowerCase())) errors.push(`tag @${t} missing`);
   // The view's own content has to be there: the focus sentence, every layer, every visible source, most light results.
@@ -547,7 +556,8 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   if (/\b\d+(?:[.,]\d+)?\s?(?:[:–-]\s?\d+(?:[.,]\d+)?\s?)?:\s?1\b/.test(text)) errors.push('a contrast ratio number');
   for (const f of resolved.check.facts) {
     if (f.verbatim && f.original && !text.includes(f.original)) { errors.push(`the author's words are not kept: "${f.original.slice(0, 60)}"`); continue; }
-    if (f.terms.length && f.terms.filter((x) => lower.includes(x.toLowerCase())).length < Math.ceil(f.terms.length * 0.6)) errors.push(`the author's ${f.block} is not kept: "${(f.normalized || f.original).slice(0, 60)}"`);
+    const ok = (list, share) => !list.length || list.filter((x) => lower.includes(x.toLowerCase())).length >= Math.ceil(list.length * share);
+    if (!ok(f.terms, 0.5) && !ok(f.own || [], 0.6)) errors.push(`the author's ${f.block} is not kept: "${(f.normalized || f.original).slice(0, 60)}"`);
   }
   return errors;
 }

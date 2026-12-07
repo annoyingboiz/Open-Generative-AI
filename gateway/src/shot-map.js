@@ -362,7 +362,10 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const byItem = new Map(items.map((x) => [x.e.id, x]));
   // The era (Phase 1: the panel's): a visible thing of another time is said.
   const era = look.on !== false ? look.era || null : null;
-  if (era) for (const x of items) if (x.state === 'visible' && x.e.era && x.e.era !== era) conflicts.push({ id: `era-${x.e.id}`, severity: 'warning', note: `${x.e.name} does not belong to the chosen era (${era}).` });
+  // The era restyles (colour, clothes and setting in period style); it never removes anything. A thing of another
+  // time that the author asked for stays without a word (a deliberate anachronism, Denis 7.12); one that came only
+  // from a picture or Astra gets a note.
+  if (era) for (const x of items) if (x.state === 'visible' && x.e.era && x.e.era !== era && x.e.source !== 'user-text') warnings.push({ id: `era-${x.e.id}`, note: `${x.e.name} is not of the chosen era (${era}); kept.` });
 
   // 3. Focus: its own target (not always the framed subject); deep only when physically possible.
   let mode = A.shot.focus.mode;
@@ -400,7 +403,9 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   } else {
     const t = byItem.get(targetId);
     F = mid(t.z) || D;
-    const extra = A.shot.focus.extraTargetIds.map((id) => byItem.get(id)).filter((x) => x && x.state === 'visible');
+    // Things that must be sharp (the author's "the glass in front and her both in focus") are focus targets too.
+    const extraIds = new Set([...A.shot.focus.extraTargetIds, ...visible.filter((x) => x.s?.readability === 'critical' && x.e.id !== targetId && !emitterEntity.has(x.e.id)).map((x) => x.e.id)]);
+    const extra = [...extraIds].map((id) => byItem.get(id)).filter((x) => x && x.state === 'visible');
     if (extra.length && n) {
       const list = [t, ...extra];
       const zs = list.flatMap((x) => x.z);
@@ -409,7 +414,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
       if (!['sharp', 'slight'].includes(levelOf(best.w))) conflicts.push({ id: 'two-targets', severity: 'warning', note: 'The focus targets are too far apart to be sharp together at this aperture.' });
     }
   }
-  const focusTargets = new Set(mode === 'fixed' ? [targetId, ...A.shot.focus.extraTargetIds] : []);
+  const focusTargets = new Set(mode === 'fixed' ? [targetId] : []);
   for (const x of items) {
     if (x.state !== 'visible' || !n) { x.level = x.state === 'visible' && focusTargets.has(x.e.id) ? 'sharp' : null; x.request = x.level; x.mixed = false; continue; }
     x.level = focusTargets.has(x.e.id) && x.e.id === targetId ? 'sharp' : levelOf(defocusShare({ f, n, F, z: mid(x.z), crop }));
@@ -432,8 +437,10 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     if (c.createsEmitter) { drop('it would add a light source the scene does not have'); continue; }
     if (c.kind === 'creative-unseen') {
       if (onlyLight) { drop('the author asked for the available light only'); continue; }
-      if (!mot) { drop('an added light has to repeat an existing source'); continue; }
-      if (mot.state === 'off') { drop('its source is off'); continue; }
+      // An added film light: repeats an existing source, or — where the style allows it — an unmotivated accent
+      // (a backlight, a touch of fill for the mood; Denis 7.12) with its own direction. Never a visible fixture.
+      if (mot && mot.state === 'off') { drop('its source is off'); continue; }
+      if (!mot && (!c.sceneDirection?.bearing || /documentary/.test(P.styles.join(' ')))) { drop('an added light without a source needs a direction and a style that allows it'); continue; }
     }
     if (['direct', 'bounce', 'specular'].includes(c.kind)) {
       if (!em) { drop('no such source in the scene'); continue; }
@@ -444,9 +451,9 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     if (c.kind === 'subtractive' && onlyLight && !c.targetResults.length) { drop('nothing to darken'); continue; }
     const src = em || mot;
     // An added light repeats its source: its direction and colour (Codex x105).
-    const dirCoord = c.kind === 'creative-unseen' ? mot.sceneCoord : (c.sceneDirection || src?.sceneCoord || null);
+    const dirCoord = c.kind === 'creative-unseen' && mot ? mot.sceneCoord : (c.sceneDirection || src?.sceneCoord || null);
     const fd = frameDirection(dirCoord, camCoord, { subject: framed.sceneCoord, mode: src?.coordMode || 'position' });
-    if (c.kind === 'creative-unseen' && !c.colour) c.colour = mot.colour;
+    if (c.kind === 'creative-unseen' && mot && !c.colour) c.colour = mot.colour;
     // A rim or edge needs light from behind; a front light cannot make one (R180, Codex x105).
     c.targetResults = c.targetResults.filter((t) => {
       const rim = /\b(?:rim|halo|backlit|back-lit|backlight)\b|\b(?:thin|bright|glowing|warm|cool|golden) (?:edge|outline|line)\b|\bedge (?:of|along|around) (?:her|his|their|the) (?:hair|head|shoulders?)\b/i.test(t.effect);

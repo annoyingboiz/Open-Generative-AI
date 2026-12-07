@@ -8,4 +8,4 @@ Framing: frame.edges word for word when given (else the shot size), the camera h
 Style: first the author's own light (authorLight) as given; then one sentence per lighting result: where the light comes from (its "direction" words; a visible source may be named by its "from"), hard or soft, its colour, then what it visibly does ("results"); then the atmosphere result if given; then the style parameters as visible results (contrast as how deep the shadows are, background brighter or darker than the subject, colour relationships) and the style facts.
 Camera: the author's framing/camera words (authorFraming) when not already in Framing; "Locked-off camera." for locked-off, or "Handheld: <light natural shake>." for handheld; the height and angle words ("eye-level, straight-on front view").
 Sound: the sound facts in () music, <> effects, {} dialogue. Keep: the keep facts.
-Plain text, no markdown, about 120–220 words.
+Plain words: the visible results at this shot size, no micro-details (pores, weave, grain of wood) unless the shot is a close detail. Plain text, no markdown, about 120–220 words.

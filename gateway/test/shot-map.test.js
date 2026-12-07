@@ -201,3 +201,18 @@ test('render: a map-written prompt gets no engine focus on top; the old directed
   assert.doesNotMatch(renderLook(p, LOOK, { kind: 'video', memo, directed: 'map' }), /thin focus|everything behind/);
   assert.match(renderLook(p.replace(/ Deep focus:.*$/, ''), LOOK, { kind: 'video', memo, directed: true }), /Aperture wide open, thin focus/);
 });
+
+test('Denis 7.12: a critical foreground thing is a focus target too; an unmotivated accent is allowed by a cinematic style; the era never removes', () => {
+  const a = cafe(); a.shot.entities.find((s) => s.entityId === 'table').readability = 'critical';
+  let r = run(a, planOf(), { userText: 'f/8, the table in front and her both sharp.' });
+  assert.ok(['sharp', 'slight'].includes(item(r, 'table').level));
+  r = run(cafe(), planOf({ styles: ['cinematic'], contributions: [{ id: 'u', kind: 'creative-unseen', role: 'back', createsEmitter: false, sceneDirection: { bearing: 'axis-forward', elevation: 'high' }, targetResults: [{ entityId: 'woman', effect: 'a thin warm edge along her hair' }] }] }));
+  assert.ok(r.writerView.lightingResults.some((l) => /edge/.test(l.results[0])));
+  r = run(cafe(), planOf({ styles: ['documentary'], contributions: [{ id: 'u', kind: 'creative-unseen', createsEmitter: false, sceneDirection: { bearing: 'axis-forward' }, targetResults: [{ entityId: 'woman', effect: 'x' }] }] }));
+  assert.ok(r.warnings.some((w) => w.id === 'contribution-u'));
+  const e = cafe(); e.scene.entities.push({ id: 'phone', kind: 'prop', names: ['a smartphone'], era: 'today', source: 'user-text' }); e.shot.entities.push({ entityId: 'phone', presence: 'required', frameState: 'visible', screenRegion: 'centre', depthLayer: 'focus' });
+  const A = normalizeAnalysis(e);
+  r = resolveShot(A, normalizePlan(planOf(), A), { look: { ...LOOK, era: '1950s' }, userText: '' });
+  assert.equal(item(r, 'phone').state, 'visible');
+  assert.ok(!r.conflicts.some((c) => /era/.test(c.id)) && !r.warnings.some((w) => w.id === 'era-phone'));
+});

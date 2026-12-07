@@ -551,9 +551,10 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   const prose = text.replace(/\{[^}]*\}/g, ' ').replace(/【[^】]*】/g, ' ').toLowerCase();
   for (const w of EQUIPMENT) if (new RegExp(`(^|[^a-z])${esc(w)}s?([^a-z]|$)`).test(prose)) errors.push(`equipment word "${w}"`);
   if (/\b\d{2,3}\s?mm\b|\bf\s?\/\s?\d/i.test(text)) errors.push('a millimetre or f-number');
-  for (const a of resolved.check.anchors) if (a.length > 4 && prose.includes(a)) errors.push(`where something out of frame stands ("${a}")`);
-  // A thing out of frame may still be named where the author named it ("soft window light from frame left").
+  // A thing out of frame may still be named where the author named it ("soft window light from frame left"); an
+  // anchor the author wrote ("people across the street") is theirs too (7.12 dry run).
   const authorText = resolved.check.facts.concat(resolved.check.allFacts || []).map((f) => `${f.original} ${f.normalized}`).join(' ').toLowerCase();
+  for (const a of resolved.check.anchors) if (a.length > 4 && prose.includes(a) && !authorText.includes(a)) errors.push(`where something out of frame stands ("${a}")`);
   for (const nm of resolved.check.offNames) if (nm.length > 3 && prose.includes(nm) && !authorText.includes(nm.replace(/^the /, ''))) errors.push(`"${nm}" is out of frame`);
   const lower = text.toLowerCase();
   for (const t of tags) if (!lower.includes(`@${t}`.toLowerCase())) errors.push(`tag @${t} missing`);

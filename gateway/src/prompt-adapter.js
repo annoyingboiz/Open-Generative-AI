@@ -361,7 +361,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     let outW = parseWriter(rw.text);
     let res = check(outW);
     mark('E', e0);
-    if (res.hard.length || res.soft.length) {
+    // The second writing pass only for a hard problem: soft ones (length, a missing dressing word) are kept as notes
+    // — each rewrite costs 10–15 s (7.12 dry run).
+    if (res.hard.length) {
       const r0 = Date.now();
       const rw2 = await write([...res.hard, ...res.soft].join('; '));
       const out2 = parseWriter(rw2.text);

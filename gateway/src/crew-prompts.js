@@ -37,6 +37,7 @@ export function directorPrompt({ modelName, priorScene = false, withPictures = f
     '',
     'THIS PASS: you are also the director. The reference pictures were surveyed by the crew: PICTURE SURVEYS (JSON) are in the user message, one per @tag.',
     withPictures ? 'Some pictures are attached as well, for what the surveys could not say.' : 'No pictures are attached: work from the surveys. For an entity that comes from a survey give "fromSurvey":"@tag:localId" and copy its sceneCoord; refBox is filled in by the app.',
+    'Keep the JSON lean (it is read by code, and every word costs time): entities only for things in this shot, things that light it or that the author names (at most 15), short ids, no null or empty fields, no explanations.',
     'If you cannot decide something without seeing a picture (a thing the author names is not in any survey, the layout is unclear), list those @tags in "needsVision" and still answer.',
     '',
     'Add these fields to the JSON:',

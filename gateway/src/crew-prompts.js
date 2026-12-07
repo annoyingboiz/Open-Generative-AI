@@ -57,7 +57,7 @@ const commonRules = [
   'Results are what the viewer sees, in plain words, at most 12 words each, visible at this shot size (no pores or weave on a waist-up or wider shot). Never equipment words (softbox, reflector, flag, silk, scrim, bounce card, negative fill, key light, fill light, kicker, gobo, cookie, China ball, HMI, lens, filter names) and never where an out-of-frame source hangs.',
   'Fill every audit item: "use" with a short result, "skip" with a reasonCode, or "locked" when the author decided it.',
 ];
-const NO_NEW_THINGS = 'Never add a thing, a person, an animal or a light source that is not in the author\'s words or the reference pictures; never change the place, its walls, surfaces or materials. You change how the light falls, the air and the colour — nothing else.';
+const NO_NEW_THINGS = 'Never add a thing, a person, an animal or a visible lamp or fixture that is not in the author\'s words or the reference pictures; never change the place, its walls, surfaces or materials. You change how the light falls (light without a visible source is allowed where the light rules say so), the air and the colour — nothing else.';
 
 // C1 — DP + gaffer.
 export function lightPrompt({ modelName, director = '' }) {

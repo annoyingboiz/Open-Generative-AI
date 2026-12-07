@@ -1,0 +1,11 @@
+Seedance 2.x — writing from a writer view (shot map v2.1; distilled from prompt-memos/seedance.md and our tests 12.04–12.33).
+One labelled line per block, in this order; a block only when the view gives something for it:
+Subject: the subject facts, every @tag exactly as written; a character from a picture named by role like an actor ("The woman from @img1, wearing the white T-shirt from @img2 and the sunglasses from @img3"); "not the clothes in @img1" when a fact says so. Never describe a face in words.
+Action: the action facts; dialogue in {} with its language and delivery before it, exactly as given.
+References: one sentence per reference other than those already named in Subject, tag first: "@img4 is the place: it gives the <contributes>, not <excludes>." A background-piece: "@img5 gives <contributes> for <placement>, not <excludes>." A wardrobe or character picture already used in Subject needs no line.
+Scene: place type, time of day, weather and the scene facts — the place as a whole, never a list of what must be seen, never where an out-of-frame light source hangs.
+Framing: frame.edges word for word when given (else the shot size), the camera height and angle, where the framed subject is in the frame; then the layers from the camera outward — name their things with their own colours and shapes and say how they look with the layer's "looks" words ("in front of the focus" = between the camera and the subject; "behind the focus" = behind); the visible light sources where they are in the frame with their "looks" words; then focus.sentence word for word, last.
+Style: one sentence per lighting result: where the light comes from (its "direction" words; a visible source may be named by its "from"), hard or soft, its colour, then what it visibly does ("results"); then the atmosphere result if given; then the style parameters as visible results (contrast as how deep the shadows are, background brighter or darker than the subject, colour relationships) and the style facts.
+Camera: "Locked-off camera." for locked-off, or "Handheld: <light natural shake>." for handheld; the height and angle words ("eye-level, straight-on front view").
+Sound: the sound facts in () music, <> effects, {} dialogue. Keep: the keep facts.
+Plain text, no markdown, about 120–220 words.

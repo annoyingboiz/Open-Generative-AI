@@ -1,191 +1,197 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveShotMap, normalizeCandidate, defocusShare, focusDistanceMm, levelOf, userOptics, shotMapApplies, ShotMapError, AUTO_FOCAL, hyperfocalMm } from '../src/shot-map.js';
+import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, defocusShare, focusDistanceMm, levelOf, userOptics, shotMapApplies, ShotMapError, AUTO_FOCAL, hyperfocalMm, frameDirection, REDUCED_PLAN } from '../src/shot-map.js';
 import { createPromptAdapter } from '../src/prompt-adapter.js';
+import { renderLook } from '../src/look.js';
+import { loadMemos } from '../src/prompt-adapter.js';
 
 const LOOK = { on: true, camera: 'modern', lens: 'clean', aperture: 'f/1.4' };
-const cafe = (over = {}) => ({
-  mustKeep: { subject: ['The woman from @image1 wears a light linen shirt.'], action: ['She sips her coffee.'] },
-  environment: { interiorExterior: 'interior', placeType: 'café', scale: 'medium-room', timeOfDay: { value: 'evening', source: 'user-text' } },
-  frame: { shotSize: { value: 'waist', source: 'astra-inference' } },
-  references: [{ tag: '@image2', role: 'place', contributes: ['layout', 'materials'] }],
-  entities: [
-    { id: 'woman', name: 'the woman', kind: 'person', layer: 'focus', visibility: 'required' },
-    { id: 'table', name: 'the table edge', kind: 'prop', layer: 'foreground', visibility: 'required', depthRangeM: [0.6, 1.0] },
-    { id: 'shelves', name: 'the wall shelves', kind: 'architecture', layer: 'middle', visibility: 'allowed' },
-    { id: 'pendant', name: 'pendant lamp', kind: 'light-emitter', layer: 'far', visibility: 'allowed', screenRegion: 'upper-right', size: 'small', anchor: 'over the counter' },
-    { id: 'window', name: 'the arched window', kind: 'architecture', layer: 'near', visibility: 'allowed', screenRegion: 'left', size: 'area' },
+// The evening café: camera at the back of the room looking along the axis to the counter; window on the left wall.
+const cafe = () => ({
+  authorFacts: [
+    { id: 'u1', block: 'subject', original: 'the woman from @image1 in a light linen shirt', normalized: 'The woman from @image1 wears a light linen shirt.', terms: ['woman', 'linen shirt'], tags: ['@image1'] },
+    { id: 'u2', block: 'action', original: 'sips her coffee', normalized: 'She sips her coffee.', terms: ['sips', 'coffee'] },
+    { id: 'u3', block: 'dialogue', original: 'Ещё кофе?', normalized: 'Ещё кофе?', verbatim: true },
   ],
-  focus: { mode: 'fixed', targetIds: ['woman'] },
-  lights: [{ id: 'l1', type: 'pendant lamp', emitterEntityId: 'pendant', anchor: 'over the counter', illumination: { targetIds: ['woman'], directionInFrame: 'from behind her at upper frame right', hardness: 'soft', colour: 'warm', visibleEffects: ['a warm edge along her hair'] } }],
-  ...over,
+  scene: {
+    environment: { insideOutside: 'interior', placeType: 'café', scale: 'medium-room', timeOfDay: 'evening' },
+    basis: { axis: { fromAnchorId: 'door', toAnchorId: 'counter', confidence: 0.8 } },
+    entities: [
+      { id: 'woman', kind: 'person', names: ['the woman'], sceneCoord: { bearing: 'centre', radius: 'contact', elevation: 'level' }, surfaceIds: ['face', 'hair'] },
+      { id: 'table', kind: 'prop', names: ['the wooden table edge'], surfaceIds: ['tabletop'] },
+      { id: 'shelves', kind: 'architecture', names: ['the wall shelves'] },
+      { id: 'pendant', kind: 'light-fixture', names: ['the pendant lamp'], anchor: 'over the counter' },
+      { id: 'window', kind: 'architecture', names: ['the arched window'], sceneCoord: { bearing: 'axis-left', radius: 'mid', elevation: 'level' } },
+    ],
+    emitters: [
+      { id: 'lamp', entityId: 'pendant', kind: 'pendant lamp', sceneCoord: { bearing: 'axis-forward', radius: 'far', elevation: 'high' }, state: 'on', colour: 'warm', hardness: 'soft', size: 'small', anchor: 'over the counter' },
+      { id: 'win', entityId: 'window', kind: 'window', sceneCoord: { bearing: 'axis-left', radius: 'mid', elevation: 'level' }, state: 'on', colour: 'cool', hardness: 'soft', size: 'area' },
+    ],
+    references: [{ tag: '@image1', role: 'character' }, { tag: '@image2', role: 'place', contributes: ['layout', 'materials'] }],
+  },
+  shot: {
+    camera: { coord: { bearing: 'axis-back', radius: 'mid', elevation: 'level' }, lookAtEntityId: 'woman', shotSize: 'waist', height: 'eye level', angle: 'straight-on', behavior: 'locked-off' },
+    entities: [
+      { entityId: 'woman', presence: 'required', frameState: 'visible', screenRegion: 'centre', depthLayer: 'focus', readability: 'critical' },
+      { entityId: 'table', presence: 'required', frameState: 'visible', screenRegion: 'lower-centre', depthLayer: 'foreground', depthRangeM: [0.6, 1.0] },
+      { entityId: 'shelves', presence: 'allowed', frameState: 'unknown', screenRegion: 'centre', depthLayer: 'middle' },
+      { entityId: 'pendant', presence: 'allowed', frameState: 'unknown', screenRegion: 'upper-right', depthLayer: 'far' },
+      { entityId: 'window', presence: 'allowed', frameState: 'unknown', screenRegion: null, depthLayer: 'near' },
+    ],
+    focus: { mode: 'fixed', chosenTargetId: 'woman' },
+  },
 });
-const ent = (r, id) => r.debug.entities.find((e) => e.id === id);
+const planOf = (over = {}) => ({
+  intent: 'warm evening intimacy', styles: ['drama'],
+  styleParameters: { contrast: { value: 'medium to high', authority: 'style', sourceStyle: 'drama', operation: 'select' } },
+  contributions: [
+    { id: 'c1', kind: 'direct', role: 'back', emitterId: 'lamp', targetResults: [{ entityId: 'woman', surfaceId: 'hair', effect: 'a thin warm edge along her hair and shoulder' }], hardness: 'soft' },
+    { id: 'c2', kind: 'creative-unseen', role: 'key', motivationEmitterId: 'win', createsEmitter: false, targetResults: [{ entityId: 'woman', surfaceId: 'face', effect: 'soft cool light on the near side of her face' }] },
+    { id: 'c3', kind: 'bounce', role: 'fill', emitterId: 'lamp', pathSurfaceIds: ['tabletop'], targetResults: [{ entityId: 'woman', surfaceId: 'face', effect: 'warm light off the pale table lifts her chin' }] },
+  ],
+  atmosphere: { policy: 'none', reason: 'a quiet café' }, ...over,
+});
+const run = (a = cafe(), p = planOf(), opts = {}) => { const A = normalizeAnalysis(a); return resolveShot(A, normalizePlan(p, A), { look: LOOK, userText: 'Evening café, she sips coffee. @image1 @image2', ...opts }); };
+const item = (r, id) => r.debug.items.find((x) => x.id === id);
 
-test('thin lens: in front of and behind the focus, zero at the focus, the known café numbers', () => {
-  const F = focusDistanceMm({ f: 35, fieldH: 1.0 });
-  assert.ok(Math.abs(F - 1493) < 2);
-  assert.equal(defocusShare({ f: 35, n: 1.4, F, z: F }), 0);
-  // 35 mm waist-up f/1.4, 3 m behind: 1.11 % (12.32 physics table); a branch 0.3 m from the lens: dissolved.
+test('physics: front and back of the focus, café numbers, deep street', () => {
+  const F = focusDistanceMm({ f: 35, fieldH: 1 });
   assert.ok(Math.abs(defocusShare({ f: 35, n: 1.4, F, z: F + 3000 }) - 1.11) < 0.02);
   assert.equal(levelOf(defocusShare({ f: 35, n: 1.4, F, z: 300 })), 'dissolved');
-  assert.ok(defocusShare({ f: 35, n: 1.4, F, z: 700 }) > defocusShare({ f: 35, n: 1.4, F, z: F + 700 }), 'the same distance in front blurs more than behind');
-  // Wide street, 18 mm f/8, far buildings: sharp.
-  const Fs = focusDistanceMm({ f: 18, fieldH: 2.0 });
-  assert.equal(levelOf(defocusShare({ f: 18, n: 8, F: Fs, z: Fs + 20000 })), 'sharp');
+  assert.ok(defocusShare({ f: 35, n: 1.4, F, z: 700 }) > defocusShare({ f: 35, n: 1.4, F, z: F + 700 }));
   assert.ok(hyperfocalMm({ f: 18, n: 8 }) < 2000);
 });
 
-test('the café: foreground and every background layer get their own level; the lamp is a disc and still lights her', () => {
-  const r = resolveShotMap(cafe(), { look: LOOK, userText: 'Evening café, she sips coffee. @image1 @image2' });
-  assert.equal(r.status, 'resolved');
-  assert.equal(r.debug.f, AUTO_FOCAL.waist, 'Auto focal by shot size');
-  assert.equal(ent(r, 'table').level, 'dissolved');
-  assert.equal(ent(r, 'shelves').level, 'soft');
-  assert.equal(ent(r, 'shelves').request, 'strong', 'Seedance is asked one step stronger');
-  assert.equal(ent(r, 'window').level, 'slight');
+test('the café: Auto focal by shot, every layer its own level, the lamp a disc that still lights her, no anchors or numbers', () => {
+  const r = run();
+  assert.equal(r.debug.f, AUTO_FOCAL.waist);
+  assert.equal(item(r, 'table').level, 'dissolved');
+  assert.equal(item(r, 'shelves').request, 'strong');
+  assert.equal(item(r, 'window').state, 'offFrame', 'allowed without a place in the frame stays out');
   const wv = r.writerView;
   assert.equal(wv.layers[0].where, 'in front of the focus, between it and the camera');
   assert.deepEqual(wv.visibleEmitters.map((e) => e.looks), ['a large soft glowing disc']);
-  assert.match(wv.illumination[0].from, /pendant lamp \(in frame\)/);
-  assert.match(wv.focus.sentence, /^Aperture wide open, thin focus: the woman is sharp/);
-  assert.doesNotMatch(JSON.stringify(wv), /over the counter|\d+(?:\.\d+)? ?(?:mm|m\b|%)|f\/\d/, 'no room anchors and no numbers reach the writer');
-  const place = wv.references.find((x) => x.role === 'place');
-  assert.ok(place.excludes.includes('its camera angle') && place.excludes.includes('its light and time of day'));
-  assert.equal(r.sceneMap.lights[0].anchor, 'over the counter', 'the scene map keeps where the lamp is');
+  assert.ok(wv.lightingResults.some((l) => l.from === 'the pendant lamp' && /behind the subject/.test(l.direction)));
+  assert.ok(wv.lightingResults.some((l) => /frame left/.test(l.direction) && !l.from), 'the window out of frame lights from frame left, unnamed');
+  assert.doesNotMatch(JSON.stringify(wv), /over the counter|arched window|\d+ ?mm|f\/\d/);
+  assert.ok(wv.references.find((x) => x.tag === '@image2').excludes.includes('its light and time of day'));
+  assert.equal(r.sceneMap.emitters.find((m) => m.id === 'lamp').anchor, 'over the counter');
 });
 
-test('an off-frame source is named by its direction only, and still lights the subject', () => {
-  const c = cafe();
-  c.entities.find((e) => e.id === 'pendant').visibility = 'off-frame-required';
-  const r = resolveShotMap(c, { look: LOOK, userText: 'Evening café.' });
-  assert.equal(r.writerView.visibleEmitters.length, 0);
-  assert.match(r.writerView.illumination[0].from, /out of frame — name it only by its direction/);
-  // "allowed" without a place in the frame: out of frame too (never "visible where possible").
-  const c2 = cafe();
-  c2.entities.find((e) => e.id === 'pendant').screenRegion = null;
-  assert.equal(resolveShotMap(c2, { look: LOOK, userText: '' }).writerView.visibleEmitters.length, 0);
+test('R180: the camera turned around — the window moves to frame right, out of frame; the lamp is behind the camera', () => {
+  const a = cafe();
+  a.shot.camera.coord = { bearing: 'axis-forward', radius: 'mid', elevation: 'level' };
+  const r = run(a);
+  assert.match(frameDirection({ bearing: 'axis-left', elevation: 'level' }, a.shot.camera.coord).words, /frame right/);
+  assert.equal(item(r, 'pendant').state, 'offFrame', 'outside the field of view by geometry');
+  assert.ok(r.writerView.lightingResults.some((l) => /front/.test(l.direction)));
 });
 
-test('a window is a soft bright area, not a disc', () => {
-  const c = cafe();
-  c.entities.push({ id: 'win2', name: 'the bright window', kind: 'light-emitter', layer: 'far', visibility: 'required', screenRegion: 'left', size: 'area' });
-  c.lights.push({ id: 'l2', type: 'window', emitterEntityId: 'win2', illumination: { targetIds: ['woman'], directionInFrame: 'from frame left' } });
-  const r = resolveShotMap(c, { look: LOOK, userText: '' });
-  assert.match(r.writerView.visibleEmitters.find((e) => e.name === 'the bright window').looks, /area|patch/);
+test('light rules: creative-unseen needs a source and is off with available light; off sources neither glow nor light; bounce needs a surface', () => {
+  let r = run(cafe(), planOf({ availableLightOnly: true }));
+  assert.ok(r.warnings.some((w) => w.id === 'contribution-c2'));
+  const a = cafe(); a.scene.emitters[0].state = 'off';
+  r = run(a);
+  assert.equal(r.writerView.visibleEmitters[0].looks, 'switched off, not glowing');
+  assert.ok(!r.writerView.lightingResults.some((l) => l.from === 'the pendant lamp'));
+  r = run(cafe(), planOf({ contributions: [{ id: 'b', kind: 'bounce', emitterId: 'lamp', pathSurfaceIds: ['nothing'], targetResults: [{ effect: 'x' }] }, { id: 'n', kind: 'direct', createsEmitter: true, emitterId: 'lamp', targetResults: [{ effect: 'y' }] }] }));
+  assert.ok(r.warnings.some((w) => w.id === 'contribution-b') && r.warnings.some((w) => w.id === 'contribution-n'));
 });
 
-test('the author wins: shot size, focal length and aperture in the text over the panel, with a conflict note', () => {
-  const r = resolveShotMap(cafe(), { look: { ...LOOK, shot: 'full', focal: 24, aperture: 'f/8' }, userText: 'Medium shot, 85mm, f/1.4, she sips coffee.' });
-  assert.equal(r.debug.shot, 'waist');
-  assert.equal(r.debug.f, 85);
-  assert.equal(r.debug.n, 1.4);
-  assert.deepEqual(r.conflicts.map((c) => c.id).sort(), ['aperture', 'focal', 'shot-size']);
-  assert.deepEqual(userOptics('a 50 mm portrait at f/2.8'), { focal: 50, aperture: { f: 'f/2.8', n: 2.8, text: 'shallow depth of field, subject isolated' } });
-  assert.deepEqual(userOptics('no numbers here'), { focal: null, aperture: null });
-});
-
-test('deep focus: the author asks for it over a wide aperture (conflict); Astra cannot impose it on an author who asks for blur', () => {
-  const r = resolveShotMap(cafe(), { look: LOOK, userText: 'Everything sharp, deep focus.' });
+test('focus away from the framed subject; deep with endpoints; impossible deep is a conflict; exact typed aperture', () => {
+  const a = cafe(); a.shot.focus.chosenTargetId = 'shelves';
+  let r = run(a);
+  assert.equal(r.debug.target, 'shelves');
+  assert.notEqual(item(r, 'woman').level, 'sharp');
+  r = run(cafe(), planOf(), { userText: 'Everything sharp, deep focus.' });
   assert.equal(r.writerView.focus.mode, 'deep');
-  assert.ok(r.debug.entities.every((e) => e.level === 'sharp'));
-  assert.match(r.writerView.focus.sentence, /^Deep focus: .* all stay sharp\.$/);
   assert.ok(r.conflicts.some((c) => c.id === 'deep-vs-aperture'));
-  const guess = resolveShotMap(cafe({ focus: { mode: 'deep', source: 'astra-inference', targetIds: ['woman'] } }), { look: LOOK, userText: 'Blurred background, she sips coffee.' });
-  assert.equal(guess.writerView.focus.mode, 'fixed');
+  assert.match(r.writerView.focus.sentence, /^Deep focus:/);
+  r = run(cafe(), planOf(), { userText: 'Deep focus at f/1.4, everything sharp, 85mm.' });
+  assert.ok(r.conflicts.some((c) => c.id === 'deep-impossible'));
+  assert.deepEqual(userOptics('50mm at f/1.8'), { focal: 50, n: 1.8 });
+  r = run(cafe(), planOf(), { userText: 'medium shot at f/1.8' });
+  assert.equal(r.debug.n, 1.8);
 });
 
-test('focus on something else: the subject in front goes soft', () => {
-  const c = cafe({ focus: { mode: 'fixed', targetIds: ['shelves'] } });
-  c.entities.find((e) => e.id === 'woman').layer = 'foreground';
-  c.entities.find((e) => e.id === 'woman').depthRangeM = [1.0, 1.2];
-  c.entities.find((e) => e.id === 'shelves').layer = 'focus';
-  c.frame.fieldHeightM = 1.5;
-  const r = resolveShotMap(c, { look: LOOK, userText: '' });
-  assert.equal(ent(r, 'shelves').level, 'sharp');
-  assert.notEqual(ent(r, 'woman').level, 'sharp');
+test('author over panel: shot, focal, aperture with override notes; a forbidden target falls back with a warning', () => {
+  const A = normalizeAnalysis(cafe());
+  const r = resolveShot(A, normalizePlan(planOf(), A), { look: { ...LOOK, shot: 'full', focal: 24, aperture: 'f/8' }, userText: 'Medium shot, 85mm, f/1.4.' });
+  assert.deepEqual([r.debug.shot, r.debug.f, r.debug.n], ['waist', 85, 1.4]);
+  assert.deepEqual(r.conflicts.map((c) => c.id).sort(), ['aperture', 'focal', 'shot-size']);
+  const a = cafe(); a.shot.focus.chosenTargetId = 'window';
+  assert.ok(run(a).conflicts.some((c) => c.id === 'focus-target'));
 });
 
-test('no aperture: no blur words; rack focus falls back to fixed with a warning', () => {
-  const r = resolveShotMap(cafe(), { look: { on: true, camera: 'modern' }, userText: '' });
-  assert.equal(r.writerView.focus.sentence, null);
-  assert.ok(r.writerView.layers.every((l) => l.looks === null));
-  const rk = resolveShotMap(cafe({ focus: { mode: 'rack', targetIds: ['woman'] } }), { look: LOOK, userText: '' });
-  assert.ok(rk.warnings.some((w) => w.id === 'focus-mode'));
+test('a broken analysis is refused; a missing plan gives the reduced plan (author light only)', () => {
+  assert.throws(() => normalizeAnalysis(null), ShotMapError);
+  assert.throws(() => normalizeAnalysis({ scene: { entities: [] } }), ShotMapError);
+  assert.throws(() => normalizeAnalysis({ scene: { entities: [{ id: 'a' }, { id: 'a' }] } }), ShotMapError);
+  assert.throws(() => normalizeAnalysis({ scene: { entities: [{ id: 'a' }], emitters: [{ id: 'l', entityId: 'zz' }] } }), ShotMapError);
+  const A = normalizeAnalysis(cafe());
+  const r = resolveShot(A, null, { look: LOOK, userText: '' });
+  assert.equal(r.writerView.lightingResults.length, 0);
+  assert.equal(REDUCED_PLAN.availableLightOnly, true);
 });
 
-test('a broken candidate is refused (the adapter then falls back)', () => {
-  assert.throws(() => normalizeCandidate(null), ShotMapError);
-  assert.throws(() => normalizeCandidate({ entities: [] }), ShotMapError);
-  assert.throws(() => normalizeCandidate({ entities: [{ id: 'a', layer: 'nowhere' }] }), ShotMapError);
-  assert.throws(() => normalizeCandidate({ entities: [{ id: 'a', layer: 'focus' }, { id: 'a', layer: 'far' }] }), ShotMapError);
-  assert.throws(() => normalizeCandidate({ entities: [{ id: 'a', layer: 'focus' }], focus: { mode: 'fixed', targetIds: ['zzz'] } }), ShotMapError);
+test('validator: equipment, numbers, out-of-frame names and anchors, tags, author facts', () => {
+  const r = run();
+  const good = 'Subject: The woman from @image1 wears a light linen shirt.\nAction: She sips her coffee. {Ещё кофе?}\nReferences: @image2 is the place.';
+  assert.deepEqual(validateWritten(good, r, { tags: ['image1', 'image2'] }), []);
+  const bad = 'Subject: The woman. A softbox and a reflector light her from the arched window over the counter at 85mm f/1.4.';
+  const e = validateWritten(bad, r, { tags: ['image1'] });
+  for (const want of [/softbox/, /reflector/, /millimetre/, /over the counter/, /arched window/, /@image1/, /not kept/]) assert.ok(e.some((x) => want.test(x)), String(want));
 });
 
-test('Phase 1 gate: Seedance video, a direction, plain text, one static shot', () => {
-  const base = { family: 'seedance', kind: 'video', direction: 'cinematic-trial', json: false, mode: 'reference', text: 'She sips coffee.' };
-  assert.equal(shotMapApplies(base), true);
-  assert.equal(shotMapApplies({ ...base, family: 'kling' }), false);
-  assert.equal(shotMapApplies({ ...base, direction: null }), false, 'the studio sends no direction yet: live studio unchanged');
-  assert.equal(shotMapApplies({ ...base, json: true }), false);
-  assert.equal(shotMapApplies({ ...base, text: 'Rack focus from the cup to her face.' }), false);
-  assert.equal(shotMapApplies({ ...base, text: 'Slow dolly in on her.' }), false);
+test('gate: Seedance, direction, plain text, reference-to-video, static shot only', () => {
+  const b = { family: 'seedance', kind: 'video', direction: 'cinematic-trial', json: false, mode: 'reference-to-video', text: 'She sips coffee.' };
+  assert.equal(shotMapApplies(b), true);
+  assert.equal(shotMapApplies({ ...b, direction: null }), false);
+  assert.equal(shotMapApplies({ ...b, text: 'Slow push in on her.' }), false);
+  assert.equal(shotMapApplies({ ...b, family: 'kling' }), false);
 });
 
-function fakeLlm(answers) {
+function fakeLlm(answers, cost = 0) {
   const calls = [];
-  return { calls, async chat(user, body) { calls.push(body); const a = answers[Math.min(calls.length - 1, answers.length - 1)]; return { text: typeof a === 'function' ? a(body) : a, model: 'chatgpt:test', costUsd: 0, ms: 10 }; } };
+  return { calls, async chat(user, body) { calls.push(body); const a = answers[Math.min(calls.length - 1, answers.length - 1)]; return { text: typeof a === 'function' ? a(body) : a, model: 'chatgpt:test', costUsd: typeof cost === 'function' ? cost(calls.length) : cost, ms: 10 }; } };
 }
-const BODY = { prompt: 'Evening café, she sips coffee. @image1 @image2', model: { family: 'dz-seedance-2.5', kind: 'video' }, direction: 'cinematic-trial', look: LOOK, context: { mode: 'reference', tags: [{ tag: 'image1', label: 'the woman' }, { tag: 'image2', label: 'the café' }] } };
+const BODY = { prompt: 'Evening café, she sips coffee. @image1 @image2', model: { family: 'dz-seedance-2.5', kind: 'video' }, direction: 'cinematic-trial', look: LOOK, context: { mode: 'reference-to-video', tags: [{ tag: 'image1', label: 'the woman' }, { tag: 'image2', label: 'the café' }] } };
+const GOOD = JSON.stringify({ prompt: 'Subject: The woman from @image1 wears a light linen shirt.\nAction: She sips her coffee. {Ещё кофе?}\nReferences: @image2 is the place.', changes: ['map'] });
 
-test('adapter: two passes — map, then a prompt written from the writer view only', async () => {
-  const llm = fakeLlm([JSON.stringify(cafe()), JSON.stringify({ prompt: 'Subject: The woman from @image1.\nReferences: @image2 is the place.\nFraming: Waist-up.', changes: ['map'] })]);
-  const a = createPromptAdapter({ llm });
-  const r = await a.adapt({ id: 1 }, BODY);
-  assert.equal(llm.calls.length, 2);
-  assert.equal(llm.calls[0].purpose, 'adapt-shot-map');
-  assert.match(llm.calls[0].system, /Return only a JSON shot map/);
-  assert.match(llm.calls[0].system, /DIRECTOR LAYER/, 'pass 1 chooses the light with the director layer');
-  assert.match(llm.calls[1].system, /resolved SHOT MAP/);
-  assert.match(llm.calls[1].prompt, /^SHOT MAP \(data\):/);
-  assert.doesNotMatch(llm.calls[1].prompt, /Evening café, she sips coffee/, 'pass 2 never sees the raw prompt');
-  assert.equal(llm.calls[1].images, undefined);
+test('adapter: three passes — analysis with pictures, plan, writer from the view only', async () => {
+  const llm = fakeLlm([JSON.stringify(cafe()), JSON.stringify(planOf()), GOOD]);
+  const r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY);
+  assert.deepEqual(llm.calls.map((c) => c.purpose), ['adapt-shot-analysis', 'adapt-shot-plan', 'adapt-prompt']);
+  assert.match(llm.calls[1].system, /DIRECTOR LAYER/);
+  assert.match(llm.calls[2].prompt, /^WRITER VIEW \(data\):/);
+  assert.doesNotMatch(llm.calls[2].prompt, /Evening café, she sips coffee/);
+  assert.equal(llm.calls[2].images, undefined);
   assert.equal(r.optics.shot_map, 'resolved');
   assert.equal(r.shotMap.status, 'resolved');
-  assert.deepEqual(r.lostTags, []);
+  assert.deepEqual(r.shotMap.problems, []);
 });
 
-test('adapter: a broken map falls back to the one-pass path; outside the gate there is one call', async () => {
-  let llm = fakeLlm(['not json at all', JSON.stringify({ prompt: 'Subject: The woman from @image1. References: @image2 is the place.', changes: [] })]);
-  let a = createPromptAdapter({ llm });
-  let r = await a.adapt({ id: 1 }, BODY);
+test('adapter: broken analysis → one-pass fallback; broken plan → reduced; a failed check rewrites once; unknown cost stays unknown', async () => {
+  let llm = fakeLlm(['no json', GOOD]);
+  let r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY);
   assert.equal(llm.calls.length, 2);
   assert.equal(r.shotMap.status, 'legacy-fallback');
-  assert.notEqual(r.optics?.shot_map, 'resolved');
-  llm = fakeLlm([JSON.stringify({ prompt: 'Subject: The woman from @image1. @image2', changes: [] })]);
-  a = createPromptAdapter({ llm });
-  r = await a.adapt({ id: 1 }, { ...BODY, direction: undefined });
-  assert.equal(llm.calls.length, 1);
-  assert.equal(r.shotMap, undefined);
+  llm = fakeLlm([JSON.stringify(cafe()), 'prose', GOOD]);
+  r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY);
+  assert.equal(r.shotMap.status, 'reduced');
+  llm = fakeLlm([JSON.stringify(cafe()), JSON.stringify(planOf()), JSON.stringify({ prompt: 'A softbox lights the woman.', changes: [] }), GOOD]);
+  r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY);
+  assert.equal(llm.calls.length, 4);
+  assert.match(llm.calls[3].system, /Fix these problems/);
+  assert.deepEqual(r.shotMap.problems, []);
+  llm = fakeLlm([JSON.stringify(cafe()), JSON.stringify(planOf()), GOOD], (i) => (i === 2 ? null : 0.01));
+  r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY);
+  assert.equal(r.costUsd, null);
 });
 
-test('adapter: a dropped @tag reruns pass 2 only, on the same map', async () => {
-  const llm = fakeLlm([JSON.stringify(cafe()), JSON.stringify({ prompt: 'Subject: The woman.', changes: [] }), JSON.stringify({ prompt: 'Subject: The woman from @image1. @image2 is the place.', changes: [] })]);
-  const a = createPromptAdapter({ llm });
-  const r = await a.adapt({ id: 1 }, BODY);
-  assert.equal(llm.calls.length, 3);
-  assert.equal(llm.calls[2].purpose, 'adapt-prompt');
-  assert.match(llm.calls[2].prompt, /keep them all: @image1, @image2/);
-  assert.deepEqual(r.lostTags, []);
-});
-
-test('render: a prompt written from a shot map gets no engine focus on top; the old directed path still does', async () => {
-  const { renderLook } = await import('../src/look.js');
-  const { loadMemos } = await import('../src/prompt-adapter.js');
+test('render: a map-written prompt gets no engine focus on top; the old directed path still does', () => {
   const memo = loadMemos().find((m) => m.id === 'seedance');
   const p = 'Subject: The woman from @image1.\nFraming: Waist-up shot. Top edge of the frame just above the head, bottom edge at the waist. Deep focus: the table, the woman and the shelves all stay sharp.';
-  const mapped = renderLook(p, LOOK, { kind: 'video', memo, directed: 'map' });
-  assert.doesNotMatch(mapped, /thin focus|everything behind/);
-  const old = renderLook(p.replace('Deep focus: the table, the woman and the shelves all stay sharp.', ''), LOOK, { kind: 'video', memo, directed: true });
-  assert.match(old, /Aperture wide open, thin focus/);
+  assert.doesNotMatch(renderLook(p, LOOK, { kind: 'video', memo, directed: 'map' }), /thin focus|everything behind/);
+  assert.match(renderLook(p.replace(/ Deep focus:.*$/, ''), LOOK, { kind: 'video', memo, directed: true }), /Aperture wide open, thin focus/);
 });

@@ -1,24 +1,34 @@
-// Shot map (docs/research/cinema-atlas/shot-map.md, Phase 1; Codex x100/x101). One model of the shot that every prompt
-// line is written from: what is in it, where each thing is in depth, what is in frame, where the focus is, how soft
-// each layer is by thin-lens physics, and what each light source looks like and does. Auto-direct runs in two passes:
-// Astra's analysis returns a candidate map (no prompt), this module resolves it, Astra writes the prompt from the
-// resolved writer view only. Phase 1: Seedance, one static shot, focus fixed or deep, text/reference modes.
+// Shot map v2.1 (docs/research/cinema-atlas/shot-map-v2.md, contracts: codex-x104-v2-review.md §3).
+// Auto-direct for Seedance runs in three text-model passes with code between them:
+//   pass 1 (analysis, with pictures) → scene + shot facts;  pass 2 (cinematography plan) → how the light and style work;
+//   resolveShot (this file) → precedence, geometry, focus physics, light paths, calibration, conflicts, writer view;
+//   pass 3 (writer) → the prompt from the writer view only;  validateWritten (this file) → checks the prompt.
+// Phase 1: one static (or handheld) shot, focus fixed or deep. Numbers never reach the video model.
 import { cleanLook, cameraOf, APERTURES, SHOT_HEIGHT_M, CROP, SHOT_WORDS, shotFraming } from './look.js';
 
 export class ShotMapError extends Error {}
 
+// ── Enums ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+export const BEARINGS = ['axis-forward', 'forward-right', 'axis-right', 'back-right', 'axis-back', 'back-left', 'axis-left', 'forward-left', 'centre'];
+const BEARING_DEG = { 'axis-forward': 0, 'forward-right': 45, 'axis-right': 90, 'back-right': 135, 'axis-back': 180, 'back-left': 225, 'axis-left': 270, 'forward-left': 315 };
+export const RADII = ['contact', 'near', 'mid', 'far', 'infinite'];
+export const ELEVATIONS = ['below', 'low', 'level', 'high', 'overhead', 'sky'];
 export const LAYERS = ['extreme-foreground', 'foreground', 'focus', 'near', 'middle', 'far', 'infinity'];
 const FRONT = new Set(['extreme-foreground', 'foreground']);
-export const VISIBILITY = ['required', 'allowed', 'forbidden', 'off-frame-required'];
-export const SHARPNESS = ['critical', 'readable', 'may-be-soft', 'must-be-soft'];
+export const PRESENCE = ['required', 'allowed', 'forbidden'];
+export const FRAME_STATES = ['visible', 'offFrame', 'unknown'];
+export const READABILITY = ['critical', 'readable', 'may-be-soft', 'must-be-soft'];
 export const SCALES = ['tabletop', 'small-room', 'medium-room', 'large-interior', 'long-interior', 'street', 'landscape'];
-const KINDS = ['person', 'animal', 'product', 'prop', 'architecture', 'landscape', 'atmosphere', 'light-emitter'];
-const SIZES = ['point', 'small', 'area', 'extended'];
-const SOURCES = ['user-text', 'panel', 'reference-role', 'reference-observation', 'astra-inference'];
+export const REGIONS = ['left', 'centre', 'right', 'upper-left', 'upper-centre', 'upper-right', 'lower-left', 'lower-centre', 'lower-right', 'edge', 'full-frame'];
 export const SHOTS = Object.keys(SHOT_HEIGHT_M);
+export const ROLES = ['character', 'wardrobe', 'place', 'background-piece', 'object', 'style'];
+const KINDS = ['person', 'animal', 'product', 'prop', 'architecture', 'landscape', 'atmosphere', 'light-fixture', 'surface'];
+const EMITTER_SIZES = ['point', 'small', 'area', 'extended'];
+export const CONTRIBUTION_KINDS = ['direct', 'ambient', 'bounce', 'specular', 'creative-unseen', 'subtractive', 'atmospheric'];
+const SOURCES = ['task-lock', 'user-text', 'panel', 'reference-role', 'measured', 'reference-observation', 'astra-inference'];
+const FACT_BLOCKS = ['subject', 'action', 'scene', 'style', 'sound', 'dialogue', 'keep', 'focus', 'light', 'framing', 'camera'];
 
-// Private distance priors (metres; never written into a prompt). Front layers: from the camera. Layers behind the
-// focus: how far behind it. Codex x100 §3.2; the café (medium-room) matches the measured 12.31–12.33 scenes.
+// Private distance priors (metres, never in a prompt). Front layers: from the camera. Behind: behind the framed subject.
 const BEHIND = {
   tabletop: { near: [0.05, 0.2], middle: [0.2, 0.6], far: [0.6, 2] },
   'small-room': { near: [0.2, 0.6], middle: [0.6, 1.5], far: [1.5, 4] },
@@ -28,16 +38,29 @@ const BEHIND = {
   street: { near: [1, 3], middle: [3, 15], far: [15, 80] },
   landscape: { near: [2, 10], middle: [10, 100], far: [100, 1000] },
 };
+const FRONT_PRIOR = { tabletop: [0.05, 0.2], 'small-room': [0.15, 0.75], 'medium-room': [0.2, 1], 'large-interior': [0.3, 2], 'long-interior': [0.3, 2], street: [0.5, 3], landscape: [1, 10] };
 const INFINITY_M = 1e5;
 
-// Physical levels (share of the frame width, the bins of look.js DOF_LEVELS) and, separately, what each family is asked
-// for: Seedance under-blurs, so it is asked one step stronger from soft up (5.12–12.33). Kling etc. get their own rows.
+// ── Physics ───────────────────────────────────────────────────────────────────────────────────────────────────────
+// Thin lens, any distance: c(z) = f²/N · |z − F| / (z · (F − f)); share of the frame width = c / sensor width (mm).
+export function defocusShare({ f, n, F, z, crop = 1 }) {
+  const fa = f / crop;
+  if (!(n > 0) || !(F > fa) || !(z > 0)) return 0;
+  return (100 * (((fa * fa) / n) * Math.abs(z - F)) / (z * (F - fa))) / (36 / crop);
+}
+// Camera distance (mm) for a frame `fieldH` metres tall on its short side.
+export function focusDistanceMm({ f, crop = 1, fieldH }) {
+  const fa = f / crop;
+  const m = (24 / crop) / (fieldH * 1000);
+  return (fa * (1 + m)) / m;
+}
+// Hyperfocal (mm), one circle of confusion per format: 1/1500 of the frame width.
+export const hyperfocalMm = ({ f, n, crop = 1 }) => { const fa = f / crop; return (fa * fa) / (n * (36 / crop / 1500)) + fa; };
 const LEVEL_MIN = [['dissolved', 3.5], ['strong', 1.6], ['soft', 0.7], ['slight', 0.25], ['sharp', -1]];
 export const levelOf = (pct) => LEVEL_MIN.find(([, min]) => pct >= min)[0];
-export const CALIBRATION = {
-  seedance: { sharp: 'sharp', slight: 'slight', soft: 'strong', strong: 'dissolved', dissolved: 'dissolved' },
-};
-// What a layer looks like at each requested level (no "subject", no "behind": the layer says where it is).
+const LEVEL_RANK = { sharp: 0, slight: 1, soft: 2, strong: 3, dissolved: 4 };
+// What each family is asked for, apart from physics: Seedance under-blurs (5.12–12.33), so one step stronger from soft.
+export const CALIBRATION = { seedance: { sharp: 'sharp', slight: 'slight', soft: 'strong', strong: 'dissolved', dissolved: 'dissolved' } };
 export const LAYER_WORDS = {
   sharp: 'sharp and clearly readable',
   slight: 'only slightly soft, clearly readable',
@@ -45,283 +68,415 @@ export const LAYER_WORDS = {
   strong: 'soft blurry shapes of their own colours; details unreadable',
   dissolved: 'melted into smooth soft shapes of their own colours, nothing readable',
 };
-// A visible light source in that layer: small ones become discs, windows and sky soft bright areas (Codex x100 §1.6).
 const EMITTER_WORDS = {
-  small: { sharp: 'crisp, its own shape clear', slight: 'a little soft, its shape clear', soft: 'a soft glowing disc', strong: 'a large soft glowing disc', dissolved: 'a large soft glowing disc' },
-  area: { sharp: 'a crisp bright shape', slight: 'a slightly soft bright shape', soft: 'a soft bright patch', strong: 'a soft glowing area without edges', dissolved: 'a soft glowing area without edges' },
+  small: { sharp: 'lit, crisp, its own shape clear', slight: 'lit, a little soft', soft: 'a soft glowing disc', strong: 'a large soft glowing disc', dissolved: 'a large soft glowing disc' },
+  area: { sharp: 'a bright shape with clear edges', slight: 'a bright shape, slightly soft', soft: 'a soft bright patch', strong: 'a soft glowing area without edges', dissolved: 'a soft glowing area without edges' },
 };
 
-// ── Thin lens (any distance, in front of or behind the focus) ────────────────────────────────────────────────────
-// c(z) = f²/N · |z − F| / (z · (F − f)); share of the frame width = c / sensor width. f, F, z in mm.
-export function defocusShare({ f, n, F, z, crop = 1 }) {
-  const fa = f / crop;
-  const width = 36 / crop;
-  if (!(n > 0) || !(F > fa) || !(z > 0)) return 0;
-  const c = ((fa * fa) / n) * Math.abs(z - F) / (z * (F - fa));
-  return (100 * c) / width;
+// Auto focal by shot size (Denis 7.12) and the author's own optics from the text (they win over the panel).
+export const AUTO_FOCAL = { full: 35, knees: 35, waist: 50, 'head-shoulders': 85, face: 85 };
+export const userShot = (text) => SHOT_WORDS.find(([, re]) => re.test(String(text || '')))?.[0] || null;
+export function userOptics(text) {
+  const t = String(text || '');
+  const mm = /(?:^|[^\p{L}\p{N}.])(\d{2,3})\s?(?:mm|мм)(?![\p{L}])/iu.exec(t);
+  const fn = /(?:^|[^\p{L}\p{N}])[fƒ]\s?\/\s?(\d{1,2}(?:[.,]\d)?)(?![\d])/iu.exec(t);
+  const focal = mm && Number(mm[1]) >= 8 && Number(mm[1]) <= 800 ? Number(mm[1]) : null;
+  const n = fn ? Number(fn[1].replace(',', '.')) : null;
+  return { focal, n: n && n >= 0.7 && n <= 64 ? n : null };
 }
-// Camera distance for a frame `fieldH` metres tall on the frame's short side (person: by shot size; object: its own).
-export function focusDistanceMm({ f, crop = 1, fieldH }) {
-  const fa = f / crop;
-  const m = (24 / crop) / (fieldH * 1000);
-  return (fa * (1 + m)) / m;
-}
-// Hyperfocal distance (mm) with one circle of confusion per format: 1/1500 of the frame width (0.024 mm full frame).
-export const hyperfocalMm = ({ f, n, crop = 1 }) => { const fa = f / crop; return (fa * fa) / (n * (36 / crop / 1500)) + fa; };
+const THIN_RE = /\b(?:shallow|thin) focus|\bbokeh\b|\bblurr?(?:ed|y)?\b|\bout of focus\b|\bsoft background\b/i;
+const DEEP_RE = /\b(?:deep focus|everything (?:is |stays |in )?(?:in focus|sharp)|all (?:in focus|sharp)|nothing (?:is )?blurred|no blur)\b/i;
+const ONLY_LIGHT_RE = /\b(?:the only light|only light(?:ing)? (?:is|comes)|lit only by|no other lights?|available light only|only (?:the )?available light)\b/i;
 
-// ── Candidate (pass 1) normalisation ──────────────────────────────────────────────────────────────────────────────
+// ── Normalisation (strict enough to refuse a broken map) ─────────────────────────────────────────────────────────
 const str = (v, max = 160) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
-const fact = (v, allowed = null) => {
-  const raw = v && typeof v === 'object' && !Array.isArray(v) && 'value' in v ? v : { value: v };
-  const value = typeof raw.value === 'string' ? raw.value.trim() : raw.value ?? null;
-  if (value == null || value === '') return null;
-  if (allowed && !allowed.includes(value)) return null;
-  return { value, source: SOURCES.includes(raw.source) ? raw.source : 'astra-inference', explicit: raw.explicit === true, ...(raw.sourceId ? { sourceId: str(raw.sourceId, 60) } : {}) };
-};
-const list = (v, max = 12, len = 300) => (Array.isArray(v) ? v.map((x) => str(x, len)).filter(Boolean).slice(0, max) : []);
-const range = (v) => (Array.isArray(v) && v.length === 2 && v.every((x) => Number.isFinite(Number(x)) && Number(x) >= 0) ? [Math.min(+v[0], +v[1]), Math.max(+v[0], +v[1])] : null);
+const strs = (v, max = 12, len = 200) => (Array.isArray(v) ? v.map((x) => str(x, len)).filter(Boolean).slice(0, max) : []);
+const pick = (v, list, dflt = null) => (list.includes(v) ? v : dflt);
+const num = (v) => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+const range = (v) => (Array.isArray(v) && v.length === 2 && v.every((x) => num(x) != null && Number(x) >= 0) ? [Math.min(+v[0], +v[1]), Math.max(+v[0], +v[1])] : null);
+const coord = (c) => (c && typeof c === 'object' ? { bearing: pick(c.bearing, BEARINGS, null), radius: pick(c.radius, RADII, null), elevation: pick(c.elevation, ELEVATIONS, 'level') } : null);
+const box = (b) => (Array.isArray(b) && b.length === 4 && b.every((x) => num(x) != null && x >= 0 && x <= 1) && b[2] > b[0] && b[3] > b[1] ? b.map(Number) : null);
 
-export function normalizeCandidate(c) {
-  if (!c || typeof c !== 'object' || Array.isArray(c)) throw new ShotMapError('the map is not an object');
+export function normalizeAnalysis(a) {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) throw new ShotMapError('pass 1: not an object');
+  const scene = a.scene && typeof a.scene === 'object' ? a.scene : {};
+  const shot = a.shot && typeof a.shot === 'object' ? a.shot : {};
+  const env = scene.environment && typeof scene.environment === 'object' ? scene.environment : {};
   const ids = new Set();
-  const entities = (Array.isArray(c.entities) ? c.entities : []).slice(0, 40).map((e, i) => {
-    const id = str(e?.id, 40) || `e${i + 1}`;
-    if (ids.has(id)) throw new ShotMapError(`duplicate id ${id}`);
-    ids.add(id);
-    const layer = LAYERS.includes(e?.layer) ? e.layer : null;
-    if (!layer) throw new ShotMapError(`${id}: no layer`);
-    return {
-      id, name: str(e?.name, 80) || id, kind: KINDS.includes(e?.kind) ? e.kind : 'prop',
-      source: SOURCES.includes(e?.source) ? e.source : 'astra-inference',
-      required: e?.required === true, sharpness: SHARPNESS.includes(e?.sharpness) ? e.sharpness : null,
-      visibility: VISIBILITY.includes(e?.visibility) ? e.visibility : 'allowed', layer,
-      depthRangeM: range(e?.depthRangeM), screenRegion: str(e?.screenRegion, 40) || null,
-      size: SIZES.includes(e?.size) ? e.size : null, functions: list(e?.functions, 4, 30),
-      // Where it is in the place ("on the bedside table", "over the counter"): scene level, kept in the map only —
-      // never written into the prompt unless the thing is visible (Codex x100 §4.3).
-      anchor: str(e?.anchor, 80) || null,
-    };
-  });
-  if (!entities.length) throw new ShotMapError('no entities');
+  const take = (id, what) => { if (!id) throw new ShotMapError(`pass 1: ${what} without id`); if (ids.has(id)) throw new ShotMapError(`pass 1: duplicate id ${id}`); ids.add(id); return id; };
+  const entities = (Array.isArray(scene.entities) ? scene.entities : []).slice(0, 60).map((e) => ({
+    id: take(str(e?.id, 40), 'entity'), kind: pick(e?.kind, KINDS, 'prop'), name: str(Array.isArray(e?.names) ? e.names[0] : e?.name, 80) || str(e?.id, 40),
+    sceneCoord: coord(e?.sceneCoord), surfaceIds: strs(e?.surfaceIds, 8, 30), referenceTags: strs(e?.referenceTags, 6, 40),
+    refBox: box(e?.refBox), refTag: str(e?.refTag, 40) || null, anchor: str(e?.anchor, 80) || null,
+    source: pick(e?.source, SOURCES, 'astra-inference'), era: str(e?.era, 30) || null,
+  }));
+  if (!entities.length) throw new ShotMapError('pass 1: no entities');
   const byId = new Map(entities.map((e) => [e.id, e]));
-  const f = c.focus && typeof c.focus === 'object' ? c.focus : {};
-  const mode = ['fixed', 'deep', 'rack', 'track'].includes(f.mode) ? f.mode : 'fixed';
-  const targetIds = list(f.targetIds, 3, 40).filter((id) => byId.has(id));
-  const focus = { mode, source: SOURCES.includes(f.source) ? f.source : 'astra-inference', targetIds,
-    nearRequiredId: byId.has(f.nearRequiredId) ? f.nearRequiredId : null, farRequiredId: byId.has(f.farRequiredId) ? f.farRequiredId : null };
-  if (mode === 'fixed' && !targetIds.length) throw new ShotMapError('fixed focus without a target');
-  const lights = (Array.isArray(c.lights) ? c.lights : []).slice(0, 8).map((l, i) => {
-    const il = l?.illumination && typeof l.illumination === 'object' ? l.illumination : {};
-    const emitterEntityId = byId.has(l?.emitterEntityId) ? l.emitterEntityId : null;
+  if ((Array.isArray(scene.emitters) ? scene.emitters.length : 0) > 40) throw new ShotMapError('pass 1: more than 40 light sources');
+  const emitters = (Array.isArray(scene.emitters) ? scene.emitters : []).map((m) => {
+    const entityId = str(m?.entityId, 40) || null;
+    if (entityId && !byId.has(entityId)) throw new ShotMapError(`pass 1: emitter ${m?.id} points to unknown entity ${entityId}`);
     return {
-      id: str(l?.id, 40) || `light${i + 1}`, type: str(l?.type, 30) || 'unknown', emitterEntityId, anchor: str(l?.anchor, 80) || null,
-      source: SOURCES.includes(l?.source) ? l.source : 'astra-inference', on: l?.on !== false,
-      illumination: { targetIds: list(il.targetIds, 6, 40).filter((id) => byId.has(id)), directionInFrame: str(il.directionInFrame, 80) || null,
-        hardness: ['hard', 'soft', 'mixed'].includes(il.hardness) ? il.hardness : null, colour: str(il.colour, 40) || null,
-        visibleEffects: list(il.visibleEffects, 6), shadowEffects: list(il.shadowEffects, 4), reflectionEffects: list(il.reflectionEffects, 3) },
+      id: take(str(m?.id, 40), 'emitter'), entityId, kind: str(m?.kind, 40) || 'light',
+      coordMode: m?.coordMode === 'incoming-direction' ? 'incoming-direction' : 'position', sceneCoord: coord(m?.sceneCoord),
+      state: m?.state === 'off' ? 'off' : 'on', colour: str(m?.colour, 40) || null, hardness: pick(m?.hardness, ['hard', 'soft', 'mixed'], null),
+      size: pick(m?.size, EMITTER_SIZES, 'small'), reach: str(m?.reach, 20) || null, source: pick(m?.source, SOURCES, 'astra-inference'), anchor: str(m?.anchor, 80) || null,
     };
   });
-  const env = c.environment && typeof c.environment === 'object' ? c.environment : {};
-  const fr = c.frame && typeof c.frame === 'object' ? c.frame : {};
-  const mk = c.mustKeep && typeof c.mustKeep === 'object' ? c.mustKeep : {};
+  const cam = shot.camera && typeof shot.camera === 'object' ? shot.camera : {};
+  const shotEntities = (Array.isArray(shot.entities) ? shot.entities : []).map((s) => {
+    const id = str(s?.entityId, 40);
+    if (!byId.has(id)) throw new ShotMapError(`pass 1: shot entity ${id} is not in the scene`);
+    return {
+      entityId: id, presence: pick(s?.presence, PRESENCE, 'allowed'), frameState: pick(s?.frameState, FRAME_STATES, 'unknown'),
+      screenRegion: pick(s?.screenRegion, REGIONS, null), depthLayer: pick(s?.depthLayer, LAYERS, null), depthRangeM: range(s?.depthRangeM),
+      readability: pick(s?.readability, READABILITY, null), faceOrientation: str(s?.faceOrientation, 30) || null, frameShare: num(s?.frameShare),
+    };
+  });
+  const f = shot.focus && typeof shot.focus === 'object' ? shot.focus : {};
+  const known = (id) => (id && byId.has(id) ? id : null);
+  const focus = { mode: pick(f.mode, ['fixed', 'deep', 'rack', 'track'], 'fixed'), chosenTargetId: known(str(f.chosenTargetId, 40)), targetSurfaceId: str(f.targetSurfaceId, 30) || null,
+    extraTargetIds: strs(f.extraTargetIds, 3, 40).filter((x) => byId.has(x)), nearRequiredId: known(str(f.nearRequiredId, 40)), farRequiredId: known(str(f.farRequiredId, 40)), sourceFactId: str(f.sourceFactId, 20) || null };
+  const facts = (Array.isArray(a.authorFacts) ? a.authorFacts : []).slice(0, 40).map((x, i) => ({
+    id: str(x?.id, 20) || `u${i + 1}`, block: pick(x?.block, FACT_BLOCKS, 'scene'), original: str(x?.original, 600), normalized: str(x?.normalized, 400),
+    required: x?.required !== false, verbatim: x?.verbatim === true, tags: strs(x?.tags, 8, 40), terms: strs(x?.terms, 8, 40),
+  })).filter((x) => x.original || x.normalized);
+  const references = (Array.isArray(scene.references) ? scene.references : []).slice(0, 16).map((r) => ({
+    tag: str(r?.tag, 40), role: pick(r?.role, ROLES, 'object'), contributes: strs(r?.contributes, 8, 40), excludes: strs(r?.excludes, 8, 40),
+    entityIds: strs(r?.entityIds, 12, 40).filter((x) => byId.has(x)), view: coord(r?.viewFrom) ? { from: coord(r.viewFrom), lookAt: pick(r?.viewLookAt, BEARINGS, null) } : null,
+    subjectSpot: Array.isArray(r?.subjectSpot) && r.subjectSpot.length === 2 && r.subjectSpot.every((x) => num(x) != null && x >= 0 && x <= 1) ? r.subjectSpot.map(Number) : null,
+    placement: str(r?.placement, 120) || null,
+  })).filter((r) => /^@[a-z][a-z0-9_]*$/i.test(r.tag));
   return {
-    mustKeep: Object.fromEntries(['subject', 'action', 'scene', 'style', 'sound', 'dialogue', 'keep'].map((k) => [k, list(mk[k], 10, 600)])),
-    environment: { interiorExterior: fact(env.interiorExterior, ['interior', 'exterior', 'mixed']), placeType: fact(env.placeType),
-      scale: fact(env.scale, SCALES), timeOfDay: fact(env.timeOfDay), weather: fact(env.weather) },
-    frame: { shotSize: fact(fr.shotSize, SHOTS), height: fact(fr.height), angle: fact(fr.angle), placement: fact(fr.placement), fieldHeightM: Number(fr.fieldHeightM) > 0 ? Math.min(50, Number(fr.fieldHeightM)) : null },
-    references: (Array.isArray(c.references) ? c.references : []).slice(0, 16).map((r) => ({ tag: str(r?.tag, 40), role: str(r?.role, 30), contributes: list(r?.contributes, 8, 40), excludes: list(r?.excludes, 8, 40) })).filter((r) => /^@[a-z][a-z0-9_]*$/i.test(r.tag)),
-    entities, focus, lights,
-    lightScheme: str(c.lightScheme, 20) || null,
-    ambiguities: list(c.ambiguities, 6, 200),
+    facts,
+    scene: {
+      environment: { insideOutside: pick(env.insideOutside, ['interior', 'exterior', 'mixed'], null), placeType: str(env.placeType, 60) || null, scale: pick(env.scale, SCALES, null),
+        timeOfDay: str(env.timeOfDay, 40) || null, weather: str(env.weather, 60) || null, era: str(env.era, 30) || null },
+      basis: { from: str(scene.basis?.axis?.fromAnchorId, 40) || null, to: str(scene.basis?.axis?.toAnchorId, 40) || null, confidence: num(scene.basis?.axis?.confidence) },
+      entities, emitters, references, uncertainties: strs(scene.uncertainties, 8, 200),
+    },
+    shot: {
+      camera: { coord: coord(cam.coord), lookAtEntityId: known(str(cam.lookAtEntityId, 40)), shotSize: pick(cam.shotSize, SHOTS, null),
+        height: str(cam.height, 30) || null, angle: str(cam.angle, 40) || null, behavior: cam.behavior === 'handheld' ? 'handheld' : 'locked-off', fieldHeightM: num(cam.fieldHeightM) },
+      entities: shotEntities, focus,
+    },
   };
 }
 
-// ── Resolver ──────────────────────────────────────────────────────────────────────────────────────────────────────
-const THIN = /\b(?:shallow|thin) focus|\bbokeh\b|\bblurr?(?:ed|y)?\b|\bout of focus\b|\bdepth of field\b|\bsoft background\b/i;
-const DEEP = /\b(?:deep focus|everything (?:is |stays |in )?(?:in focus|sharp)|all (?:in focus|sharp)|nothing (?:is )?blurred|no blur)\b/i;
-const mid = ([a, b]) => (a > 0 && b > 0 ? Math.sqrt(a * b) : (a + b) / 2);
-
-// The author's own shot size, focal length and aperture, read from the typed text anywhere: the author's words win over
-// the camera panel (Denis 7.12: "medium shot, 50mm, f/1.4" in the text must work as if set in the panel).
-const userShot = (text) => SHOT_WORDS.find(([, re]) => re.test(String(text || '')))?.[0] || null;
-export function userOptics(text) {
-  const t = String(text || '');
-  const mm = /(?:^|[^\p{L}\p{N}.])(\d{2,3})\s?(?:mm|мм)\b/iu.exec(t);
-  const fn = /(?:^|[^\p{L}\p{N}])[fƒ]\s?\/\s?(\d{1,2}(?:[.,]\d)?)\b/iu.exec(t);
-  const focal = mm && Number(mm[1]) >= 8 && Number(mm[1]) <= 800 ? Number(mm[1]) : null;
-  const nVal = fn ? Number(fn[1].replace(',', '.')) : null;
-  const ap = nVal ? APERTURES.reduce((a, b) => (Math.abs(b.n - nVal) < Math.abs(a.n - nVal) ? b : a)) : null;
-  return { focal, aperture: ap };
+export function normalizePlan(p, analysis) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) throw new ShotMapError('pass 2: not an object');
+  const ents = new Set(analysis.scene.entities.map((e) => e.id));
+  const ems = new Set(analysis.scene.emitters.map((m) => m.id));
+  const contributions = (Array.isArray(p.contributions) ? p.contributions : []).slice(0, 16).map((c, i) => ({
+    id: str(c?.id, 20) || `c${i + 1}`, kind: pick(c?.kind, CONTRIBUTION_KINDS, null), role: str(c?.role, 30) || null,
+    emitterId: ems.has(c?.emitterId) ? c.emitterId : null, motivationEmitterId: ems.has(c?.motivationEmitterId) ? c.motivationEmitterId : null,
+    createsEmitter: c?.createsEmitter === true, pathSurfaceIds: strs(c?.pathSurfaceIds, 4, 40),
+    targetResults: (Array.isArray(c?.targetResults) ? c.targetResults : []).slice(0, 6).map((t) => ({ entityId: ents.has(t?.entityId) ? t.entityId : null, surfaceId: str(t?.surfaceId, 30) || null, effect: str(t?.effect, 220) })).filter((t) => t.effect),
+    relativeStrength: num(c?.relativeStrength), sceneDirection: coord(c?.sceneDirection), hardness: pick(c?.hardness, ['hard', 'soft', 'mixed'], null), colour: str(c?.colour, 40) || null,
+  })).filter((c) => c.kind);
+  const sp = p.styleParameters && typeof p.styleParameters === 'object' ? p.styleParameters : {};
+  const styleParameters = Object.fromEntries(Object.entries(sp).slice(0, 14).map(([k, v]) => [str(k, 30), { value: str(v?.value, 80), authority: pick(v?.authority, ['author', 'panel', 'style'], 'style'), sourceStyle: str(v?.sourceStyle, 40) || null, operation: v?.operation === 'explicit-compromise' ? 'explicit-compromise' : 'select', rule: str(v?.rule, 60) || null }]).filter(([k, v]) => k && v.value));
+  const at = p.atmosphere && typeof p.atmosphere === 'object' ? p.atmosphere : {};
+  return {
+    intent: str(p.intent, 240), priorities: strs(p.priorities, 6, 40), availableLightOnly: p.availableLightOnly === true,
+    styles: strs(p.styles, 3, 40), styleParameters, contributions,
+    colourRelationship: str(p.colourRelationship, 160) || null,
+    atmosphere: { policy: pick(at.policy, ['none', 'haze', 'smoke', 'steam', 'fog', 'dust', 'rain'], 'none'), reason: str(at.reason, 160), result: str(at.result, 200) || null },
+    lightScheme: str(p.lightScheme, 20) || null,
+  };
 }
-// Auto focal length by shot size (Denis 7.12; Codex x100 §3.1 ranges): the usual lens for that frame, not always 35 mm.
-export const AUTO_FOCAL = { full: 35, knees: 35, waist: 50, 'head-shoulders': 85, face: 85 };
+// A plan when pass 2 failed: no added light, no style, no atmosphere (Codex x104 §3 reduced map).
+export const REDUCED_PLAN = { intent: '', priorities: [], availableLightOnly: true, styles: [], styleParameters: {}, contributions: [], colourRelationship: null, atmosphere: { policy: 'none', reason: 'reduced', result: null }, lightScheme: null };
 
-export function resolveShotMap(candidate, { look: rawLook = null, userText = '', family = 'seedance' } = {}) {
-  const map = normalizeCandidate(candidate);
+// ── Geometry: scene bearings → frame directions ─────────────────────────────────────────────────────────────────
+const wrap = (x) => ((x + 540) % 360) - 180;
+// The camera looks from its own bearing toward the scene centre (Phase 1, static shot); unknown → along the axis.
+const viewDeg = (camCoord) => (camCoord?.bearing && camCoord.bearing !== 'centre' ? (BEARING_DEG[camCoord.bearing] + 180) % 360 : 0);
+export const hfovDeg = (f, crop = 1) => (2 * Math.atan(18 / crop / (f / crop)) * 180) / Math.PI;
+export function frameDirection(sourceCoord, camCoord) {
+  if (!sourceCoord?.bearing || sourceCoord.bearing === 'centre') return { words: ['overhead', 'sky', 'high'].includes(sourceCoord?.elevation) ? 'from above' : null, rel: null };
+  const r = wrap(BEARING_DEG[sourceCoord.bearing] - viewDeg(camCoord));
+  const side = r > 0 ? 'right' : 'left';
+  const a = Math.abs(r);
+  let words;
+  if (a < 22.5) words = 'from behind the subject, toward the camera';
+  else if (a < 67.5) words = `from behind and to frame ${side} of the subject`;
+  else if (a < 112.5) words = `from frame ${side}`;
+  else if (a < 157.5) words = `from the front, frame ${side}`;
+  else words = 'from the front, near the camera';
+  const el = sourceCoord.elevation;
+  if (el === 'high') words += ', from above';
+  else if (el === 'overhead' || el === 'sky') words += ', high above';
+  else if (el === 'low' || el === 'below') words += ', from low down';
+  return { words, rel: r };
+}
+
+// ── Resolver ──────────────────────────────────────────────────────────────────────────────────────────────────────
+// measured: { [entityId]: { behindM } } from the depth service (MoGe-2 on a place picture), when it ran.
+export function resolveShot(analysis, plan, { look: rawLook = null, userText = '', family = 'seedance', measured = null, priorScene = null } = {}) {
+  const A = analysis;
+  const P = plan || REDUCED_PLAN;
   const look = cleanLook(rawLook) || {};
   const conflicts = [];
   const warnings = [];
   const cal = CALIBRATION[family] || CALIBRATION.seedance;
-  const byId = new Map(map.entities.map((e) => [e.id, e]));
+  const ents = new Map(A.scene.entities.map((e) => [e.id, e]));
+  const shotOf = new Map(A.shot.entities.map((s) => [s.entityId, s]));
+  const ems = new Map(A.scene.emitters.map((m) => [m.id, m]));
 
-  // 1. Frame: the author's words win over the panel (Codex x101 §2), the panel over Astra's guess.
+  // A prior scene map (a later shot of the same place): this shot's author facts win, compatible facts enrich it,
+  // contradictions are said, never averaged.
+  if (priorScene && Array.isArray(priorScene.emitters)) {
+    for (const pm of priorScene.emitters) {
+      if (!pm?.id) continue;
+      const here = ems.get(pm.id);
+      if (!here) { const add = { ...pm, entityId: pm.entityId && ents.has(pm.entityId) ? pm.entityId : null, source: 'reference-observation' }; A.scene.emitters.push(add); ems.set(add.id, add); }
+      else if (pm.state && here.state !== pm.state && here.source !== 'user-text') conflicts.push({ id: `scene-${pm.id}`, severity: 'warning', note: `${here.kind} was ${pm.state} in the previous shot and is ${here.state} here.` });
+    }
+  }
+  const emitterEntity = new Map(A.scene.emitters.filter((m) => m.entityId).map((m) => [m.entityId, m]));
+
+  // 1. Optics: the author's words > the panel > Auto.
+  const typed = userOptics(userText);
   const typedShot = userShot(userText);
   const panelShot = look.on !== false ? look.shot || null : null;
-  let shot = typedShot || panelShot || map.frame.shotSize?.value || null;
-  if (typedShot && panelShot && typedShot !== panelShot) conflicts.push({ id: 'shot-size', note: `The prompt says ${typedShot}, the camera panel ${panelShot}: the prompt's is used.` });
+  if (typedShot && panelShot && typedShot !== panelShot) conflicts.push({ id: 'shot-size', severity: 'override', note: `The prompt says ${typedShot}, the camera panel ${panelShot}: the prompt's is used.` });
+  const framedId = A.shot.camera.lookAtEntityId || A.shot.entities.find((s) => s.depthLayer === 'focus')?.entityId || A.scene.entities[0].id;
+  const framed = ents.get(framedId);
+  const person = framed.kind === 'person' || framed.kind === 'animal';
+  const shot = typedShot || panelShot || A.shot.camera.shotSize || (person ? 'waist' : null);
   const crop = CROP[cameraOf(look.camera)?.id] || 1;
-  const typed = userOptics(userText);
   const panelFocal = look.on !== false && Number(look.focal) > 0 ? Number(look.focal) : null;
-  const panelAp = look.on !== false ? APERTURES.find((a) => a.f === look.aperture) || null : null;
-  if (typed.focal && panelFocal && typed.focal !== panelFocal) conflicts.push({ id: 'focal', note: `The prompt says ${typed.focal} mm, the camera panel ${panelFocal} mm: the prompt's is used.` });
-  if (typed.aperture && panelAp && typed.aperture.f !== panelAp.f) conflicts.push({ id: 'aperture', note: `The prompt says ${typed.aperture.f}, the camera panel ${panelAp.f}: the prompt's is used.` });
-  const ap = typed.aperture || panelAp;
-  let n = ap?.n || null;
+  const panelN = look.on !== false ? APERTURES.find((a) => a.f === look.aperture)?.n || null : null;
+  if (typed.focal && panelFocal && typed.focal !== panelFocal) conflicts.push({ id: 'focal', severity: 'override', note: `The prompt says ${typed.focal} mm, the camera panel ${panelFocal} mm: the prompt's is used.` });
+  if (typed.n && panelN && typed.n !== panelN) conflicts.push({ id: 'aperture', severity: 'override', note: `The prompt says f/${typed.n}, the camera panel f/${panelN}: the prompt's is used.` });
+  const f = typed.focal || panelFocal || (person ? AUTO_FOCAL[shot] || 50 : 50);
+  let n = typed.n || panelN || null;
+  const fieldH = person ? SHOT_HEIGHT_M[shot] : (A.shot.camera.fieldHeightM || 0.4);
+  const D = focusDistanceMm({ f, crop, fieldH }); // camera → framed subject (mm)
 
-  // 2. Focus target and its distance.
-  let mode = map.focus.mode === 'rack' || map.focus.mode === 'track' ? 'fixed' : map.focus.mode;
-  if (map.focus.mode === 'rack' || map.focus.mode === 'track') warnings.push({ id: 'focus-mode', note: `${map.focus.mode} focus is not supported yet: focus stays on the first target.` });
-  const targets = map.focus.targetIds.map((id) => byId.get(id)).filter(Boolean);
-  const target = targets[0] || map.entities.find((e) => e.layer === 'focus') || map.entities[0];
-  const person = target.kind === 'person' || target.kind === 'animal';
-  if (!shot && person) shot = 'waist';
-  const autoFocal = !typed.focal && !panelFocal;
-  const f = typed.focal || panelFocal || (person ? AUTO_FOCAL[shot] : 50);
-  const fieldH = person ? SHOT_HEIGHT_M[shot || 'waist'] : (map.frame.fieldHeightM || 0.4);
-  const F = focusDistanceMm({ f, crop, fieldH });
-
-  // Deep focus: the author's request wins over a wide panel aperture (a conflict, said); Astra's own guess never
-  // overrides an author asking for blur; a stopped-down lens that physically holds every required layer reads as deep.
-  const userDeep = DEEP.test(userText) || (map.focus.mode === 'deep' && map.focus.source === 'user-text');
-  const userThin = THIN.test(userText);
-  if (userDeep) {
-    mode = 'deep';
-    if (n && n <= 2.8) conflicts.push({ id: 'deep-vs-aperture', note: `The prompt asks for everything sharp, the camera panel has ${ap.f}: the prompt's deep focus is used.` });
-  } else if (mode === 'deep' && userThin) mode = 'fixed';
-  else if (mode === 'deep' && n && n <= 2.8) { mode = 'fixed'; warnings.push({ id: 'deep-guess', note: 'Astra suggested deep focus; the chosen aperture keeps the focus thin.' }); }
-
-  // 3. Where each thing is (mm from the camera), and what is in frame.
-  const scale = map.environment.scale?.value || (map.environment.interiorExterior?.value === 'exterior' ? 'street' : 'medium-room');
-  const priors = BEHIND[scale];
-  const place = (e) => {
-    if (e.layer === 'focus') return e.depthRangeM ? [F + e.depthRangeM[0] * 1000, F + e.depthRangeM[1] * 1000] : [F, F];
-    if (e.layer === 'infinity') return [INFINITY_M * 1000, INFINITY_M * 1000];
-    if (FRONT.has(e.layer)) {
-      const r = e.depthRangeM || (e.layer === 'extreme-foreground' ? [0.1, 0.4] : [0.4, Math.max(0.5, (F / 1000) * 0.7)]);
-      return [Math.max(50, r[0] * 1000), Math.min(F - 50, Math.max(r[1] * 1000, r[0] * 1000 + 1))];
+  // 2. Where each thing is (mm from the camera) and whether it is in frame.
+  const scale = A.scene.environment.scale || (A.scene.environment.insideOutside === 'exterior' ? 'street' : 'medium-room');
+  const hfov = hfovDeg(f, crop);
+  const camCoord = A.shot.camera.coord;
+  const placeOf = (id, s) => {
+    const m = measured?.[id];
+    if (m && num(m.behindM) != null && id !== framedId) { const z = D + m.behindM * 1000; return { z: [Math.max(50, z - 150), z + 150], source: 'measured' }; }
+    if (id === framedId) return { z: [D, D], source: 'frame' };
+    const layer = s?.depthLayer || 'middle';
+    if (layer === 'focus') { const r = s?.depthRangeM; return { z: r ? [D + r[0] * 1000, D + r[1] * 1000] : [D, D], source: r ? 'astra-inference' : 'frame' }; }
+    if (layer === 'infinity') return { z: [INFINITY_M * 1000, INFINITY_M * 1000], source: 'prior' };
+    if (FRONT.has(layer)) {
+      const r = s?.depthRangeM || (layer === 'extreme-foreground' ? [0.05, Math.min(0.4, FRONT_PRIOR[scale][0] + 0.2)] : FRONT_PRIOR[scale]);
+      const lo = Math.max(50, Math.min(r[0] * 1000, D - 100));
+      const hi = Math.max(lo + 1, Math.min(r[1] * 1000, D - 50));
+      return { z: [lo, hi], source: s?.depthRangeM ? 'astra-inference' : 'prior' };
     }
-    const r = e.depthRangeM || priors[e.layer];
-    return [F + r[0] * 1000, F + r[1] * 1000];
+    const r = s?.depthRangeM || BEHIND[scale][layer] || BEHIND[scale].middle;
+    return { z: [D + r[0] * 1000, D + r[1] * 1000], source: s?.depthRangeM ? 'astra-inference' : 'prior' };
   };
-  const visibleOf = (e, emitter) => {
-    if (e.visibility === 'required') return 'visible';
-    if (e.visibility === 'forbidden') return 'omitted';
-    if (e.visibility === 'off-frame-required') return 'off-frame';
-    // "allowed": things of the place stay in their layer; a light source shows only where the map puts it in frame
-    // (never "visible where possible": it widened the café shot, 12.31–12.33).
-    if (emitter) return e.screenRegion && !/off|outside|beyond/i.test(e.screenRegion) ? 'visible' : 'off-frame';
+  const frameStateOf = (id, s) => {
+    if (!s || s.presence === 'forbidden' || s.frameState === 'offFrame') return 'offFrame';
+    // "visible" or "unknown": in frame only with a place in the frame (never "visible where possible"); a light
+    // fixture also has to sit inside the field of view by scene geometry when the camera's place is known.
+    if (!s.screenRegion) return 'offFrame';
+    const em = emitterEntity.get(id);
+    if (em?.sceneCoord?.bearing && em.sceneCoord.bearing !== 'centre' && camCoord?.bearing && camCoord.bearing !== 'centre') {
+      const rel = Math.abs(wrap(BEARING_DEG[em.sceneCoord.bearing] - viewDeg(camCoord)));
+      if (rel > hfov / 2 + 25) return 'offFrame';
+    }
     return 'visible';
   };
-  const emitters = new Set(map.lights.map((l) => l.emitterEntityId).filter(Boolean));
-  const physical = (pct) => (mode === 'deep' ? 'sharp' : n ? levelOf(pct) : null);
-  const resolved = map.entities.map((e) => {
-    const [z0, z1] = place(e);
-    const crosses = z0 <= F && z1 >= F && z0 !== z1;
-    const pct = n ? defocusShare({ f, n, F, z: mid([z0, z1]), crop }) : null;
-    const near = n ? defocusShare({ f, n, F, z: z0, crop }) : null;
-    const far = n ? defocusShare({ f, n, F, z: z1, crop }) : null;
-    const level = e.layer === 'focus' || e === target ? 'sharp' : physical(pct);
-    return { ...e, z: [Math.round(z0), Math.round(z1)], pct: pct == null ? null : Math.round(pct * 100) / 100, edges: near == null ? null : [Math.round(near * 100) / 100, Math.round(far * 100) / 100],
-      mixed: crosses && e.layer !== 'focus', level, request: level ? cal[level] : null, shown: visibleOf(e, emitters.has(e.id) || e.kind === 'light-emitter') };
+  const items = A.scene.entities.map((e) => {
+    const s = shotOf.get(e.id) || null;
+    const where = placeOf(e.id, s);
+    return { e, s, z: where.z, zSource: where.source, state: e.id === framedId ? 'visible' : frameStateOf(e.id, s) };
   });
+  const byItem = new Map(items.map((x) => [x.e.id, x]));
+  // The era (Phase 1: the panel's): a visible thing of another time is said.
+  const era = look.on !== false ? look.era || null : null;
+  if (era) for (const x of items) if (x.state === 'visible' && x.e.era && x.e.era !== era) conflicts.push({ id: `era-${x.e.id}`, severity: 'warning', note: `${x.e.name} does not belong to the chosen era (${era}).` });
 
-  // Something the author or Astra wants readable but the optics blur: said, not silently changed.
-  for (const e of resolved) {
-    if ((e.sharpness === 'critical' || e.sharpness === 'readable') && e.shown === 'visible' && ['soft', 'strong', 'dissolved'].includes(e.level) && e.id !== target.id) {
-      if (e.source === 'user-text') conflicts.push({ id: `readable-${e.id}`, note: `${e.name} should stay readable, but at this focus it is ${e.level}.` });
+  // 3. Focus: its own target (not always the framed subject); deep only when physically possible.
+  let mode = A.shot.focus.mode;
+  if (mode === 'rack' || mode === 'track') { warnings.push({ id: 'focus-mode', note: `${mode} focus is Phase 2: focus stays on the first target.` }); mode = 'fixed'; }
+  if (DEEP_RE.test(userText)) mode = 'deep';
+  else if (mode === 'deep' && THIN_RE.test(userText)) mode = 'fixed';
+  const wanted = A.shot.focus.chosenTargetId;
+  const targetId = wanted && byItem.get(wanted)?.state === 'visible' ? wanted : framedId;
+  if (wanted && wanted !== targetId) conflicts.push({ id: 'focus-target', severity: 'warning', note: `The focus target ${ents.get(wanted)?.name} is not in frame: the focus goes to ${framed.name}.` });
+  const visible = items.filter((x) => x.state === 'visible');
+  const mid = ([a, b]) => (a > 0 && b > 0 ? Math.sqrt(a * b) : (a + b) / 2);
+  const worst = (F, list, nn) => Math.max(0, ...list.map((x) => Math.max(defocusShare({ f, n: nn, F, z: x.z[0], crop }), defocusShare({ f, n: nn, F, z: x.z[1], crop }))));
+  const solve = (list, nn, lo, hi, steps = 200) => { let best = { F: D, w: Infinity }; for (let i = 0; i <= steps; i += 1) { const Fi = lo * (hi / lo) ** (i / steps); const w = worst(Fi, list, nn); if (w < best.w) best = { F: Fi, w }; } return best; };
+  let F;
+  let deepEnds = [];
+  if (mode === 'deep') {
+    // The author's deep focus over a panel aperture: the aperture closes (said); an aperture the author typed is kept.
+    if (!typed.n && (!n || n < 8)) { if (n && n <= 2.8) conflicts.push({ id: 'deep-vs-aperture', severity: 'override', note: `Everything sharp is asked for; the camera panel has f/${n}: the aperture closes down for it.` }); n = Math.max(n || 0, 8); }
+    // "Everything sharp" from the author: everything in frame; Astra's deep: the things that must read.
+    const everything = DEEP_RE.test(userText);
+    const required = visible.filter((x) => everything || ['critical', 'readable'].includes(x.s?.readability) || x.s?.presence === 'required' || [framedId, A.shot.focus.nearRequiredId, A.shot.focus.farRequiredId].includes(x.e.id));
+    const zs = required.flatMap((x) => x.z).filter((z) => z < INFINITY_M * 1000);
+    const lo = Math.max(100, Math.min(...zs, D));
+    // Closing down further is allowed only when the author typed no aperture (Auto optics may change; Codex x104).
+    let best;
+    for (const nn of typed.n ? [n] : [...new Set([n, 11, 16].filter((x) => x >= n))]) {
+      best = solve(required, nn, lo, Math.max(...zs, D, hyperfocalMm({ f, n: nn, crop })));
+      n = nn;
+      if (['sharp', 'slight'].includes(levelOf(best.w))) break;
+    }
+    F = best.F;
+    if (!['sharp', 'slight'].includes(levelOf(best.w))) { conflicts.push({ id: 'deep-impossible', severity: 'hard', note: 'Everything sharp is not possible with these optics and distances: the nearest and farthest things stay soft.' }); mode = 'deep-partial'; }
+    const order = required.slice().sort((a, b) => mid(a.z) - mid(b.z));
+    deepEnds = [byItem.get(A.shot.focus.nearRequiredId) || order[0], byItem.get(A.shot.focus.farRequiredId) || order[order.length - 1]].filter((x) => x && x.state === 'visible');
+  } else {
+    const t = byItem.get(targetId);
+    F = mid(t.z) || D;
+    const extra = A.shot.focus.extraTargetIds.map((id) => byItem.get(id)).filter((x) => x && x.state === 'visible');
+    if (extra.length && n) {
+      const list = [t, ...extra];
+      const zs = list.flatMap((x) => x.z);
+      const best = solve(list, n, Math.min(...zs), Math.max(...zs), 120);
+      F = best.F;
+      if (!['sharp', 'slight'].includes(levelOf(best.w))) conflicts.push({ id: 'two-targets', severity: 'warning', note: 'The focus targets are too far apart to be sharp together at this aperture.' });
     }
   }
-  const allSharp = resolved.filter((e) => e.shown === 'visible').every((e) => e.level === 'sharp' || e.level === 'slight');
-  if (mode === 'fixed' && n && allSharp && resolved.length > 1) mode = 'deep-physics';
+  const focusTargets = new Set(mode === 'fixed' ? [targetId, ...A.shot.focus.extraTargetIds] : []);
+  for (const x of items) {
+    if (x.state !== 'visible' || !n) { x.level = x.state === 'visible' && focusTargets.has(x.e.id) ? 'sharp' : null; x.request = x.level; x.mixed = false; continue; }
+    x.level = focusTargets.has(x.e.id) && x.e.id === targetId ? 'sharp' : levelOf(defocusShare({ f, n, F, z: mid(x.z), crop }));
+    x.mixed = x.z[0] < F && x.z[1] > F && x.z[0] !== x.z[1] && x.e.id !== targetId;
+    x.request = cal[x.level];
+    const want = x.s?.readability;
+    if (want === 'must-be-soft' && LEVEL_RANK[x.level] < 2) conflicts.push({ id: `soft-${x.e.id}`, severity: 'warning', note: `${x.e.name} should be soft but is ${x.level} at this focus.` });
+    if ((want === 'critical' || want === 'readable') && LEVEL_RANK[x.level] >= 2) conflicts.push({ id: `readable-${x.e.id}`, severity: 'warning', note: `${x.e.name} should stay readable but is ${x.level} at this focus.` });
+  }
 
-  // 4. Writer view: words only, no numbers.
-  const visible = resolved.filter((e) => e.shown === 'visible');
-  const order = (e) => mid(e.z);
+  // 4. Light: how a source looks (its layer) and what its light does (contributions) apart; paths checked.
+  const onlyLight = ONLY_LIGHT_RE.test(userText) || P.availableLightOnly;
+  const surfaces = new Set(A.scene.entities.flatMap((e) => [e.id, ...e.surfaceIds]));
+  const contributions = [];
+  for (const c of P.contributions) {
+    const em = c.emitterId ? ems.get(c.emitterId) : null;
+    const mot = c.motivationEmitterId ? ems.get(c.motivationEmitterId) : null;
+    const drop = (why) => warnings.push({ id: `contribution-${c.id}`, note: `${c.kind} light dropped: ${why}.` });
+    if (c.createsEmitter) { drop('it would add a light source the scene does not have'); continue; }
+    if (c.kind === 'creative-unseen') {
+      if (onlyLight) { drop('the author asked for the available light only'); continue; }
+      if (!mot) { drop('an added light has to repeat an existing source'); continue; }
+      if (mot.state === 'off') { drop('its source is off'); continue; }
+    }
+    if (['direct', 'bounce', 'specular'].includes(c.kind)) {
+      if (!em) { drop('no such source in the scene'); continue; }
+      if (em.state === 'off') { drop('its source is off'); continue; }
+    }
+    if ((c.kind === 'bounce' || c.kind === 'specular') && !c.pathSurfaceIds.some((sid) => surfaces.has(sid))) { drop('it needs a surface of the scene to come off'); continue; }
+    if (c.kind === 'atmospheric' && P.atmosphere.policy === 'none') { drop('nothing in the place makes haze'); continue; }
+    if (c.kind === 'subtractive' && onlyLight && !c.targetResults.length) { drop('nothing to darken'); continue; }
+    const src = em || mot;
+    const dir = frameDirection(c.sceneDirection || src?.sceneCoord || null, camCoord).words;
+    contributions.push({ ...c, frameDirection: dir, src });
+  }
+
+  // 5. Writer view: words only; nothing out of frame; no room anchors.
+  const offNames = items.filter((x) => x.state !== 'visible').map((x) => x.e.name.toLowerCase());
+  const anchors = [...A.scene.entities.map((e) => e.anchor), ...A.scene.emitters.map((m) => m.anchor)].filter(Boolean).map((a) => a.toLowerCase());
+  const leak = (t) => { const s = String(t || '').toLowerCase(); return offNames.find((nm) => nm.length > 3 && s.includes(nm)) || anchors.find((a) => a.length > 4 && s.includes(a)) || null; };
   const layers = [];
-  for (const e of visible.slice().sort((a, b) => order(a) - order(b))) {
-    if (e.id === target.id || emitters.has(e.id) || e.kind === 'light-emitter') continue;
-    const where = FRONT.has(e.layer) ? 'in front of the focus, between it and the camera' : e.layer === 'focus' ? 'at the focus' : 'behind the focus';
-    const words = e.request ? LAYER_WORDS[e.request] : null;
+  for (const x of visible.slice().sort((a, b) => mid(a.z) - mid(b.z))) {
+    if (x.e.id === framedId || x.e.id === targetId || emitterEntity.has(x.e.id)) continue;
+    const where = x.z[1] < F ? 'in front of the focus, between it and the camera' : x.z[0] > F ? 'behind the focus' : 'at the focus';
+    const looks = x.request ? LAYER_WORDS[x.request] : null;
     const last = layers[layers.length - 1];
-    if (last && last.where === where && last.looks === words) last.things.push(e.name);
-    else layers.push({ where, things: [e.name], looks: words, ...(e.mixed ? { note: 'crosses the focus: the part at the focus is sharp, nearer and farther parts soften' } : {}) });
+    if (last && last.where === where && last.looks === looks && !x.mixed && !last.note) last.names.push(x.e.name);
+    else layers.push({ names: [x.e.name], where, ...(x.s?.screenRegion ? { region: x.s.screenRegion } : {}), looks, ...(x.mixed ? { note: 'it crosses the focus: the part at the focus is sharp, its nearer and farther parts soften' } : {}) });
   }
   const visibleEmitters = [];
-  const illumination = [];
-  for (const l of map.lights) {
-    const e = l.emitterEntityId ? resolved.find((x) => x.id === l.emitterEntityId) : null;
-    const shown = e ? e.shown : 'off-frame';
-    if (e && shown === 'visible') {
-      const big = ['area', 'extended'].includes(e.size) || /window|sky|screen|sign/i.test(`${l.type} ${e.name}`);
-      visibleEmitters.push({ name: e.name, where: e.screenRegion, layer: FRONT.has(e.layer) ? 'in front of the focus' : e.layer === 'focus' ? 'at the focus' : 'behind the focus',
-        looks: (big ? EMITTER_WORDS.area : EMITTER_WORDS.small)[e.request || 'sharp'] });
-    }
-    if (!l.on) continue;
-    illumination.push({
-      from: e && shown === 'visible' ? `the ${e.name} (in frame)` : `a ${l.type === 'unknown' ? 'light' : l.type} out of frame — name it only by its direction, never where it hangs in the room`,
-      direction: l.illumination.directionInFrame, hardness: l.illumination.hardness, colour: l.illumination.colour,
-      onto: l.illumination.targetIds.map((id) => byId.get(id)?.name).filter(Boolean),
-      visibleEffects: l.illumination.visibleEffects, shadows: l.illumination.shadowEffects, reflections: l.illumination.reflectionEffects,
-    });
+  for (const m of A.scene.emitters) {
+    const x = m.entityId ? byItem.get(m.entityId) : null;
+    if (!x || x.state !== 'visible') continue;
+    const big = ['area', 'extended'].includes(m.size);
+    visibleEmitters.push({ name: x.e.name, region: x.s?.screenRegion || null, where: x.z[1] < F ? 'in front of the focus' : x.z[0] > F ? 'behind the focus' : 'at the focus', looks: m.state === 'off' ? 'switched off, not glowing' : (big ? EMITTER_WORDS.area : EMITTER_WORDS.small)[x.request || 'sharp'] });
   }
-  const targetName = target.name;
-  const behindSoft = resolved.filter((e) => e.shown === 'visible' && !FRONT.has(e.layer) && e.layer !== 'focus').map((e) => e.request).filter(Boolean);
-  const strongest = ['dissolved', 'strong', 'soft', 'slight', 'sharp'].find((x) => behindSoft.includes(x)) || null;
-  let focusSentence = null;
-  if (mode === 'deep' || mode === 'deep-physics') {
-    const near = resolved.find((e) => e.id === map.focus.nearRequiredId) || visible.slice().sort((a, b) => order(a) - order(b))[0];
-    const far = resolved.find((e) => e.id === map.focus.farRequiredId) || visible.slice().sort((a, b) => order(b) - order(a))[0];
-    const names = [...new Set([near?.name, targetName, far?.name].filter(Boolean))];
+  const targetName = byItem.get(targetId).e.name;
+  const behind = visible.filter((x) => x.z[0] > F && x.request && !emitterEntity.has(x.e.id)).map((x) => x.request);
+  const allStrong = behind.length && behind.every((r) => LEVEL_RANK[r] >= 3);
+  let focusSentence;
+  if (mode === 'deep') {
+    const names = [...new Set(deepEnds.map((x) => x.e.name).concat(targetName))];
     focusSentence = `Deep focus: ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]} all stay sharp.`;
-  } else if (n) {
-    const lead = n <= 2 ? 'Aperture wide open, thin focus' : n <= 4 ? 'Shallow focus' : 'Natural depth of field';
-    const allStrong = behindSoft.length && behindSoft.every((x) => x === 'strong' || x === 'dissolved');
-    focusSentence = `${lead}: ${targetName} is sharp${allStrong ? '; background details unreadable' : ''}.`;
-  }
-  const tagOf = (r) => r.tag;
-  const userTime = map.environment.timeOfDay?.source === 'user-text';
-  const references = map.references.map((r) => {
-    if (r.role !== 'place') return { tag: tagOf(r), role: r.role, contributes: r.contributes, excludes: r.excludes };
-    const excludes = [...new Set([...r.excludes, 'its people', 'its camera angle', 'its depth of field', ...(userTime || map.lights.some((l) => l.source === 'user-text') ? ['its light and time of day'] : [])])];
-    return { tag: tagOf(r), role: 'place', contributes: r.contributes.length ? r.contributes : ['layout', 'materials', 'colours'], excludes, inThisShot: mode.startsWith('deep') ? 'sharp' : strongest && strongest !== 'sharp' ? 'the out-of-focus background' : 'the background' };
+  } else if (mode === 'deep-partial') focusSentence = `Focus holds ${targetName}; the nearest and farthest things are only slightly soft.`;
+  else if (n) focusSentence = `${n <= 2 ? 'Aperture wide open, thin focus' : n <= 4 ? 'Shallow focus' : 'Natural depth of field'}: ${targetName} is sharp${allStrong ? '; background details unreadable' : ''}.`;
+  else focusSentence = `${targetName[0].toUpperCase()}${targetName.slice(1)} is in sharp focus.`;
+  const userTimeOrLight = A.facts.some((x) => x.block === 'light') || /\b(?:night|evening|dusk|dawn|morning|noon|midday|afternoon|sunset|sunrise|golden hour)\b/i.test(userText);
+  const references = A.scene.references.map((r) => {
+    if (r.role === 'place' || r.role === 'background-piece') {
+      const ex = new Set([...r.excludes, 'its people', 'its camera angle', 'its depth of field']);
+      if (userTimeOrLight) ex.add('its light and time of day');
+      return { tag: r.tag, role: r.role, contributes: r.contributes.length ? r.contributes : ['layout', 'materials', 'colours'], excludes: [...ex], ...(r.placement ? { placement: r.placement } : {}) };
+    }
+    return { tag: r.tag, role: r.role, contributes: r.contributes, excludes: r.excludes };
   });
+  const lightingResults = [];
+  for (const c of contributions) {
+    const x = c.src?.entityId ? byItem.get(c.src.entityId) : null;
+    const results = c.targetResults.map((t) => t.effect).filter((r) => { const l = leak(r); if (l) warnings.push({ id: 'leak', note: `A light result named something out of frame (${l}); dropped.` }); return !l; });
+    if (!results.length) continue;
+    lightingResults.push({ direction: c.frameDirection, hardness: c.hardness || c.src?.hardness || null, colour: c.colour || c.src?.colour || null, ...(x?.state === 'visible' ? { from: x.e.name } : {}), results });
+  }
+  const factsFor = (blocks) => A.facts.filter((x) => blocks.includes(x.block)).map((x) => (x.verbatim ? x.original : x.normalized || x.original));
   const writerView = {
-    mustKeep: map.mustKeep,
-    place: { type: map.environment.placeType?.value || null, interiorExterior: map.environment.interiorExterior?.value || null, timeOfDay: map.environment.timeOfDay?.value || null, weather: map.environment.weather?.value || null },
-    frame: { shot: shot || null, edges: shot && person ? shotFraming(shot, family) : null, height: map.frame.height?.value || null, angle: map.frame.angle?.value || null, placement: map.frame.placement?.value || null },
+    version: 'writer-view/2', modelFamily: family,
+    subject: factsFor(['subject']), action: factsFor(['action', 'dialogue']), references,
+    place: { type: A.scene.environment.placeType, insideOutside: A.scene.environment.insideOutside, timeOfDay: A.scene.environment.timeOfDay, weather: A.scene.environment.weather },
+    sceneFacts: factsFor(['scene']),
+    frame: { shot, edges: shot && person ? shotFraming(shot, family) : null, height: A.shot.camera.height, angle: A.shot.camera.angle, behavior: A.shot.camera.behavior, framedSubject: framed.name, region: shotOf.get(framedId)?.screenRegion || null },
     focus: { target: targetName, mode: mode.startsWith('deep') ? 'deep' : 'fixed', sentence: focusSentence },
-    layers, visibleEmitters, illumination, references,
-    offFrame: resolved.filter((e) => e.shown !== 'visible' && !emitters.has(e.id)).map((e) => e.name),
+    layers, visibleEmitters, lightingResults,
+    atmosphere: P.atmosphere.policy !== 'none' ? P.atmosphere.result || P.atmosphere.policy : null,
+    style: { parameters: Object.fromEntries(Object.entries(P.styleParameters).map(([k, v]) => [k, v.value])), colourRelationship: P.colourRelationship, facts: factsFor(['style']) },
+    sound: factsFor(['sound']), keep: factsFor(['keep']),
   };
-  // Scene level (Denis 7.12): the place and every light source with where it is and whether it is on — shared by all
-  // shots of one location, so a lamp that leaves the frame in the next shot still lights it. Returned for the
-  // storyboard; a later shot's pass 1 gets it as prior facts.
   const sceneMap = {
-    environment: Object.fromEntries(Object.entries(map.environment).map(([k, v]) => [k, v?.value ?? null])),
-    lights: map.lights.map((l) => ({ id: l.id, type: l.type, name: l.emitterEntityId ? byId.get(l.emitterEntityId)?.name : null, anchor: l.anchor || (l.emitterEntityId ? byId.get(l.emitterEntityId)?.anchor : null), on: l.on, colour: l.illumination.colour, hardness: l.illumination.hardness })),
-    things: map.entities.filter((e) => e.kind !== 'person' && !emitters.has(e.id)).map((e) => ({ id: e.id, name: e.name, anchor: e.anchor })),
+    version: 'scene-map/1', environment: A.scene.environment, basis: A.scene.basis,
+    emitters: A.scene.emitters.map((m) => ({ id: m.id, kind: m.kind, entityId: m.entityId, sceneCoord: m.sceneCoord, coordMode: m.coordMode, state: m.state, colour: m.colour, hardness: m.hardness, size: m.size, anchor: m.anchor })),
+    entities: A.scene.entities.filter((e) => e.kind !== 'person').map((e) => ({ id: e.id, name: e.name, kind: e.kind, sceneCoord: e.sceneCoord, anchor: e.anchor })),
   };
   return {
-    status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: map.lightScheme,
-    debug: { f, autoFocal, n, crop, shot, F: Math.round(F), scale, mode, entities: resolved.map(({ id, name, layer, z, pct, edges, level, request, shown, mixed }) => ({ id, name, layer, z, pct, edges, level, request, shown, mixed })) },
+    status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: P.lightScheme,
+    check: { facts: A.facts.filter((x) => x.required), offNames, anchors },
+    debug: { f, n, crop, shot, framed: framedId, target: targetId, F: Math.round(F), D: Math.round(D), scale, mode, hfov: Math.round(hfov),
+      items: items.map((x) => ({ id: x.e.id, z: x.z.map(Math.round), zSource: x.zSource, state: x.state, level: x.level, request: x.request, mixed: x.mixed })),
+      contributions: contributions.map((c) => ({ id: c.id, kind: c.kind, dir: c.frameDirection })) },
   };
 }
 
-// Phase 1 gate (Codex x101 §4): Seedance video, Auto-direct, text or reference mode, plain-text prompt, one static shot.
+// ── Validator for the written prompt ──────────────────────────────────────────────────────────────────────────────
+export const EQUIPMENT = ['softbox', 'soft box', 'reflector', 'bounce card', 'bounce board', 'foamcore', 'foam board', 'polyboard', 'silk', 'scrim', 'diffusion frame', 'flag', 'cutter', 'negative fill', 'key light', 'fill light', 'rim light', 'lighting rig', 'led panel', 'fresnel', 'hmi', 'c-stand', 'beauty dish', 'barn doors', 'light stand'];
+const esc = (w) => w.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+export function validateWritten(prompt, resolved, { tags = [] } = {}) {
+  const errors = [];
+  const text = String(prompt || '');
+  // Dialogue {…} and on-screen text 【…】 are the author's words: not checked for equipment.
+  const prose = text.replace(/\{[^}]*\}/g, ' ').replace(/【[^】]*】/g, ' ').toLowerCase();
+  for (const w of EQUIPMENT) if (new RegExp(`(^|[^a-z])${esc(w)}s?([^a-z]|$)`).test(prose)) errors.push(`equipment word "${w}"`);
+  if (/\b\d{2,3}\s?mm\b|\bf\s?\/\s?\d/i.test(text)) errors.push('a millimetre or f-number');
+  for (const a of resolved.check.anchors) if (a.length > 4 && prose.includes(a)) errors.push(`where something out of frame stands ("${a}")`);
+  for (const nm of resolved.check.offNames) if (nm.length > 3 && prose.includes(nm)) errors.push(`"${nm}" is out of frame`);
+  const lower = text.toLowerCase();
+  for (const t of tags) if (!lower.includes(`@${t}`.toLowerCase())) errors.push(`tag @${t} missing`);
+  for (const f of resolved.check.facts) {
+    if (f.verbatim && f.original && !text.includes(f.original)) { errors.push(`the author's words are not kept: "${f.original.slice(0, 60)}"`); continue; }
+    if (f.terms.length && f.terms.filter((x) => lower.includes(x.toLowerCase())).length < Math.ceil(f.terms.length * 0.6)) errors.push(`the author's ${f.block} is not kept: "${(f.normalized || f.original).slice(0, 60)}"`);
+  }
+  return errors;
+}
+
+// Phase 1 gate: Seedance video, Auto-direct (direction), plain text, no camera move or focus pull.
 export function shotMapApplies({ family, kind, direction, json, mode, text }) {
   if (family !== 'seedance' || kind !== 'video' || !direction || json) return false;
-  if (mode && !['reference', 'text', 't2v', 'text-to-video'].includes(String(mode))) return false;
-  // Rack focus, a camera move or several shots stay on the one-pass path until Phase 2.
-  if (/\b(?:rack focus|pull(?:s|ing)? focus|focus (?:shifts?|moves?|pulls?|racks?)|dolly|tracking shot|orbit|pans?|tilts?|zoom(?:s|ing)?|crane|cut to|shot \d)\b/i.test(String(text || ''))) return false;
+  if (mode && !['reference', 'reference-to-video', 'text', 't2v', 'text-to-video'].includes(String(mode))) return false;
+  if (/\b(?:rack focus|pull(?:s|ing)? focus|focus (?:shifts?|moves?|pulls?|racks?)|dolly|tracking shot|orbit|pans?|tilts?|zoom(?:s|ing)?|crane|push(?:es)? in|pull(?:s)? out|cut to|shot \d)\b/i.test(String(text || ''))) return false;
   return true;
 }

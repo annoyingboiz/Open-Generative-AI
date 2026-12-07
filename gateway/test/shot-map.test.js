@@ -195,7 +195,8 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   const shelves = r.writerView.layers.find((l) => l.names.includes('the wall shelves'));
   assert.equal(shelves.byColour, true);
   assert.match(shelves.looks, /smooth wash/);
-  assert.equal(r.writerView.layers[0].looks, 'out of focus, a large soft shape of its own colours', 'the table at the lens stays a thing');
+  assert.equal(r.writerView.layers[0].looks, 'out of focus, a soft shape of its own colours', 'the table at the lens stays a thing');
+  assert.ok(!r.check.layerNames.includes('the wall shelves'), 'a wash is not checked by the names of its things');
   const place = r.writerView.references.find((x) => x.tag === '@image2');
   assert.deepEqual(place.contributes, ['materials']);
   assert.ok(place.excludes.includes('its layout'));
@@ -209,14 +210,27 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   assert.deepEqual([man.alive, man.share, man.visiblePart, man.facing, man.names.length], [true, 'about a third of the frame', 'the back of his head and his shoulder', 'back to camera', 1]);
   // The place picture was taken looking along the axis; the camera now looks back at her: turned.
   const b = cafe();
-  b.scene.references[1] = { tag: '@image2', role: 'place', contributes: ['window-side seating', 'worn wood', 'cream plaster'], viewFrom: { bearing: 'axis-back', radius: 'mid', elevation: 'level' }, viewLookAt: 'axis-forward' };
+  b.scene.references[1] = { tag: '@image2', role: 'place', contributes: ['window-side seating', 'window colours', 'worn wood', 'cream plaster'], viewFrom: { bearing: 'axis-back', radius: 'mid', elevation: 'level' }, viewLookAt: 'axis-forward' };
   b.shot.camera.coord = { bearing: 'axis-forward', radius: 'mid', elevation: 'level' };
   r = run(b);
   assert.equal(r.writerView.frame.turned, true);
   const p2 = r.writerView.references.find((x) => x.tag === '@image2');
   assert.deepEqual(p2.contributes, ['worn wood', 'cream plaster']);
   assert.ok(p2.excludes.includes('what its own camera sees'));
-  // The same picture seen the same way: not turned.
+  // A second place picture taken from this side: not a reverse for the shot; the turned picture is still reduced.
+  const c = structuredClone(b);
+  c.scene.references.push({ tag: '@image3', role: 'place', viewFrom: { bearing: 'axis-forward', radius: 'far', elevation: 'level' }, viewLookAt: 'axis-back' });
+  assert.equal(run(c).writerView.frame.turned, undefined);
+  // The author asks for the picture's layout: kept.
+  const d = structuredClone(b);
+  d.authorFacts.push({ id: 'u9', block: 'scene', original: 'keep the layout of @image2', normalized: 'Keep the layout of @image2.' });
+  assert.ok(run(d).writerView.references.find((x) => x.tag === '@image2').contributes.includes('window-side seating'));
+  // No camera place, or the same view: cannot tell or not turned.
   b.shot.camera.coord = { bearing: 'axis-back', radius: 'mid', elevation: 'level' };
   assert.equal(run(b).writerView.frame.turned, undefined);
+  delete b.shot.camera.coord;
+  assert.equal(run(b).writerView.frame.turned, undefined);
+  // A man Astra saw but the author did not ask for: no "alive".
+  a.shot.entities.find((x) => x.entityId === 'man').presence = 'allowed';
+  assert.equal(run(a).writerView.layers.find((l) => l.names.includes('the man'))?.alive, undefined);
 });

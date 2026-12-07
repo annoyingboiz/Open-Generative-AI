@@ -76,8 +76,8 @@ export const FRONT_WORDS = {
   sharp: 'sharp and clearly readable',
   slight: 'only slightly soft',
   soft: 'out of focus, soft',
-  strong: 'out of focus, a large soft shape of its own colours',
-  dissolved: 'out of focus, a large soft shape of its own colours',
+  strong: 'out of focus, a soft shape of its own colours',
+  dissolved: 'out of focus, a soft shape of its own colours',
 };
 // How much of the frame width a thing at the lens fills, in words.
 export const shareWords = (x) => (x == null ? null : x >= 0.45 ? 'about half of the frame' : x >= 0.28 ? 'about a third of the frame' : x >= 0.18 ? 'about a quarter of the frame' : 'a small part of the frame');
@@ -493,12 +493,15 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     const looks = x.request ? (front ? FRONT_WORDS : LAYER_WORDS)[x.request] : null;
     // A person or an animal at the lens is said in Subject too, with its visible part and size, and it stays in the
     // frame for the whole clip; such a layer is never merged with others.
-    const alive = front && ['person', 'animal'].includes(x.e.kind);
+    // Only one the author wants seen (presence required), never a person Astra found on a place picture (Codex x111).
+    const alive = front && ['person', 'animal'].includes(x.e.kind) && x.s?.presence === 'required';
     const extra = front ? { ...(x.s?.visiblePart ? { visiblePart: x.s.visiblePart } : {}), ...(shareWords(x.s?.frameShare) ? { share: shareWords(x.s.frameShare) } : {}), ...(x.s?.faceOrientation ? { facing: x.s.faceOrientation } : {}), ...(alive ? { alive: true } : {}) } : {};
     const byColour = !front && x.z[0] > F && LEVEL_RANK[x.request] >= 3;
     const last = layers[layers.length - 1];
-    if (last && !alive && !last.alive && !Object.keys(extra).length && last.where === where && last.looks === looks && !x.mixed && !last.note) last.names.push(x.e.name);
-    else layers.push({ names: [x.e.name], where, ...(x.s?.screenRegion ? { region: x.s.screenRegion } : {}), looks, ...extra, ...(byColour ? { byColour: true } : {}), ...(x.mixed ? { note: 'it crosses the focus: the part at the focus is sharp, its nearer and farther parts soften' } : {}) });
+    // Merged only with the same place in the frame (a wash is one wash wherever it is) and nothing of its own.
+    const sameSpot = byColour ? last?.byColour : (last?.region || null) === (x.s?.screenRegion || null);
+    if (last && sameSpot && !alive && !last.alive && !Object.keys(extra).length && last.where === where && last.looks === looks && !x.mixed && !last.note) last.names.push(x.e.name);
+    else layers.push({ names: [x.e.name], where, ...(x.s?.screenRegion ? { region: x.s.screenRegion } : {}), looks, ...extra, ...(byColour ? { byColour: true, part: `the ${A.scene.environment.placeType || 'place'}` } : {}), ...(x.mixed ? { note: 'it crosses the focus: the part at the focus is sharp, its nearer and farther parts soften' } : {}) });
   }
   const visibleEmitters = [];
   for (const m of A.scene.emitters) {
@@ -511,6 +514,8 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const surface = targetId === A.shot.focus.chosenTargetId && A.shot.focus.targetSurfaceId ? `, especially the ${A.shot.focus.targetSurfaceId}` : '';
   const behind = visible.filter((x) => x.z[0] > F && x.request && !emitterEntity.has(x.e.id)).map((x) => x.request);
   const allStrong = behind.length && behind.every((r) => LEVEL_RANK[r] >= 3);
+  // The whole background is a wash only with one focus plane (not deep) and every thing behind heavily soft.
+  const allWash = !!allStrong && !mode.startsWith('deep');
   let focusSentence;
   if (mode === 'deep') {
     const names = [...new Set(deepEnds.map((x) => x.e.name).concat(targetName))];
@@ -520,15 +525,24 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   else focusSentence = `${targetName[0].toUpperCase()}${targetName.slice(1)} is in sharp focus${surface}.`;
   const userTimeOrLight = A.facts.some((x) => x.block === 'light') || /\b(?:night|evening|dusk|dawn|morning|noon|midday|afternoon|sunset|sunrise|golden hour)\b/i.test(userText);
   // The camera looks at the place from the other side of its picture (a reverse): more than 110° between the views.
+  // Only with a known camera place and a picture view that is a real direction (Codex x111): null = cannot tell.
   const framedPos = scenePos(framed.sceneCoord);
+  const camKnown = !!camCoord?.bearing && camCoord.bearing !== 'centre';
   const turnedFrom = (r) => {
-    if (!r.view?.from?.bearing || !r.view.lookAt) return false;
-    const a = scenePos(r.view.from); const b = scenePos({ bearing: r.view.lookAt, radius: 'mid' });
+    if (!camKnown || !r.view?.from?.bearing || r.view.from.bearing === 'centre' || !r.view.lookAt || r.view.lookAt === r.view.from.bearing) return null;
+    const a = scenePos(r.view.from); const b = scenePos({ bearing: r.view.lookAt, radius: 'far' });
     const pv = [b[0] - a[0], b[1] - a[1]];
-    if (Math.hypot(...pv) < 1e-6) return false;
+    if (Math.hypot(...pv) < 1e-6) return null;
     return Math.abs(wrap(angleOf(viewOf(camCoord, framedPos)) - angleOf(pv))) > 110;
   };
-  const turned = A.scene.references.some((r) => r.role === 'place' && turnedFrom(r));
+  // Reverse for the shot only when every place picture with a view is turned (none taken this way).
+  const placeViews = A.scene.references.filter((r) => r.role === 'place').map(turnedFrom).filter((t) => t !== null);
+  const turned = placeViews.length > 0 && placeViews.every(Boolean);
+  // The author asked for the picture's layout or view: never reduced (Codex x111).
+  const authorAsks = (tag) => A.facts.some((x) => `${x.original} ${x.normalized}`.toLowerCase().includes(tag.toLowerCase()) && /\b(?:layout|arrangement|same (?:view|angle)|this (?:view|angle)|as (?:in|on) the picture)\b/i.test(`${x.original} ${x.normalized}`));
+  // A contribution is kept only as a material or colour that names no thing of the scene (no "window colours").
+  const thingNouns = new Set(A.scene.entities.filter((e) => e.kind !== 'surface').map((e) => e.name.toLowerCase().split(' ').pop().replace(/s$/, '')));
+  const lookOnly = (c) => MATERIAL_RE.test(c) && !c.toLowerCase().split(/[^a-z]+/).some((w) => thingNouns.has(w.replace(/s$/, '')));
   const references = A.scene.references.map((r) => {
     if (r.role === 'place' || r.role === 'background-piece') {
       const ex = new Set([...r.excludes, 'its people', 'its camera angle', 'its depth of field']);
@@ -536,12 +550,13 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
       let contributes = r.contributes.length ? r.contributes : ['layout', 'materials', 'colours'];
       // A reverse, or a background that is only a wash of colour: the picture gives materials and colours, not the
       // things and layout that would come back sharp or on the wrong side (12.40).
-      const onlyLook = (r.role === 'place' && turnedFrom(r)) || (allStrong && r.role === 'place');
+      const rev = r.role === 'place' && turnedFrom(r) === true;
+      const onlyLook = r.role === 'place' && (rev || allWash) && !authorAsks(r.tag);
       if (onlyLook) {
-        const kept = contributes.filter((c) => MATERIAL_RE.test(c));
+        const kept = contributes.filter(lookOnly);
         contributes = kept.length ? kept : ['materials', 'colours'];
         ex.add('its layout');
-        if (turnedFrom(r)) ex.add('what its own camera sees');
+        if (rev) ex.add('what its own camera sees');
       }
       return { tag: r.tag, role: r.role, contributes, excludes: [...ex], ...(r.placement ? { placement: r.placement } : {}) };
     }
@@ -577,7 +592,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   return {
     status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: P.lightScheme,
     check: { facts: A.facts.filter((x) => x.required), allFacts: A.facts, offNames, anchors, focusSentence,
-      layerNames: layers.map((l) => l.names[0]), emitterNames: visibleEmitters.map((e) => e.name), lightResults: lightingResults.flatMap((l) => l.results) },
+      layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), emitterNames: visibleEmitters.map((e) => e.name), lightResults: lightingResults.flatMap((l) => l.results) },
     debug: { f, n, crop, shot, framed: framedId, target: targetId, F: Math.round(F), D: Math.round(D), scale, mode, hfov: Math.round(hfov),
       items: items.map((x) => ({ id: x.e.id, z: x.z.map(Math.round), zSource: x.zSource, state: x.state, level: x.level, request: x.request, mixed: x.mixed })),
       contributions: contributions.map((c) => ({ id: c.id, kind: c.kind, dir: c.frameDirection })) },

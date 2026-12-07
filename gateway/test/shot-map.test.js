@@ -198,7 +198,7 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   assert.equal(r.writerView.layers[0].looks, 'out of focus, a soft shape of its own colours', 'the table at the lens stays a thing');
   assert.ok(!r.check.layerNames.includes('the wall shelves'), 'a wash is not checked by the names of its things');
   const place = r.writerView.references.find((x) => x.tag === '@image2');
-  assert.deepEqual(place.contributes, ['materials']);
+  assert.deepEqual(place.contributes, ['materials', 'colours']);
   assert.ok(place.excludes.includes('its layout'));
   assert.equal(r.writerView.frame.turned, undefined);
   // A man at the lens: alive, his visible part and his share of the frame; never merged with the table.
@@ -215,7 +215,7 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   r = run(b);
   assert.equal(r.writerView.frame.turned, true);
   const p2 = r.writerView.references.find((x) => x.tag === '@image2');
-  assert.deepEqual(p2.contributes, ['worn wood', 'cream plaster']);
+  assert.deepEqual(p2.contributes, ['worn wood', 'cream plaster', 'colours']);
   assert.ok(p2.excludes.includes('what its own camera sees'));
   // A second place picture taken from this side: not a reverse for the shot; the turned picture is still reduced.
   const c = structuredClone(b);

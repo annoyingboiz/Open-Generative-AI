@@ -556,7 +556,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
       const onlyLook = r.role === 'place' && (rev || allWash) && !authorAsks(r.tag);
       if (onlyLook) {
         const kept = contributes.filter(lookOnly);
-        contributes = kept.length ? kept : ['materials', 'colours'];
+        contributes = kept.length ? [...kept, ...(kept.some((c) => /colou?r/i.test(c)) ? [] : ['colours'])] : ['materials', 'colours'];
         ex.add('its layout');
         if (rev) ex.add('what its own camera sees');
       }

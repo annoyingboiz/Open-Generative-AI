@@ -205,7 +205,7 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   multi.scene.references.push({ tag: '@image3', role: 'place' }, { tag: '@image4', role: 'background-piece', placement: 'the wall behind her' });
   const refs = run(multi).writerView.references;
   assert.ok(refs.find((x) => x.tag === '@image3').asBackground);
-  assert.equal(refs.find((x) => x.tag === '@image4').asBackground, 'it keeps its shape, materials and colours for the wall behind her, but in this shot it is out of focus; its light and time of day come from this shot');
+  assert.equal(refs.find((x) => x.tag === '@image4').asBackground, 'it keeps its shape, materials and colours, but in this shot it is out of focus; its light and time of day come from this shot');
   // Shelves the author asked for stay named, soft, never a wash.
   const req = cafe(); req.shot.entities.find((x) => x.entityId === 'shelves').presence = 'required';
   const sh2 = run(req).writerView.layers.find((l) => l.names.includes('the wall shelves'));

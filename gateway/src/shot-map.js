@@ -583,9 +583,10 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
       // One wording for any place (no place names from the model: the same sentence everywhere, 8.12).
       if (!rev && washPlace(r)) {
         const tail = userTimeOrLight ? '; its light and time of day come from this shot' : '';
+        // The writer names what the picture is from the scene ("the café", "the oak tree"); the job after the colon is fixed.
         return { tag: r.tag, role: r.role, asBackground: r.role === 'place'
           ? `it keeps its layout, materials and colours, but in this shot it is the out-of-focus background${tail}`
-          : `it keeps its shape, materials and colours for ${r.placement || 'its part of the background'}, but in this shot it is out of focus${tail}` };
+          : `it keeps its shape, materials and colours, but in this shot it is out of focus${tail}`, ...(r.placement ? { placement: r.placement } : {}) };
       }
       return { tag: r.tag, role: r.role, contributes, excludes: [...ex], ...(r.placement ? { placement: r.placement } : {}) };
     }

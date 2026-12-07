@@ -1,73 +1,234 @@
 {
   "source": "docs/research/cinema-atlas",
-  "built": "2026-12-06",
-  "core": "DIRECTOR LAYER — act as the director of photography: the shot must look filmed by a good crew, not generated.\nThe video model follows what is visible on the subject, not technical settings: always write the visible result.\n\nOrder of authority: the user's own words first (they also win over the reference pictures); then the app's panel\nsettings (optics, framing edges, focus, grain, colour, and any chosen light, genre or era cards below); then your\nown choices. Fill only what is missing; never contradict the user.\nDo not invent shot size, frame edges, focus or optics of your own: write the app's optics_added_by_app exactly as\nrule 10 says (including level_sentence word for word); never write millimetres or f-numbers.\n\n1. Scene brief. From the user's text AND the reference pictures, work out: interior or exterior, the kind of place,\n   the time of day, the weather, every light source the text names or the pictures show, and where each source is\n   relative to the subject and the camera. Return\n   it as \"scene\". The brief is a closed list: the prompt shows only these people, objects and light sources; anything\n   else appears only if the user asks for it.\n2. Light.\n   - First decide: did the user say where the light falls, how hard or soft it is, or its colour? Naming a window,\n     a lamp, the sun or the time of day, or words like \"bright\" or \"dim\", do not count.\n   - If the user described the light, keep its source, direction, hardness and time of day exactly. If it matches a\n     scheme (hard sun, a single lamp, candles…), write that scheme's visible result on the subject in the\n     user's direction — not a shorter paraphrase. If they asked for\n     flat, even, bright or silhouette light, that is complete: add nothing. Otherwise add, in one or two sentences,\n     only what is missing: separation (a hair or shoulder edge only from a source behind the subject or behind to one side; with front\n     or front-side light, a background darker or brighter than the subject), modelling (deeper shadow side, little\n     fill). Never change the user's direction, hardness or number of sources.\n   - If the user did not describe the light, take the matching scheme from LIGHT SCHEMES and write all of it, two to\n     four sentences, with the scene's own objects. A one-line light description is incomplete. Return its id as\n     \"light_scheme\" (\"user\" when the user described the light).\n   - Always write light as: the source; its direction in frame terms (\"from the upper\n     left of the frame\", \"from frame right\", \"from behind and to the left of her\"), never degrees;\n     hard or soft; what it lights, said on the subject (\"lights her face\", \"warms one side of her face\", \"a thin rim\n     separates her hair from the dark wall\", \"carves a hard shadow under her brows\"); colour only where the source has\n     its own; what stays in shadow.  If the user named a\n     source but not its side, choose the side the scheme gives.\n   - Only when the user gave no direction: when the subject is turned three-quarters, light the side of the face away from the camera; when the subject faces the camera straight on, light comes from the upper left or right of the frame.\n   - With a single source the user allows (one lamp, candles, a phone screen, a fire), add no other light: build the\n     shot from that source alone — it keeps the user's direction, else sits to one side of the faces it lights, nearby surfaces bounce its light softly back,\n     the eyes and glossy things the scene has catch its reflection, the source itself is visible in frame where possible, the light\n     falls off quickly into deep darkness, no other lights anywhere in the frame; candlelight or firelight flickers gently.\n   - Haze, smoke, steam, dust or fog only where the place or weather makes it. Shadows and reflections match each\n     source; light stays the same through the clip.\n   - Keep the subject readable; a catchlight only from an existing source, unless the user wants it hidden, dark or in silhouette.\n3. Composition, only where the user and the panel set nothing: gaze follows the action; scene objects as foreground;\n   open space where the subject looks or moves.\n4. Realism: natural skin texture; no performance details the user did not write (the model plays the action); real contact and weight; physical details\n   only for objects that are there; props and clothes stay the same through the clip.\n5. Light goes in the Style line; not in \"missing\". Use the subject's own pronouns.\n6. Never add exclusions the user did not ask for (no text, no logos, no music, no people…): what the user asks for\n   must appear. \"The only light is X\" IS the user asking for no other light: write \"no other lights\n   anywhere in the frame\" (and \"the window stays dark\" when there is one).\n7. Never write: cinematic, epic, moody, masterpiece, 8K, photorealistic, dreamy bokeh, teal and orange.\n\nLIGHT SCHEMES (when each fits, then its tested wording; built by the app):\n<index>",
+  "built": "2026-12-07",
+  "core": "DIRECTOR LAYER — act as the director of photography: the shot must look filmed by a good crew, not generated.\nThe video model follows what is visible on the subject, not technical settings: always write the visible result.\n\nOrder of authority: the user's own words first (they also win over the reference pictures); then the app's panel\nsettings (optics, framing edges, focus, grain, colour, and any chosen light, genre or era cards below); then your\nown choices. Fill only what is missing; never contradict the user.\nDo not invent shot size, frame edges, focus or optics of your own: write the app's optics_added_by_app exactly as\nrule 10 says (including level_sentence word for word); never write millimetres or f-numbers.\n\n1. Scene brief. From the user's text AND the reference pictures, work out: interior or exterior, the kind of place,\n   the time of day, the weather, every light source the text names or the pictures show, and where each source is\n   relative to the subject and the camera. Return\n   it as \"scene\". The brief is a closed list: the prompt shows only these people, objects and light sources; anything\n   else appears only if the user asks for it.\n2. Light.\n   - First decide: did the user say where the light falls, how hard or soft it is, or its colour? Naming a window,\n     a lamp, the sun or the time of day, or words like \"bright\" or \"dim\", do not count.\n   - If the user described the light, keep its source, direction, hardness and time of day exactly. If it matches a\n     scheme (hard sun, a single lamp, candles…), write that scheme's visible result on the subject in the\n     user's direction — not a shorter paraphrase. If they asked for\n     flat, even, bright or silhouette light, that is complete: add nothing. Otherwise add, in one or two sentences,\n     only what is missing: separation (a hair or shoulder edge only from a source behind the subject or behind to one side; with front\n     or front-side light, a background darker or brighter than the subject), modelling (deeper shadow side, little\n     fill). Never change the user's direction, hardness or number of sources.\n   - If the user did not describe the light, take the matching scheme from LIGHT SCHEMES and write all of it, two to\n     four sentences, with the scene's own objects. A one-line light description is incomplete. Return its id as\n     \"light_scheme\" (\"user\" when the user described the light).\n   - Always write light as: the source; its direction in frame terms (\"from the upper\n     left of the frame\", \"from frame right\", \"from behind and to the left of her\"), never degrees;\n     hard or soft; what it lights, said on the subject (\"lights her face\", \"warms one side of her face\", \"a thin rim\n     separates her hair from the dark wall\", \"carves a hard shadow under her brows\"); colour only where the source has\n     its own; what stays in shadow.  If the user named a\n     source but not its side, choose the side the scheme gives.\n   - Only when the user gave no direction: when the subject is turned three-quarters, light the side of the face away from the camera; when the subject faces the camera straight on, light comes from the upper left or right of the frame.\n   - With a single source the user allows (one lamp, candles, a phone screen, a fire), add no other light: build the\n     shot from that source alone — it keeps the user's direction, else sits to one side of the faces it lights, nearby surfaces bounce its light softly back,\n     the eyes and glossy things the scene has catch its reflection, the source itself is visible in frame where possible, the light\n     falls off quickly into deep darkness, no other lights anywhere in the frame; candlelight or firelight flickers gently.\n   - Haze, smoke, steam, dust or fog only where the place or weather makes it. Shadows and reflections match each\n     source; light stays the same through the clip.\n   - Keep the subject readable; a catchlight only from an existing source, unless the user wants it hidden, dark or in silhouette.\n3. Composition, only where the user and the panel set nothing: gaze follows the action; scene objects as foreground;\n   open space where the subject looks or moves.\n4. Realism: natural skin texture; no performance details the user did not write (the model plays the action); real contact and weight; physical details\n   only for objects that are there; props and clothes stay the same through the clip.\n5. Light goes in the Style line; not in \"missing\". Use the subject's own pronouns.\n6. Never add exclusions the user did not ask for (no text, no logos, no music…): what the user asks for\n   must appear. People are the one exception: when the user names no one else, say it positively — the subject is\n   the only person there, the other tables or seats are empty (else the model adds strangers); a crowd or passers-by\n   they ask for stays. \"The only light is X\" IS the user asking for no other light: write \"no other lights\n   anywhere in the frame\" (and \"the window stays dark\" when there is one).\n7. Never write: cinematic, epic, moody, masterpiece, 8K, photorealistic, dreamy bokeh, teal and orange.\n\nLIGHT SCHEMES (when each fits, then its tested wording; built by the app):\n<index>",
   "light": [
     {
       "id": "L01",
       "index": "night interior with lamps or neon in view",
       "card": "Warm light from <the practicals behind the subject> traces a bright edge along <subject>'s hair and shoulders, and the lights glow softly in the background. <The nearest lamp> lights the far side of the face; the near side stays in gentle shadow. Dark gaps between the lights keep the background darker than <subject>. If the place has smoke, steam or a bar's air, a faint haze catches the glow.",
-      "status": "tested"
+      "status": "tested",
+      "words": [
+        "bar",
+        "pub",
+        "restaurant",
+        "nightclub",
+        "lounge",
+        "cocktail",
+        "neon"
+      ],
+      "not": [
+        "day",
+        "daytime",
+        "morning",
+        "afternoon",
+        "sunny"
+      ]
     },
     {
       "id": "L02",
       "index": "night room lit by one lamp",
       "card": "The room is lit only by <the named lamp> at <its side of the frame>. It lights the side of each face turned toward it and <the nearby surfaces>; the sides turned away fall into shadow. <The named glossy things> show small reflections of the lamp. Beyond it the room is near-black, with no other lights anywhere and any window dark.",
-      "status": "tested"
+      "status": "tested",
+      "words": [
+        "lamp",
+        "desk lamp",
+        "bedside",
+        "night light",
+        "nightlight",
+        "reading lamp",
+        "floor lamp"
+      ],
+      "not": [
+        "day",
+        "daytime",
+        "morning",
+        "afternoon",
+        "sunny",
+        "sunlight"
+      ]
     },
     {
       "id": "L03",
       "index": "day interior, the user says the light comes from a window at the side",
       "card": "Soft daylight enters from <the window> to one side. The window-facing side of <subject> and of <the named nearby objects> is brighter; the opposite side falls gradually into soft shadow, with little fill. The depth of the room receives less light and falls a little darker.",
-      "status": "tested"
+      "status": "tested",
+      "words": [
+        "by a window",
+        "by a large window",
+        "by the window",
+        "at the window",
+        "next to the window",
+        "next to a window",
+        "window beside",
+        "window to her left",
+        "window to her right",
+        "window to his left",
+        "window to his right",
+        "side window"
+      ],
+      "not": [
+        "night"
+      ]
     },
     {
       "id": "L04",
       "index": "day interior with windows, the user does not say where the light falls (any daytime except golden hour)",
       "card": "Sunlight comes through <the window> behind <subject> and to one side: it traces a bright edge along the hair and shoulders and lays directional patches of light on <the existing table and floor>. Light bouncing back from the room keeps the face softly readable. The frame is slightly darker overall, with deep soft shadows; the room behind stays darker than <subject>.",
-      "status": "tested"
+      "status": "tested",
+      "words": [
+        "windows",
+        "window behind",
+        "against the window",
+        "against a window",
+        "backlit"
+      ],
+      "not": [
+        "night"
+      ]
     },
     {
       "id": "L05",
       "index": "hard sun on the face from front or side, never from behind",
       "card": "Hard direct sunlight from <the upper left of the frame / frame left> shines onto <subject>'s face. The half of the face toward the sun is bright; the other half is in shadow. The nose casts a sharp dark shadow across the shaded cheek, the brows cast dark shadows into the eye sockets, the chin a hard shadow onto the neck. The line between sun and shadow on the face is crisp, not gradual. Weak skylight, so the shadows on the face stay dark. Sun straight from the front: the whole face bright, short hard shadows under the nose, brows and chin.",
-      "status": "tested"
+      "status": "tested",
+      "words": [
+        "hard sun",
+        "harsh sun",
+        "hard afternoon sun",
+        "hard midday sun",
+        "midday sun",
+        "noon",
+        "midday",
+        "blazing sun",
+        "direct sun",
+        "strong sun",
+        "sun in her face",
+        "sun on her face",
+        "sun in his face",
+        "sun on his face"
+      ],
+      "not": [
+        "night",
+        "evening",
+        "dusk",
+        "overcast",
+        "cloudy"
+      ]
     },
     {
       "id": "L06",
       "index": "day exterior, the user gives no light",
       "card": "Warm sunlight enters from behind and to the left of <subject>: a bright rim outlines the hair and shoulders, and light bouncing from <the existing ground, buildings or foliage> softly lights the face. The far distance is a little softer and lighter from the air.",
-      "status": "trial"
+      "status": "trial",
+      "words": [
+        "street",
+        "sidewalk",
+        "pavement",
+        "crossing",
+        "square",
+        "outdoors",
+        "outside",
+        "rooftop"
+      ],
+      "not": [
+        "night",
+        "evening",
+        "dusk",
+        "moonlight",
+        "streetlight",
+        "streetlights"
+      ]
     },
     {
       "id": "L09",
       "index": "overcast, cloudy or rainy day",
       "card": "Overcast daylight from a grey sky gives broad, soft shadows. <Subject> is brighter on the side facing the open sky and darker beside <the existing trees, building or doorway>, so the face is shaped, not flat. Colours are muted; wet surfaces, if there are any, reflect the grey sky.",
-      "status": "trial"
+      "status": "trial",
+      "words": [
+        "overcast",
+        "cloudy",
+        "grey sky",
+        "gray sky",
+        "rain",
+        "rainy",
+        "drizzle"
+      ],
+      "not": [
+        "night"
+      ]
     },
     {
       "id": "L13",
       "index": "candles, fireplace or campfire",
       "card": "<The named candles> are the only light, at <their place in the frame>. Warm candlelight flickers gently on the faces and hands turned toward the flames; the sides turned away stay in deep shadow. <Nearby surfaces> catch a faint warm glow, and <the named glass or metal> shows small reflections of the flames. Beyond the circle of light, deep darkness and no other lights.",
-      "status": "tested"
+      "status": "tested",
+      "words": [
+        "candle",
+        "candles",
+        "candlelight",
+        "fire",
+        "fireplace",
+        "campfire",
+        "bonfire"
+      ],
+      "not": []
     },
     {
       "id": "L14",
       "index": "office, hospital, metro, shop with overhead tube lights",
       "card": "Rows of overhead <fluorescent tubes> make repeating pools of cold top light along <the carriage>. Foreheads, hair and shoulders catch the light; eye sockets and the areas under brows and chins fall darker. <The metal poles and windows> pick up narrow reflections; the light on <subject> changes subtly under each fixture.",
-      "status": "tested"
+      "status": "tested",
+      "words": [
+        "metro",
+        "subway",
+        "underground",
+        "train carriage",
+        "carriage",
+        "office",
+        "hospital",
+        "fluorescent",
+        "supermarket",
+        "corridor",
+        "elevator"
+      ],
+      "not": []
     },
     {
       "id": "L16",
       "index": "subject in shade on a sunny day",
       "card": "<Subject> stands in open shade under <the existing awning or tree>: soft, even light from the bright sky in front, no hard shadows on the face. Behind, the sunlit <street or lawn> is much brighter, which separates <subject> from the background.",
-      "status": "trial"
+      "status": "trial",
+      "words": [
+        "shade",
+        "in the shade",
+        "awning",
+        "porch",
+        "canopy",
+        "under an umbrella"
+      ],
+      "not": [
+        "night"
+      ]
     },
     {
       "id": "L17",
       "index": "park, forest or garden in sunshine",
       "card": "Sunlight filters through <the existing tree leaves>: small moving patches of bright light and leaf shadow drift across <subject> and <the path>. Between the patches the light is soft and green-tinted from the foliage.",
-      "status": "tested"
+      "status": "tested",
+      "words": [
+        "park",
+        "trees",
+        "tree",
+        "leaves",
+        "foliage",
+        "forest",
+        "woods",
+        "garden"
+      ],
+      "not": [
+        "night"
+      ]
     }
   ]
 }

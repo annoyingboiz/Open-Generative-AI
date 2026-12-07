@@ -1,7 +1,7 @@
 // Builds the director layer's model-facing text from the cinema atlas (docs/research/cinema-atlas, 6.12).
 // The atlas is the single source of truth; this script copies only what the model may see:
 //   - the core instruction (the fenced block in core.md);
-//   - each light scheme's index line, card and status (light.md).
+//   - each light scheme's index line, card, status and selection words (light.md).
 // Usage: node scripts/build-cinema.mjs <atlas dir> [out file]  → writes src/prompt-memos/cinema.json by default
 // Statuses: 🧪 idea (never shipped) · 🔬 trial (only with direction 'cinematic-trial') · ✅ tested · 👍 approved.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -25,13 +25,18 @@ for (const part of parts) {
   const id = part.match(/^### (L\d+)\./)?.[1];
   const index = part.match(/\*\*Указатель:\*\* `([^`]+)`/)?.[1];
   const card = part.match(/\*\*Карточка:\*\* `([^`]+)`/)?.[1];
+  const all = (part.match(/\*\*Слова:\*\* `([^`]+)`/)?.[1] || '').split(',').map((w) => w.trim().toLowerCase()).filter(Boolean);
+  const words = all.filter((w) => !w.startsWith('-'));
+  const not = all.filter((w) => w.startsWith('-')).map((w) => w.slice(1).trim()).filter(Boolean);
   const st = part.match(/\*\*Статус:\*\* (\S+)/)?.[1] || '';
   const status = st.startsWith('👍') ? 'approved' : st.startsWith('✅') ? 'tested' : st.startsWith('🔬') ? 'trial' : st.startsWith('🧪') ? 'idea' : null;
   if (!id || !index || !card || !status) throw new Error(`light.md: ${id || 'a scheme'} lacks an index line, a card or a known status (🧪 🔬 ✅ 👍)`);
   if (seen.has(id)) throw new Error(`light.md: ${id} appears twice`);
   seen.add(id);
   if (status === 'idea') continue;
-  cards.push({ id, index, card, status });
+  if (!words.length) throw new Error(`light.md: ${id} has no selection words (**Слова:** \`…\`)`);
+  if (new Set(all).size !== all.length) throw new Error(`light.md: ${id} repeats a selection word`);
+  cards.push({ id, index, card, status, words, not });
 }
 
 if (!cards.length) throw new Error('light.md: no tested, approved or trial cards');

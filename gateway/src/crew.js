@@ -347,9 +347,9 @@ export function mergeCrew(analysis, director, brief, { design = null, atmos = nu
   // C4 colour: words only; colours from the brief or the accepted accent; no directions, objects or reflections.
   let col = null;
   if (colour) {
-    const allowed = new Set([...brief.palette.physical, ...brief.palette.protected, ...dressing.map((d) => d.name)].join(' ').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2));
+    const allowed = new Set([...brief.palette.physical, ...brief.palette.protected, ...dressing.map((d) => d.name), authorText, ...analysis.scene.entities.map((e) => e.name)].join(' ').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2));
     const keep = (v, k) => { if (!v) return null; if (DIRECTION_RE.test(v)) { dropped.push({ by: 'colour', what: `${k}: ${v}`, why: 'a grade cannot make light directions or reflections' }); return null; } return vetoed(v) ? null : v; };
-    const paletteUse = colour.paletteUse.filter((c) => { const ok = c.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2).every((w) => allowed.has(w) || /^(?:warm|cool|deep|pale|soft|neutral|dark|light|muted|rich|clean|dirty|natural|skin|tones?|whites?|blacks?)$/.test(w)); if (!ok) dropped.push({ by: 'colour', what: c, why: 'a colour the scene does not have' }); return ok; });
+    const paletteUse = colour.paletteUse.filter((c) => { const ok = c.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2).every((w) => allowed.has(w) || /^(?:warm|cool|deep|pale|soft|neutral|dark|light|muted|rich|clean|dirty|natural|skin|tones?|whites?|blacks?|near|subdued|faint|slight|bright|dim|low|high|dusty|burnt|warmish|coolish|greyish|grayish)$/.test(w)); if (!ok) dropped.push({ by: 'colour', what: c, why: 'a colour the scene does not have' }); return ok; });
     col = { curve: keep(colour.curve, 'curve'), blacks: keep(colour.blacks, 'blacks'), highlights: keep(colour.highlights, 'highlights'), skin: keep(colour.skin, 'skin'), finish: keep(colour.finish, 'finish'), palette: paletteUse };
   }
   return { add, dressing, surfaces, atmosphere, colour: col, dropped };

@@ -221,8 +221,13 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     };
     const withTag = (v) => normalizeSurvey(v, { tag: pic.tag, role: pic.role });
     if (!surveyCache) return { value: withTag(await make()), cached: false };
-    const got = await surveyCache.getOrMake({ uid: user.id, media: pic.url, role: pic.role, version: SURVEY_VERSION, model: llmId || '' }, make);
-    try { return { value: withTag(got.value), cached: got.cached }; } catch { return { value: withTag(await make()), cached: false }; }
+    const parts = { uid: user.id, media: pic.url, role: pic.role, version: SURVEY_VERSION, model: llmId || '' };
+    const got = await surveyCache.getOrMake(parts, make);
+    try { return { value: withTag(got.value), cached: got.cached }; } catch {
+      surveyCache.drop(parts);
+      const again = await surveyCache.getOrMake(parts, make);
+      return { value: withTag(again.value), cached: false };
+    }
   }
 
   async function crewAdapt({ user, body, typed, memo, modelName, ctx, ctx0, tags, images, imagesNote, dirOk }) {

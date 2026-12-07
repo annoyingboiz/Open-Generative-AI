@@ -114,7 +114,7 @@ export function normalizeSurvey(s, { tag, role }) {
     surveyVersion: 'picture-survey/1', ...(tag ? { tag } : {}), lockedRole: role || pick(s.lockedRole || s.role, ['character', 'wardrobe', 'place', 'background-piece', 'object', 'style'], 'object'),
     description: str(s.description, 200),
     environment: { insideOutside: pick(env.insideOutside, ['interior', 'exterior', 'mixed'], null), placeType: str(env.placeType, 60) || null, scale: str(env.scale, 30) || null, eraCues: strs(env.eraCues, 4, 40) },
-    basis: s.basis && typeof s.basis === 'object' ? { originAnchorId: known.has(s.basis.originAnchorId) ? s.basis.originAnchorId : null, axis: { from: known.has(s.basis.axis?.fromAnchorId) ? s.basis.axis.fromAnchorId : null, to: known.has(s.basis.axis?.toAnchorId) ? s.basis.axis.toAnchorId : null }, confidence: num(s.basis.confidence) } : null,
+    basis: s.basis && typeof s.basis === 'object' ? (() => { const ax = s.basis.axis || {}; const f = ax.fromAnchorId ?? ax.from; const t = ax.toAnchorId ?? ax.to; return { originAnchorId: known.has(s.basis.originAnchorId) ? s.basis.originAnchorId : null, axis: { fromAnchorId: known.has(f) ? f : null, toAnchorId: known.has(t) ? t : null }, confidence: num(s.basis.confidence) }; })() : null,
     referenceCamera: { viewFrom: coord(cam.viewFrom), viewLookAt: pick(cam.viewLookAt, BEARINGS, null), height: str(cam.height, 30) || null, angle: str(cam.angle, 30) || null, fovClass: pick(cam.fovClass, ['wide', 'normal', 'long'], null), confidence: num(cam.confidence) },
     planes: (Array.isArray(s.planes) ? s.planes : []).slice(0, 12).map((p) => ({ id: str(p?.id, 30), kind: pick(p?.kind, ['wall', 'floor', 'ceiling', 'window', 'opening'], 'wall'), sceneCoord: coord(p?.sceneCoord), refBox: box(p?.refBox), material: str(p?.material, 40) || null, finish: pick(p?.finish, FINISHES, null), value: pick(p?.value, VALUES, null), colours: strs(p?.colours, 3, 30) })).filter((p) => p.id),
     entities, emitters,
@@ -438,9 +438,12 @@ export function authorFactsOnly(analysis, typed) {
   const kept = [];
   const dropped = [];
   for (const f of analysis.facts) {
-    const ws = String(f.original || '').toLowerCase().match(/[\p{L}\p{N}@_-]{4,}/gu) || [];
+    const o = String(f.original || '').toLowerCase().trim();
+    const ws = o.match(/[\p{L}\p{N}@_-]{3,}/gu) || [];
     const hit = ws.filter((w) => src.includes(w)).length;
-    if (!ws.length || hit >= Math.ceil(ws.length * 0.5)) kept.push(f); else dropped.push(f);
+    // Short facts ("add gun") must be there word for word; longer ones by most of their words.
+    const ok = ws.length < 3 ? Boolean(o) && src.includes(o.replace(/[.!?]+$/, '')) : hit >= Math.ceil(ws.length * 0.6);
+    if (ok) kept.push(f); else dropped.push(f);
   }
   analysis.facts = kept;
   return dropped;

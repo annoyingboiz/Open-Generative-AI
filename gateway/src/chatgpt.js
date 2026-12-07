@@ -437,9 +437,11 @@ export function createChatGpt({ db, masterKey, config, log }) {
     await takeSlot(rec.key, deadline);
     const queueMs = Date.now() - queued;
     let waited = 0;
-    // While waiting out a 429 the slot goes to the next call in line, and is taken again afterwards.
-    const pause = async (ms) => { giveSlot(rec.key); await new Promise((res) => setTimeout(res, ms)); const q0 = Date.now(); await takeSlot(rec.key, deadline); waited += Date.now() - q0; };
-    try { const out = await answer(rec, { model, msgs, images, deadline, maxOutputTokens: maxOutputTokens || null, reasoningEffort: noEffort.has(model) ? null : reasoningEffort, pause }); return { ...out, queueMs: queueMs + waited }; } finally { giveSlot(rec.key); }
+    let owned = true;
+    // While waiting out a 429 the slot goes to the next call in line, and is taken again afterwards (if that wait
+    // times out, this call no longer owns a slot and must not give one back).
+    const pause = async (ms) => { giveSlot(rec.key); owned = false; await new Promise((res) => setTimeout(res, ms)); const q0 = Date.now(); await takeSlot(rec.key, deadline); owned = true; waited += Date.now() - q0; };
+    try { const out = await answer(rec, { model, msgs, images, deadline, maxOutputTokens: maxOutputTokens || null, reasoningEffort: noEffort.has(model) ? null : reasoningEffort, pause }); return { ...out, queueMs: queueMs + waited }; } finally { if (owned) giveSlot(rec.key); }
   }
   const noEffort = new Set(); // models that refused a reasoning effort (asked once, then never again)
   async function answer(rec, { model, msgs, images, deadline, maxOutputTokens, reasoningEffort, pause }) {

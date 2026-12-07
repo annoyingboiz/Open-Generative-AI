@@ -50,5 +50,7 @@ export function createSurveyCache({ dir }) {
     inflight.set(key, p);
     return { value: await p, cached: false };
   }
-  return { getOrMake, keyOf };
+  // A cached value that no longer passes the checks is removed (the next getOrMake makes it again).
+  function drop(parts) { const key = keyOf(parts); mem.delete(key); try { fs.rmSync(path.join(userDir(parts.uid), `${key}.json`), { force: true }); } catch { /* gone */ } }
+  return { getOrMake, keyOf, drop };
 }

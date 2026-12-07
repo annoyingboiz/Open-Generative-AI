@@ -105,7 +105,8 @@ export function normalizeAnalysis(a) {
   const ids = new Set();
   const take = (id, what) => { if (!id) throw new ShotMapError(`pass 1: ${what} without id`); if (ids.has(id)) throw new ShotMapError(`pass 1: duplicate id ${id}`); ids.add(id); return id; };
   const entities = (Array.isArray(scene.entities) ? scene.entities : []).slice(0, 60).map((e) => ({
-    id: take(str(e?.id, 40), 'entity'), kind: pick(e?.kind, KINDS, 'prop'), name: str(Array.isArray(e?.names) ? e.names[0] : e?.name, 80) || str(e?.id, 40),
+    // Short names (the writer repeats them in the focus sentence): at most 6 words.
+    id: take(str(e?.id, 40), 'entity'), kind: pick(e?.kind, KINDS, 'prop'), name: (str(Array.isArray(e?.names) ? e.names[0] : e?.name, 80) || str(e?.id, 40)).split(' ').slice(0, 6).join(' ').replace(/[,;:]$/, ''),
     sceneCoord: coord(e?.sceneCoord), surfaceIds: strs(e?.surfaceIds, 8, 30), referenceTags: strs(e?.referenceTags, 6, 40),
     refBox: box(e?.refBox), refTag: str(e?.refTag, 40) || null, anchor: str(e?.anchor, 80) || null,
     source: pick(e?.source, SOURCES, 'astra-inference'), era: str(e?.era, 30) || null,
@@ -416,7 +417,8 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
 
   // 4. Light: how a source looks (its layer) and what its light does (contributions) apart; paths checked.
   const onlyLight = ONLY_LIGHT_RE.test(userText) || P.availableLightOnly;
-  const surfaces = new Set(A.scene.entities.flatMap((e) => [e.id, ...e.surfaceIds]));
+  // A surface is an entity id, one of its surfaces, or a word of an entity's name ("tabletop", "the table").
+  const surfaces = new Set(A.scene.entities.flatMap((e) => [e.id, ...e.surfaceIds, ...e.surfaceIds.map((x) => `${e.id}.${x}`), ...e.name.toLowerCase().split(/\W+/).filter((w) => w.length > 3)]).map((x) => String(x).toLowerCase()));
   const contributions = [];
   for (const c of P.contributions) {
     const em = c.emitterId ? ems.get(c.emitterId) : null;
@@ -432,7 +434,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
       if (!em) { drop('no such source in the scene'); continue; }
       if (em.state === 'off') { drop('its source is off'); continue; }
     }
-    if ((c.kind === 'bounce' || c.kind === 'specular') && !c.pathSurfaceIds.some((sid) => surfaces.has(sid))) { drop('it needs a surface of the scene to come off'); continue; }
+    if ((c.kind === 'bounce' || c.kind === 'specular') && !c.pathSurfaceIds.some((sid) => String(sid).toLowerCase().split(/[\s.]+/).some((w) => surfaces.has(w)))) { drop('it needs a surface of the scene to come off'); continue; }
     if (c.kind === 'atmospheric' && P.atmosphere.policy === 'none') { drop('nothing in the place makes haze'); continue; }
     if (c.kind === 'subtractive' && onlyLight && !c.targetResults.length) { drop('nothing to darken'); continue; }
     const src = em || mot;
@@ -442,7 +444,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     if (c.kind === 'creative-unseen' && !c.colour) c.colour = mot.colour;
     // A rim or edge needs light from behind; a front light cannot make one (R180, Codex x105).
     c.targetResults = c.targetResults.filter((t) => {
-      const rim = /\b(?:rim|edge|outline|halo|backlit|contour)\b/i.test(t.effect);
+      const rim = /\b(?:rim|halo|backlit|back-lit|backlight)\b|\b(?:thin|bright|glowing|warm|cool|golden) (?:edge|outline|line)\b|\bedge (?:of|along|around) (?:her|his|their|the) (?:hair|head|shoulders?)\b/i.test(t.effect);
       const ok = !rim || fd.rel == null || Math.abs(fd.rel) < 100;
       if (!ok) warnings.push({ id: `rim-${c.id}`, note: `"${t.effect}" needs light from behind; this light comes ${fd.words}: dropped.` });
       return ok;

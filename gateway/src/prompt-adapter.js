@@ -63,7 +63,7 @@ export function loadMemos(dir = DIR) {
   return out;
 }
 
-export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => null }) {
+export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => null, measureDepth = null }) {
   let memos = loadMemos(dir);
   let loadedAt = Date.now();
   // Edited notes are picked up without a restart (checked at most once a minute).
@@ -287,7 +287,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
           if (!(error instanceof ShotMapError)) throw error;
           warnings0.push({ id: 'reduced-plan', note: `The light plan was unusable (${clean(error.message, 80)}): only the author's light is written.` });
         }
-        const map = resolveShot(analysis, plan, { look: body.look, userText: typed, family: memo.id, priorScene: prior });
+        // Measured depth of the place pictures (MoGe-2 on the server, shot-map-v2.md §10): a hook; none → Astra's layers.
+        let measured = body.measured && typeof body.measured === 'object' ? body.measured : null;
+        if (!measured && measureDepth) { try { measured = await measureDepth(user, analysis, ctx0); } catch (error) { log?.warn?.(`depth: ${error.message}`); } }
+        const map = resolveShot(analysis, plan, { look: body.look, userText: typed, family: memo.id, priorScene: prior, measured });
         map.warnings.unshift(...warnings0);
         const view = JSON.stringify({ ...map.writerView, requiredTags: tags.map((t) => `@${t}`) }, null, 2);
         const write = (notes = '') => call(writerPrompt({ modelName, family: memo.id, notes }), `WRITER VIEW (data):\n${view}`, 'adapt-prompt', [], 4000);
@@ -319,7 +322,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
           memo: { id: memo.id, name: memo.name, generic: memo.generic, blocks: memo.blocks },
           // The studio keeps this in meta.directed: the engine then adds no focus of its own (app.js).
           optics: { shot_map: 'resolved', shot: d.shot, focal: d.f, aperture: d.n, focus: map.writerView.focus.mode },
-          shotMap: { status: plan ? 'resolved' : 'reduced', conflicts: map.conflicts, warnings: map.warnings, problems, scene: map.sceneMap, debug: d, plan: plan ? { intent: plan.intent, styles: plan.styles, styleParameters: plan.styleParameters } : null },
+          shotMap: { status: plan ? 'resolved' : 'reduced', conflicts: map.conflicts, warnings: map.warnings, problems, scene: map.sceneMap, debug: d, measured: Boolean(measured), plan: plan ? { intent: plan.intent, styles: plan.styles, styleParameters: plan.styleParameters } : null, ...(body.debug === true ? { raw: { analysis, plan, writerView: map.writerView } } : {}) },
           llm: rw.model, costUsd: costKnown ? Math.round(preCost * 1e6) / 1e6 : null, ms: preMs,
         };
       }

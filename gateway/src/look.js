@@ -219,11 +219,11 @@ const FOCUS_STEPS = [
 // gets in words (what is seen, never numbers). Medium 50 mm f/1.4 ≈ 1.4 % (clearly soft), close-up 85 mm f/1.4 ≈ 8 %
 // (dissolved), full body 24 mm f/1.4 ≈ 0.3 % (slight), any small-format camera ≈ sharp.
 // Person height inside the frame per shot size (m); the frame's short side covers about this much.
-const SHOT_HEIGHT_M = { full: 2.0, knees: 1.4, waist: 1.0, 'head-shoulders': 0.6, face: 0.35 };
+export const SHOT_HEIGHT_M = { full: 2.0, knees: 1.4, waist: 1.0, 'head-shoulders': 0.6, face: 0.35 };
 // Frame size against full frame (36 × 24 mm): Super 35 1.4, 16 mm 2.8, Super 8 5.5, camcorders 7, phones 6.
-const CROP = { modern: 1, 'film-35': 1.4, 'film-16': 2.8, 'super-8': 5.5, dv: 7, vhs: 7, phone: 6 };
+export const CROP = { modern: 1, 'film-35': 1.4, 'film-16': 2.8, 'super-8': 5.5, dv: 7, vhs: 7, phone: 6 };
 // Shot size the author already wrote (their Framing line), so the blur follows their frame, not a default.
-const SHOT_WORDS = [
+export const SHOT_WORDS = [
   ['face', /\b(extreme close-?up|face close-?up|close-?up of (?:her|his|the) face|the face fills)/i],
   ['head-shoulders', /\b(head[- ]and[- ]shoulders|medium close-?up|chest[- ]up|close-?up)\b/i],
   ['waist', /\b(waist[- ]up|medium shot|mid shot|from the waist)\b/i],
@@ -768,6 +768,7 @@ export function renderLook(prompt, look, { kind = 'video', memo = null, framed =
           if (edges?.swap) out[fKey] = out[fKey].replace(edges.swap.from, edges.swap.to);
           if (edges?.text) out[fKey] = `${out[fKey].trim().replace(/[.;,\s]+$/, '')}. ${edges.text}`;
         }
+        if (directed === 'map') delete blocks.FOCUS;
         if (blocks.FOCUS && family === 'seedance' && (directed || fKey)) {
           const zone = [fKey && out[fKey], ...Object.entries(out).filter(([k]) => /^(scene|focus)$/i.test(k)).map(([, v]) => v)].filter((v) => typeof v === 'string').join(' ');
           blocks.FOCUS = missingFocus(text, look, { placeTag, zone, shot: edges?.shot || shotFromText(`Framing: ${fKey ? out[fKey] : ''}`) || null }) || undefined;
@@ -930,6 +931,9 @@ export const PHONE_FROM_FRAME = 'Handheld. The video is filmed on a phone held i
 
 function labeledLook(text, look, opts) {
   const blocks = lookBlocks(look, { ...opts, userText: text });
+  // A prompt written from a resolved shot map (shot-map.js) already carries the focus of every layer and its target:
+  // the engine's subject-and-background focus words would contradict it (Codex x101 §4.4).
+  if (opts.directed === 'map') delete blocks.FOCUS;
   // Auto-direct wrote the optics with the scene's own objects (5.12). The engine no longer drops its focus words
   // wholesale (6.12): below, each part is added only when the prompt does not already say it.
   let out = String(text || '').replace(/\s+$/, '');

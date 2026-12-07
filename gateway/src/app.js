@@ -1169,7 +1169,10 @@ export async function buildApp(config, { logger = true } = {}) {
         // Auto-direct (5.12) runs in the studio before sending (one Adapt call for a ×N batch, its own timeout); a
         // directed prompt already says the focus with the scene's own objects, so the engine adds none on top.
         const directedOk = dz.directed === true;
-        const built = finalPrompt(resolved, typedPrompt || '', dz.look, requestBody, { directed: directedOk, roles: dz.roles });
+        // Written from a resolved shot map (shot-map.js): the studio keeps Adapt's optics in meta.directed — the engine
+        // then adds no focus of its own (the map already set every layer's focus).
+        const mapped = directedOk && dz.meta?.directed?.optics?.shot_map === 'resolved';
+        const built = finalPrompt(resolved, typedPrompt || '', dz.look, requestBody, { directed: mapped ? 'map' : directedOk, roles: dz.roles });
         if (built.look) {
           if (built.prompt.trim()) requestBody.prompt = built.prompt;
           if (meta) meta.look = built.look;

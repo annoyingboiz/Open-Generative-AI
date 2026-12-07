@@ -177,3 +177,10 @@ test('Adapt: the director layer lists only the schemes that fit the prompt and t
   assert.ok(wordCount(seen[0]) < wordCount(seen[0].replace(/- L01,[^\n]*\n?/, '')) + 400);
   assert.doesNotMatch(seen[0], /only person/, 'no default only-person rule (Denis 7.12)');
 });
+
+test('blur guide: no "recognisable" words that hold back the blur (12.28 park)', () => {
+  const look = { on: true, camera: 'modern', lens: 'clean', aperture: 'f/1.4' };
+  const park = 'A city park in the daytime: trees and a gravel path behind her, other benches further away.';
+  const brief = JSON.stringify(opticsBrief(look, park, 'seedance'));
+  assert.doesNotMatch(brief, /recognis/i);
+});

@@ -286,8 +286,8 @@ export const modelLevel = (level) => (level && MODEL_STEP_UP[level.id] ? DOF_LEV
 // naming what is behind the subject — "two red lanterns and the steel shelves" — kept the place, gave more blur and a
 // closer frame than generic words). Seedance only (the calculator is tuned there). Null when there is nothing to say.
 const LEVEL_GUIDE = {
-  dissolved: 'very strong: only the subject is sharp; each thing behind the subject melts into smooth soft shapes of its own colour, lights into large glowing discs; the place stays recognisable by its colours and lights',
-  strong: 'strong: the subject is sharp; the things behind are soft blurry shapes of their own colours, lights become large glowing discs; their details are unreadable but the place is recognisable',
+  dissolved: 'very strong: only the subject is sharp; each thing behind the subject melts into smooth soft shapes of its own colour, lights into large glowing discs',
+  strong: 'strong: the subject is sharp; the things behind are soft blurry shapes of their own colours, lights become large glowing discs; their details are unreadable',
   soft: 'clear: the subject is sharp; the things behind are clearly soft, their larger shapes still read, small details do not; small lights become soft discs',
   slight: 'slight: the subject is sharp; the background is only a little soft and clearly readable',
   sharp: 'none: everything from the subject to the far background is sharp',

@@ -225,6 +225,12 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   const d = structuredClone(b);
   d.authorFacts.push({ id: 'u9', block: 'scene', original: 'keep the layout of @image2', normalized: 'Keep the layout of @image2.' });
   assert.ok(run(d).writerView.references.find((x) => x.tag === '@image2').contributes.includes('window-side seating'));
+  // Astra's shotView wins over the coordinates, both ways.
+  const e = structuredClone(b);
+  e.scene.references[1].shotView = 'same';
+  assert.equal(run(e).writerView.frame.turned, undefined);
+  delete e.scene.references[1].viewFrom; e.scene.references[1].shotView = 'reverse';
+  assert.equal(run(e).writerView.frame.turned, true);
   // No camera place, or the same view: cannot tell or not turned.
   b.shot.camera.coord = { bearing: 'axis-back', radius: 'mid', elevation: 'level' };
   assert.equal(run(b).writerView.frame.turned, undefined);

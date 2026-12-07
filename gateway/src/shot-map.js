@@ -176,7 +176,7 @@ export function normalizeAnalysis(a) {
     tag: str(r?.tag, 40), role: pick(r?.role, ROLES, 'object'), contributes: strs(r?.contributes, 8, 40), excludes: strs(r?.excludes, 8, 40),
     entityIds: strs(r?.entityIds, 12, 40).filter((x) => byId.has(x)), view: coord(r?.viewFrom) ? { from: coord(r.viewFrom), lookAt: pick(r?.viewLookAt, BEARINGS, null) } : null,
     subjectSpot: Array.isArray(r?.subjectSpot) && r.subjectSpot.length === 2 && r.subjectSpot.every((x) => num(x) != null && x >= 0 && x <= 1) ? r.subjectSpot.map(Number) : null,
-    placement: str(r?.placement, 120) || null,
+    placement: str(r?.placement, 120) || null, shotView: pick(r?.shotView, ['same', 'side', 'reverse'], null),
   })).filter((r) => /^@[a-z][a-z0-9_]*$/i.test(r.tag));
   return {
     facts,
@@ -529,6 +529,8 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const framedPos = scenePos(framed.sceneCoord);
   const camKnown = !!camCoord?.bearing && camCoord.bearing !== 'centre';
   const turnedFrom = (r) => {
+    // Astra's own answer first (it left the picture's view coordinates empty in the 12.40 dry run, R180).
+    if (r.shotView) return r.shotView === 'reverse';
     if (!camKnown || !r.view?.from?.bearing || r.view.from.bearing === 'centre' || !r.view.lookAt || r.view.lookAt === r.view.from.bearing) return null;
     const a = scenePos(r.view.from); const b = scenePos({ bearing: r.view.lookAt, radius: 'far' });
     const pv = [b[0] - a[0], b[1] - a[1]];

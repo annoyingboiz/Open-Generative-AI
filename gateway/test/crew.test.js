@@ -324,4 +324,6 @@ test('8.12 universal method: a day interior and a day exterior get their plan; t
 test('Codex x120: a place tag written twice is repaired outside References', () => {
   const fixed = repairPlaceTag('Subject: the woman sits in the café from @image2.\nReferences: @image2 defines the café only as a place.\nScene: @image2 at evening, near @image20.', 'image2', 'the café');
   assert.equal(fixed, 'Subject: the woman sits in the café.\nReferences: @image2 defines the café only as a place.\nScene: the café at evening, near @image20.');
+  // Dialogue is never touched; a second tag on the References line goes; foo@image2 is not the tag (Codex x121).
+  assert.equal(repairPlaceTag('Subject: she says {look at @image2}.\nReferences: @image2 defines the café; @image2 again.\nScene: x@image2.', 'image2', 'the café'), 'Subject: she says {look at @image2}.\nReferences: @image2 defines the café; the café again.\nScene: x@image2.');
 });

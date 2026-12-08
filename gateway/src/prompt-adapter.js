@@ -22,12 +22,25 @@ const MAX_PROMPT = 12_000;
 // characters, the place, a wall for the left side — and names what it sees; the rest go by name and tag.
 const MAX_REF_IMAGES = 16;
 
-// Keeps a place tag only in the References line: elsewhere "X from/in/of @tag" → "X", a bare "@tag" → the place's name.
+// Keeps a place tag once: its first occurrence on a References line stays; elsewhere "X from/in/of @tag" → "X" and a
+// bare "@tag" → the place's name. Dialogue {…} and on-screen text 【…】 are never touched (Codex x121).
 export function repairPlaceTag(prompt, tag, placeName) {
   const tg = (String(tag).startsWith('@') ? String(tag) : `@${tag}`).replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+  const B = '(?<![\\p{L}\\p{N}_@])';
+  const A = '(?![\\p{L}\\p{N}_])';
+  let kept = false;
+  const fix = (seg) => seg.replace(new RegExp(`\\s+(?:from|in|of|on)\\s+${B}${tg}${A}`, 'giu'), '').replace(new RegExp(`${B}${tg}${A}`, 'giu'), placeName);
   return String(prompt).split('\n').map((line) => {
-    if (/^\s*references\s*:/i.test(line)) return line;
-    return line.replace(new RegExp(`\\s+(?:from|in|of|on)\\s+${tg}(?![\\p{L}\\p{N}_])`, 'giu'), '').replace(new RegExp(`${tg}(?![\\p{L}\\p{N}_])`, 'giu'), placeName);
+    const parts = line.split(/(\{[^}]*\}|【[^】]*】)/);
+    const isRef = /^\s*references\s*:/i.test(line);
+    return parts.map((seg, i) => {
+      if (i % 2) return seg;
+      if (isRef && !kept) {
+        const m = new RegExp(`${B}${tg}${A}`, 'iu').exec(seg);
+        if (m) { kept = true; return seg.slice(0, m.index + m[0].length) + fix(seg.slice(m.index + m[0].length)); }
+      }
+      return fix(seg);
+    }).join('');
   }).join('\n');
 }
 

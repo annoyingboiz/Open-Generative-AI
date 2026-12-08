@@ -505,7 +505,9 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   // 5. Writer view: words only; nothing out of frame; no room anchors.
   const offNames = items.filter((x) => x.state !== 'visible').map((x) => x.e.name.toLowerCase());
   const anchors = [...A.scene.entities.map((e) => e.anchor), ...A.scene.emitters.map((m) => m.anchor)].filter(Boolean).map((a) => a.toLowerCase());
-  const leak = (t) => { const s = String(t || '').toLowerCase(); return offNames.find((nm) => nm.length > 3 && s.includes(nm)) || quietNames.find((nm) => nm.length > 3 && s.includes(nm)) || anchors.find((a) => a.length > 4 && s.includes(a)) || null; };
+  // A quiet thing by its whole name ("lamplight" is not "the lamp"; "the bar" is found; Codex x121).
+  const wholeName = (s, nm) => { const w = nm.replace(/^(?:the|a|an) /, ''); return w.length > 1 && new RegExp(`(?<![\\p{L}\\p{N}])${esc(w)}(?:s|es)?(?![\\p{L}\\p{N}])`, 'iu').test(s); };
+  const leak = (t) => { const s = String(t || '').toLowerCase(); return offNames.find((nm) => nm.length > 3 && s.includes(nm)) || quietNames.find((nm) => wholeName(s, nm)) || anchors.find((a) => a.length > 4 && s.includes(a)) || null; };
   // What the subject stands, sits or leans on (the path, the floor, the table under the hands) is where she is, not a
   // thing named behind her (PARK v46, 8.12: the gravel path switched the wash off and the park came out sharp).
   const supportId = A.shot.supportEntityId || null;
@@ -700,7 +702,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
 export const EQUIPMENT = ['softbox', 'soft box', 'reflector', 'bounce card', 'bounce board', 'foamcore', 'foam board', 'polyboard', 'silk', 'scrim', 'diffusion frame', 'flag', 'cutter', 'negative fill', 'key light', 'fill light', 'rim light', 'lighting rig', 'led panel', 'fresnel', 'hmi', 'c-stand', 'beauty dish', 'barn doors', 'light stand'];
 const esc = (w) => w.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
 // A whole @tag only: @image2 is not @image20 or @image2_b (Codex x120).
-export const tagRe = (t, flags = 'giu') => new RegExp(`${esc((String(t).startsWith('@') ? String(t) : `@${t}`).toLowerCase())}(?![\\p{L}\\p{N}_])`, flags);
+export const tagRe = (t, flags = 'giu') => new RegExp(`(?<![\\p{L}\\p{N}_@])${esc((String(t).startsWith('@') ? String(t) : `@${t}`).toLowerCase())}(?![\\p{L}\\p{N}_])`, flags);
 export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   const errors = [];
   const text = String(prompt || '');
@@ -718,10 +720,10 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   // The place picture's tag exactly once, in its References line; afterwards the place by its name (Codex x119, x120).
   for (const t of resolved.check.placeTags || []) {
     const tg = String(t).startsWith('@') ? String(t) : `@${t}`;
-    const nTag = (lower.match(tagRe(tg)) || []).length;
-    const refLine = lower.split('\n').find((l) => /^\s*references\s*:/.test(l)) || '';
+    const nTag = (prose.match(tagRe(tg)) || []).length; // not in dialogue or on-screen text
+    const refLines = lower.split('\n').filter((l) => /^\s*references\s*:/.test(l));
     if (nTag > 1) errors.push(`place tag ${tg} is written ${nTag} times (once, in References)`);
-    else if (nTag === 1 && !tagRe(tg, 'iu').test(refLine)) errors.push(`place tag ${tg} is not in the References line`);
+    else if (nTag === 1 && !refLines.some((l) => tagRe(tg, 'iu').test(l))) errors.push(`place tag ${tg} is not in the References line`);
   }
   // The view's own content has to be there: the focus sentence, every layer, every visible source, most light results.
   const words = text.split(/\s+/).filter(Boolean).length;

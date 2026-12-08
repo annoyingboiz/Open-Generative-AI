@@ -566,8 +566,14 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     .sort((a, b) => KIND_RANK[a.e.kind] - KIND_RANK[b.e.kind] || mid(a.z) - mid(b.z));
   // One per side first, then the rest by rank (Codex x125); the distance from the chosen ones only.
   const chosen = [];
-  for (const x of backdropItems) if (chosen.length < 3 && !chosen.some((c) => c.e.name === x.e.name || SIDE[c.s.screenRegion] === SIDE[x.s.screenRegion])) chosen.push(x);
-  for (const x of backdropItems) if (chosen.length < 3 && !chosen.some((c) => c.e.name === x.e.name)) chosen.push(x);
+  const pool = backdropItems.some((x) => KIND_RANK[x.e.kind] === 0) ? backdropItems.filter((x) => KIND_RANK[x.e.kind] === 0) : backdropItems;
+  for (const x of pool) if (chosen.length < 3 && !chosen.some((c) => c.e.name === x.e.name || SIDE[c.s.screenRegion] === SIDE[x.s.screenRegion])) chosen.push(x);
+  for (const x of pool) if (chosen.length < 3 && !chosen.some((c) => c.e.name === x.e.name)) chosen.push(x);
+  // Big blocks only: architecture and landscape; a prop only when there is no block (12.68 dry run: "the shelf
+  // plants, the shelf cups" listed small things on one side).
+  const blocks = chosen.filter((x) => KIND_RANK[x.e.kind] === 0);
+  const picked = blocks.length ? blocks : chosen.slice(0, 1);
+  chosen.length = 0; chosen.push(...picked);
   const backdrop = chosen.map((x) => ({ name: x.e.name, where: SIDE[x.s.screenRegion] }));
   const nearest = chosen.length ? Math.min(...chosen.map((x) => x.z[0] - F)) / 1000 : null;
   const backdropView = backdrop.length ? { items: backdrop, distance: nearest == null ? null : nearest < 1 ? 'just behind' : nearest < 3 ? 'a few metres behind' : 'several metres behind' } : null;

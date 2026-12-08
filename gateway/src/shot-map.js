@@ -81,6 +81,13 @@ export const NAMED_WORDS = { strong: 'soft blurry shapes of their own colours; d
 // and steady-blur parts of the wash, never "dissolves" (it erased the named painting and doorway, 12.45).
 // Outside the wash a layer of the picture may have to stay readable (R45 counter): this shot's focus decides (Codex x116).
 export const PICTURE_DOF = "its own depth of field and edge sharpness (this shot's focus decides how sharp each part is)";
+// The place picture is a three-dimensional place, never a shot or a background plate (Codex x119: "is the background"
+// went with copies of the picture; the shot owns viewpoint, composition and sharpness). The writer names the place
+// before the job: "@image2 defines the café only as …".
+export const PLACE_JOB = "only as a three-dimensional place: its layout, architecture, materials and colours. It does not define a shot. The Camera, Framing and Focus below define the viewpoint, composition, depth of field and sharpness.";
+export const PLACE_JOB_TURNED = "only by its materials and colours; it does not define the layout or a shot. The Camera, Framing and Focus below define the viewpoint, composition, depth of field and sharpness.";
+export const PLACE_JOB_VIEW = "as a place and its view: its layout, architecture, materials and colours. The Focus below defines its depth of field and sharpness.";
+export const PIECE_JOB = "only by its shape, materials and colours. It does not define a shot; the Focus below defines its sharpness.";
 export const NAMED_FOCUS = 'lies beyond the focal plane, its details unreadable; the background blur stays the same through the whole shot';
 export const WASH_FOCUS = 'lies beyond the focal plane and dissolves into large, unreadable soft shapes with round bokeh; the background blur stays the same through the whole shot';
 // In front of the focus a heavy blur stays a thing: "melted… nothing readable" erased the man at the lens in both
@@ -498,12 +505,31 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const offNames = items.filter((x) => x.state !== 'visible').map((x) => x.e.name.toLowerCase());
   const anchors = [...A.scene.entities.map((e) => e.anchor), ...A.scene.emitters.map((m) => m.anchor)].filter(Boolean).map((a) => a.toLowerCase());
   const leak = (t) => { const s = String(t || '').toLowerCase(); return offNames.find((nm) => nm.length > 3 && s.includes(nm)) || anchors.find((a) => a.length > 4 && s.includes(a)) || null; };
+  // What the subject stands, sits or leans on (the path, the floor, the table under the hands) is where she is, not a
+  // thing named behind her (PARK v46, 8.12: the gravel path switched the wash off and the park came out sharp).
+  const supportId = A.shot.supportEntityId || null;
+  // A surface in contact with the subject counts too (the path she stands on came with a 12 m prior depth, v48).
+  const isSupport = (x) => (x.e.id === supportId && x.e.id !== framedId) || (x.e.kind === 'surface' && (x.e.sceneCoord?.radius === 'contact' || x.z[0] <= F * 1.15));
+  // A thing of the place picture the author did not name is never listed (Codex x119: a named counter went with copies
+  // of the picture, 68 % against 17 %; a list of the place's things rebuilds the picture, 12.56). The picture shows it
+  // anyway; the shot says the place as a whole. The subject's support and things in front of the focus stay.
+  const placeRefs = A.scene.references.filter((r) => r.role === 'place' || r.role === 'background-piece');
+  const authorWords = `${userText} ${A.facts.map((x) => `${x.original} ${x.normalized}`).join(' ')}`.toLowerCase();
+  const authorNames = (e) => ['user-text', 'task-lock'].includes(e.source) || [e.name, ...(e.names || [])].some((nm) => {
+    const raw = String(nm).toLowerCase().replace(/^(?:the|a|an) /, '').split(' ').pop();
+    const stems = [...new Set([raw, raw.replace(/(?<!s)s$/, ''), raw.replace(/ies$/, 'y'), raw.replace(/ves$/, 'f')])].filter((w) => w.length > 2);
+    return stems.some((w) => new RegExp(`\\b${w.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}`, 'i').test(authorWords));
+  });
+  const fromPicture = (e) => !!(e.refTag || (e.referenceTags || []).length || e.source === 'reference-observation' || placeRefs.some((r) => (r.entityIds || []).includes(e.id)));
+  const quiet = (x) => placeRefs.length > 0 && !mode.startsWith('deep') && x.z[1] >= F && fromPicture(x.e) && !authorNames(x.e) && !isSupport(x);
   const layers = [];
   for (const x of visible.slice().sort((a, b) => mid(a.z) - mid(b.z))) {
     if (x.e.id === framedId || x.e.id === targetId || emitterEntity.has(x.e.id)) continue;
     const front = x.z[1] < F;
+    // A quiet thing at the focus is not listed; behind the focus it is part of the place said by its colours.
+    if (quiet(x) && x.z[0] <= F) continue;
     const where = front ? 'in front of the focus, between it and the camera' : x.z[0] > F ? 'behind the focus' : 'at the focus';
-    const named = !front && x.s?.presence === 'required' && LEVEL_RANK[x.request] >= 3;
+    const named = !front && !quiet(x) && x.s?.presence === 'required' && LEVEL_RANK[x.request] >= 3;
     // With one focus plane only the focus target is called sharp; other things at the focus read clearly (12.44:
     // "the shirt and the cup are sharp" went with a sharper background).
     // A second target the author wants sharp (extraTargetIds, critical) keeps its word (Codex x112).
@@ -517,7 +543,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     // Only one the author wants seen (presence required), never a person Astra found on a place picture (Codex x111).
     const alive = front && ['person', 'animal'].includes(x.e.kind) && x.s?.presence === 'required';
     const extra = front ? { ...(x.s?.visiblePart ? { visiblePart: x.s.visiblePart } : {}), ...(shareWords(x.s?.frameShare) ? { share: shareWords(x.s.frameShare) } : {}), ...(x.s?.faceOrientation ? { facing: x.s.faceOrientation } : {}), ...(alive ? { alive: true } : {}) } : {};
-    const byColour = !front && !named && x.z[0] > F && LEVEL_RANK[x.request] >= 3;
+    const byColour = !front && !named && x.z[0] > F && (LEVEL_RANK[x.request] >= 3 || quiet(x));
     const last = layers[layers.length - 1];
     // Merged only with the same place in the frame (a wash is one wash wherever it is) and nothing of its own.
     const sameSpot = byColour ? last?.byColour : (last?.region || null) === (x.s?.screenRegion || null);
@@ -528,6 +554,8 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   for (const m of A.scene.emitters) {
     const x = m.entityId ? byItem.get(m.entityId) : null;
     if (!x || x.state !== 'visible') continue;
+    // A lamp of the place picture behind the focus is not placed in the frame (a guard may still allow it to glow).
+    if (quiet(x) && x.z[0] > F) continue;
     const big = ['area', 'extended'].includes(m.size);
     visibleEmitters.push({ name: x.e.name, region: x.s?.screenRegion || null, where: x.z[1] < F ? 'in front of the focus' : x.z[0] > F ? 'behind the focus' : 'at the focus', looks: m.state === 'off' ? 'switched off, not glowing' : (big ? EMITTER_WORDS.area : EMITTER_WORDS.small)[x.request || 'sharp'] });
   }
@@ -536,12 +564,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const behind = visible.filter((x) => x.z[0] > F && x.request && !emitterEntity.has(x.e.id)).map((x) => x.request);
   const allStrong = behind.length && behind.every((r) => LEVEL_RANK[r] >= 3);
   // Things the author named behind the focus stay recognisable shapes: "everything dissolves" would erase them (R180).
-  // What the subject stands, sits or leans on (the path, the floor, the table under the hands) is where she is, not a
-  // thing named behind her (PARK v46, 8.12: the gravel path switched the wash off and the park came out sharp).
-  const supportId = A.shot.supportEntityId || null;
-  // A surface in contact with the subject counts too (the path she stands on came with a 12 m prior depth, v48).
-  const isSupport = (x) => (x.e.id === supportId && x.e.id !== framedId) || (x.e.kind === 'surface' && (x.e.sceneCoord?.radius === 'contact' || x.z[0] <= F * 1.15));
-  const namedBehind = visible.some((x) => x.z[0] > F && x.s?.presence === 'required' && !emitterEntity.has(x.e.id) && !isSupport(x));
+  const namedBehind = visible.some((x) => x.z[0] > F && x.s?.presence === 'required' && !emitterEntity.has(x.e.id) && !isSupport(x) && !quiet(x));
   // A visible light behind that stays readable would contradict 'everything behind … details unreadable' (Codex x116).
   const lightsBehindSoft = visible.filter((x) => x.z[0] > F && x.request && emitterEntity.has(x.e.id)).every((x) => LEVEL_RANK[x.request] >= 3);
   let focusSentence;
@@ -601,20 +624,15 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
         ex.add('its layout');
         if (rev) ex.add('what its own camera sees');
       }
-      // The place behind a soft background, seen the way its picture was taken: the picture is the out-of-focus
-      // background, never a list of its things (a list drew them sharp: 3.7 px against 6.7 px, place kept 3/3, 12.44).
-      // One wording for any place (no place names from the model: the same sentence everywhere, 8.12).
-      if (!rev && washPlace(r)) {
-        // The writer names what the picture is from the scene ("the café", "the oak tree"); the job after the colon is fixed.
-        // The picture's own depth of field is excluded in so many words (ByteDance: an environment picture defines its
-        // depth of field; 12.47).
-        // The author asked for the picture's view or layout: its viewpoint and composition are not refused (Codex x114).
-        const keepsView = authorAsks(r.tag);
-        const job = r.role === 'place'
-          ? `it keeps its layout, materials and colours, but in this shot it is the out-of-focus background. Do not take its ${keepsView ? '' : 'camera viewpoint, composition, '}depth of field or edge sharpness; re-render it behind the focal plane.`
-          : 'it keeps its shape, materials and colours, but in this shot it is out of focus. Do not take its depth of field or edge sharpness; re-render it behind the focal plane.';
-        return { tag: r.tag, role: r.role, asBackground: `${job}${userTimeOrLight ? ' Its light and time of day come from this shot.' : ''}`, asBackgroundJob: job, ...(r.placement ? { placement: r.placement } : {}) };
+      // A place picture is always a three-dimensional place, never the background of this shot and never a shot
+      // (Codex x119, 8.12; the earlier "in this shot it is the out-of-focus background" went with copies, 12.44–12.59).
+      // The writer names the place before the job ("@image2 defines the café only as …"), then calls it by that name.
+      // A reverse keeps only materials and colours (12.40); the author's own view or layout is never refused (Codex x114).
+      if (r.role === 'place') {
+        const job = authorAsks(r.tag) ? PLACE_JOB_VIEW : rev ? PLACE_JOB_TURNED : PLACE_JOB;
+        return { tag: r.tag, role: r.role, placeJob: `${job}${userTimeOrLight ? ' Light and time of day come from this shot.' : ''}`, placeJobCore: job };
       }
+      if (washPlace(r)) return { tag: r.tag, role: r.role, placeJob: `${PIECE_JOB}${userTimeOrLight ? ' Light and time of day come from this shot.' : ''}`, placeJobCore: PIECE_JOB, ...(r.placement ? { placement: r.placement } : {}) };
       return { tag: r.tag, role: r.role, contributes, excludes: [...ex], ...(r.placement ? { placement: r.placement } : {}) };
     }
     return { tag: r.tag, role: r.role, contributes: r.contributes, excludes: r.excludes };
@@ -624,7 +642,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     const x = c.src?.entityId ? byItem.get(c.src.entityId) : null;
     const results = c.targetResults.map((t) => t.effect).filter((r) => { const l = leak(r); if (l) warnings.push({ id: 'leak', note: `A light result named something out of frame (${l}); dropped.` }); return !l; });
     if (!results.length) continue;
-    lightingResults.push({ direction: c.frameDirection, hardness: c.hardness || c.src?.hardness || null, colour: c.colour || c.src?.colour || null, ...(x?.state === 'visible' ? { from: x.e.name } : {}), results });
+    lightingResults.push({ direction: c.frameDirection, hardness: c.hardness || c.src?.hardness || null, colour: c.colour || c.src?.colour || null, ...(x?.state === 'visible' && !(quiet(x) && x.z[0] > F) ? { from: x.e.name } : {}), results });
   }
   const factsFor = (blocks) => A.facts.filter((x) => blocks.includes(x.block)).map((x) => (x.verbatim ? x.original : x.normalized || x.original));
   // Perspective in words when the focal length was chosen (text or panel), Seedance only (controls 4.12: the words
@@ -636,10 +654,14 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const moving = look.move && look.move !== 'static';
   const pKey = family === 'seedance' && chosenFocal && !typedShot && !panelShot && !moving ? perspectiveOf(chosenFocal) : null;
   const perspective = pKey ? (person ? SEEDANCE_PERSPECTIVE[pKey] : SEEDANCE_PERSPECTIVE[pKey].replace(/\s*Faces and hands keep natural proportions\.$/, '')) : null;
+  // Where the sun comes from as the camera sees it (day schemes: a sun from behind gives the edge of light; 12.59).
+  const sun = A.scene.emitters.find((m) => m.state === 'on' && /\bsun(?:light)?\b/i.test(m.kind || ''));
+  const sunRel = sun ? frameDirection(sun.sceneCoord, camCoord, { subject: framed.sceneCoord, mode: sun.coordMode }).rel : null;
+  const sunFrom = sunRel == null ? null : Math.abs(sunRel) < 67.5 ? 'behind' : Math.abs(sunRel) < 112.5 ? 'side' : 'front';
   const writerView = {
     version: 'writer-view/2', modelFamily: family,
-    subject: factsFor(['subject']), action: factsFor(['action', 'dialogue']), references,
-    place: { type: A.scene.environment.placeType, insideOutside: A.scene.environment.insideOutside, timeOfDay: A.scene.environment.timeOfDay, weather: A.scene.environment.weather },
+    subject: factsFor(['subject']), action: factsFor(['action', 'dialogue']), references: references.map(({ placeJobCore, ...x }) => x),
+    place: { type: A.scene.environment.placeType, insideOutside: A.scene.environment.insideOutside, timeOfDay: A.scene.environment.timeOfDay, weather: A.scene.environment.weather, ...(sunFrom ? { sunFrom } : {}) },
     sceneFacts: factsFor(['scene']),
     // The author's own light, framing and camera words: written even when the light plan failed (Codex x105).
     authorLight: factsFor(['light']), authorFraming: factsFor(['framing', 'camera', 'focus']),
@@ -658,7 +680,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   return {
     status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: P.lightScheme,
     check: { facts: A.facts.filter((x) => x.required), allFacts: A.facts, offNames, anchors, focusSentence, ...(perspective ? { perspective } : {}),
-      layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.asBackgroundJob).map((x) => x.asBackgroundJob), emitterNames: visibleEmitters.map((e) => e.name), lightResults: lightingResults.flatMap((l) => l.results) },
+      layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.placeJobCore).map((x) => x.placeJobCore), placeTags: references.filter((x) => x.placeJobCore).map((x) => x.tag), emitterNames: visibleEmitters.map((e) => e.name), lightResults: lightingResults.flatMap((l) => l.results) },
     debug: { f, n, crop, shot, framed: framedId, target: targetId, F: Math.round(F), D: Math.round(D), scale, mode, hfov: Math.round(hfov),
       items: items.map((x) => ({ id: x.e.id, z: x.z.map(Math.round), zSource: x.zSource, state: x.state, level: x.level, request: x.request, mixed: x.mixed })),
       contributions: contributions.map((c) => ({ id: c.id, kind: c.kind, dir: c.frameDirection })) },
@@ -682,6 +704,12 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   for (const nm of resolved.check.offNames) if (nm.length > 3 && prose.includes(nm) && !authorText.includes(nm.replace(/^the /, ''))) errors.push(`"${nm}" is out of frame`);
   const lower = text.toLowerCase();
   for (const t of tags) if (!lower.includes(`@${t}`.toLowerCase())) errors.push(`tag @${t} missing`);
+  // The place picture's tag once, in its References line; afterwards the place by its name (Codex x119).
+  for (const t of resolved.check.placeTags || []) {
+    const tg = String(t).startsWith('@') ? String(t) : `@${t}`;
+    const nTag = (lower.match(new RegExp(`${esc(tg.toLowerCase())}(?![\\p{L}\\p{N}])`, 'gu')) || []).length;
+    if (nTag > 1) errors.push(`the place tag ${tg} is written ${nTag} times (once, in References)`);
+  }
   // The view's own content has to be there: the focus sentence, every layer, every visible source, most light results.
   const words = text.split(/\s+/).filter(Boolean).length;
   if (words < 50 || words > 330) errors.push(`length ${words} words (about 120–220)`);

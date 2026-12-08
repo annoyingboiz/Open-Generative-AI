@@ -21,10 +21,10 @@ function writeFromView(view) {
   const lines = [
     `Subject: ${v.subject.join(' ')}`,
     `Action: ${v.action.map((a) => (/^[^a-z]*[А-я]/.test(a) ? `{${a}}` : a)).join(' ')}`,
-    ...v.references.filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => (r.asBackground ? `References: ${r.tag} is the place: ${r.asBackground}` : `References: ${r.tag} is the place: it gives the ${r.contributes.join(' and ')}, not ${r.excludes.join(' or ')}.`)),
+    ...v.references.filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => (r.placeJob ? `References: ${r.tag} defines the café ${r.placeJob}` : `References: ${r.tag} is the place: it gives the ${r.contributes.join(' and ')}, not ${r.excludes.join(' or ')}.`)),
     `Scene: an evening café. ${(v.surfaces || []).join('. ')}`,
-    `Framing: ${v.frame.edges || ''} ${v.frame.perspective || ''} ${v.layers.filter((l) => !(v.lowKey && l.byColour)).map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${v.lowKey ? `${v.lowKey.background} ${v.lowKey.guard || ''}` : ''} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
-    `Style: ${v.authorLight.join(' ')} ${v.lightingResults.map((l) => `Light ${l.direction}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour && !v.lowKey ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.contrast, v.colour.shadows, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''} ${v.exposure || ''} ${v.lowKey ? v.lowKey.grade : ''}`,
+    `Framing: ${v.frame.edges || ''} ${v.frame.perspective || ''} ${v.layers.filter((l) => !(v.lightPlan?.replacesLayer && l.byColour)).map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${v.lightPlan ? `${v.lightPlan.background} ${v.lightPlan.guard || ''}` : ''} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
+    `Style: ${v.authorLight.join(' ')} ${v.lightingResults.map((l) => `Light ${l.direction}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour && !v.lightPlan ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.contrast, v.colour.shadows, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''} ${v.exposure || ''} ${v.lightPlan ? v.lightPlan.grade : ''}`,
     'Camera: Locked-off camera, eye-level, straight-on front view.',
   ];
   return JSON.stringify({ prompt: lines.join('\n'), changes: ['crew'] });
@@ -233,7 +233,9 @@ test('default (Denis 7.12: nothing before the button): no survey step, the direc
 test('8.12: shadows, highlights and the exposure check reach the writer; a line naming a hidden thing does not; the format reaches the brief; chosen focal → perspective words', async () => {
   const c1 = C1(); c1.audit.exposure = { status: 'use', result: 'the sunlit linen shirt keeps its folds; skin keeps its colour' };
   const day = (d) => ({ ...d, scene: { ...d.scene, environment: { ...d.scene.environment, timeOfDay: 'day' } } });
-  const llm = crewLlm(ANSWERS({ 'crew-director': day(DIRECTOR()), 'crew-light': c1, 'crew-colour': C4({ blacks: 'shaded wood stays deep brown, still readable', highlights: 'the bright window beyond the frame clips softly' }) }));
+  // A place neither inside nor outside: no light plan, so the colourist's own lines reach the writer.
+  const mixed = (d) => { const x = day(d); x.scene.environment.insideOutside = 'mixed'; return x; };
+  const llm = crewLlm(ANSWERS({ 'crew-director': mixed(DIRECTOR()), 'crew-light': c1, 'crew-colour': C4({ blacks: 'shaded wood stays deep brown, still readable', highlights: 'the bright window beyond the frame clips softly' }) }));
   const off = await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY({ debug: true, context: { ...BODY().context, aspect: '9:16' } }));
   const view = off.shotMap.raw.writerView;
   assert.equal(view.colour.shadows, 'shaded wood stays deep brown, still readable');
@@ -273,14 +275,14 @@ const SEEN = (d) => ({ ...d, scene: { ...d.scene, emitters: d.scene.emitters.map
 test('12.58: an evening interior gets the low key — background by its light, the own sources may glow with no place, deep blacks; a day scene does not', async () => {
   // A source Astra only supposed is never named in the guard: no guard, no low key.
   const none = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS()) }).adapt({ id: 1 }, BODY({ debug: true }));
-  assert.equal(none.shotMap.raw.writerView.lowKey, undefined);
+  assert.equal(none.shotMap.raw.writerView.lightPlan, undefined);
   const llm = crewLlm(ANSWERS({ 'crew-director': SEEN(DIRECTOR()) }));
   const r = await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY({ debug: true }));
   const v = r.shotMap.raw.writerView;
-  assert.ok(v.lowKey, 'evening café → low key');
-  assert.match(v.lowKey.background, /^Behind the woman the café falls darker than her face: its light fades from a faint warm patch behind her shoulder into near-black edges\.$/);
-  assert.match(v.lowKey.grade, /^Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail/);
-  if (v.lowKey.guard) assert.match(v.lowKey.guard, /^Only the café's (?:own )?.+ may glow in the frame; no other light source\.$/);
+  assert.equal(v.lightPlan?.scheme, 'night-interior', 'evening café → low key');
+  assert.match(v.lightPlan.background, /^Behind the woman the café falls darker than her face: its light fades from a faint warm patch behind her shoulder into near-black edges\.$/);
+  assert.match(v.lightPlan.grade, /^Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail/);
+  assert.match(v.lightPlan.guard, /^Only the café's (?:own )?.+ may glow in the frame; no other light source is visible in the frame\.$/);
   assert.ok(!v.visibleEmitters.some((e) => e.where === 'behind the focus'), 'no placed source behind the focus');
   assert.equal(v.colour?.shadows, undefined);
   assert.equal(v.exposure, undefined);
@@ -288,5 +290,26 @@ test('12.58: an evening interior gets the low key — background by its light, t
   // The author asks for a bright look: no low key (Codex x118).
   const llm2 = crewLlm(ANSWERS({ 'crew-director': { ...SEEN(DIRECTOR()), authorFacts: [...DIRECTOR().authorFacts, { id: 'u7', block: 'light', original: 'bright high-key light', normalized: 'Bright high-key light.' }] } }));
   const r2 = await createPromptAdapter({ crewSurveys: true, llm: llm2 }).adapt({ id: 1 }, BODY({ debug: true, prompt: `${PROMPT} Bright high-key light.` }));
-  assert.equal(r2.shotMap.raw.writerView.lowKey, undefined);
+  assert.equal(r2.shotMap.raw.writerView.lightPlan, undefined);
+  // A street at night with its lamps: the same plan outside.
+  const street = SEEN(DIRECTOR()); street.scene = { ...street.scene, environment: { ...street.scene.environment, insideOutside: 'exterior', placeType: 'street' } };
+  const r4 = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': street })) }).adapt({ id: 1 }, BODY({ debug: true }));
+  assert.equal(r4.shotMap.raw.writerView.lightPlan?.scheme, 'night-exterior');
+  assert.match(r4.shotMap.raw.writerView.lightPlan.guard, /no other light source is visible in the frame\.$/);
+});
+
+test('8.12 universal method: a day interior and a day exterior get their plan; the colourist sentence replaces the darkest/brightest line', async () => {
+  const day = (d, io) => ({ ...d, scene: { ...d.scene, environment: { ...d.scene.environment, timeOfDay: 'day', insideOutside: io } } });
+  const r = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': day(DIRECTOR(), 'interior') })) }).adapt({ id: 1 }, BODY({ debug: true }));
+  const v = r.shotMap.raw.writerView;
+  assert.equal(v.lightPlan.scheme, 'day-interior');
+  assert.equal(v.lightPlan.guard, undefined, 'no guard by day');
+  assert.match(v.lightPlan.background, /^Behind the woman the café sits a little darker than her face/);
+  assert.equal(v.colour?.shadows, undefined);
+  const ext = day(DIRECTOR(), 'exterior'); ext.scene.environment.placeType = 'park';
+  const r2 = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': ext })) }).adapt({ id: 1 }, BODY({ debug: true }));
+  assert.equal(r2.shotMap.raw.writerView.lightPlan.scheme, 'day-exterior');
+  const ov = day(DIRECTOR(), 'exterior'); ov.scene.environment.weather = 'overcast';
+  const r3 = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': ov })) }).adapt({ id: 1 }, BODY({ debug: true }));
+  assert.equal(r3.shotMap.raw.writerView.lightPlan.scheme, 'overcast');
 });

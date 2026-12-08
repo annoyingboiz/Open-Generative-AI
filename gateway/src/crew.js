@@ -374,9 +374,10 @@ export function lowKeyPlan(v, analysis, { authorText = '' } = {}) {
   if (!night || env.insideOutside !== 'interior' || v.focus?.mode === 'deep') return null;
   // The author asked for a bright or filled look: their words win (Codex x118).
   if (/\b(?:high[- ]key|bright(?:ly)? lit|brightly|airy|evenly lit|well[- ]lit|soft fill|fill light|flat light)\b/i.test(authorText)) return null;
-  // Only when everything behind the focus is said by its colours (a named readable part would contradict it).
+  // Something must stand behind the focus. A readable part behind (Astra's depth varies: v50 made the shelves
+  // "slightly soft") does not contradict the sentence — it says the light, not the sharpness.
   const behind = (v.layers || []).filter((l) => l.where === 'behind the focus' || l.byColour);
-  if (!behind.length || behind.some((l) => !l.byColour)) return null;
+  if (!behind.length) return null;
   const placeRaw = String(env.placeType || '').trim().replace(/^(?:the|a|an) /i, '');
   if (!placeRaw) return null;
   const place = singular(placeRaw.toLowerCase()) === placeRaw.toLowerCase() ? placeRaw : placeRaw.replace(/s$/i, '');

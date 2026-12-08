@@ -530,12 +530,14 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const surface = targetId === A.shot.focus.chosenTargetId && A.shot.focus.targetSurfaceId ? `, especially the ${A.shot.focus.targetSurfaceId}` : '';
   const behind = visible.filter((x) => x.z[0] > F && x.request && !emitterEntity.has(x.e.id)).map((x) => x.request);
   const allStrong = behind.length && behind.every((r) => LEVEL_RANK[r] >= 3);
+  // Things the author named behind the focus stay recognisable shapes: "everything dissolves" would erase them (R180).
+  const namedBehind = visible.some((x) => x.z[0] > F && x.s?.presence === 'required' && !emitterEntity.has(x.e.id));
   let focusSentence;
   if (mode === 'deep') {
     const names = [...new Set(deepEnds.map((x) => x.e.name).concat(targetName))];
     focusSentence = `Deep focus: ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]} all stay sharp.`;
   } else if (mode === 'deep-partial') focusSentence = `Focus holds ${targetName}; the nearest and farthest things are only slightly soft.`;
-  else if (n) focusSentence = `${n <= 2 ? 'Aperture wide open, thin focus' : n <= 4 ? 'Shallow focus' : 'Natural depth of field'}: ${targetName} is sharp${surface}${allStrong ? `; everything behind ${targetName} ${WASH_FOCUS}` : ''}.`;
+  else if (n) focusSentence = `${n <= 2 ? 'Aperture wide open, thin focus' : n <= 4 ? 'Shallow focus' : 'Natural depth of field'}: ${targetName} is sharp${surface}${allStrong ? (namedBehind ? '; background details unreadable' : `; everything behind ${targetName} ${WASH_FOCUS}`) : ''}.`;
   else focusSentence = `${targetName[0].toUpperCase()}${targetName.slice(1)} is in sharp focus${surface}.`;
   const userTimeOrLight = A.facts.some((x) => x.block === 'light') || /\b(?:night|evening|dusk|dawn|morning|noon|midday|afternoon|sunset|sunrise|golden hour)\b/i.test(userText);
   // The camera looks at the place from the other side of its picture (a reverse): more than 110° between the views.

@@ -564,14 +564,12 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const backdropItems = mode.startsWith('deep') ? [] : visible
     .filter((x) => x.e.id !== framedId && x.e.id !== targetId && !emitterEntity.has(x.e.id) && x.z[0] > F && SIDE[x.s?.screenRegion] && x.e.kind in KIND_RANK && !namedLayer.has(x.e.name) && !isSupport(x) && (fromPicture(x.e) || authorNames(x.e)) && !/\b(?:lamps?|pendants?|bulbs?|candles?|sconces?|lanterns?|chandeliers?)\b/i.test(x.e.name))
     .sort((a, b) => KIND_RANK[a.e.kind] - KIND_RANK[b.e.kind] || mid(a.z) - mid(b.z));
-  const backdrop = [];
-  for (const x of backdropItems) {
-    const where = SIDE[x.s.screenRegion];
-    if (backdrop.length >= 3 || backdrop.some((b) => b.name === x.e.name)) continue;
-    if (backdrop.filter((b) => b.where === where).length >= 1 && backdropItems.some((y) => SIDE[y.s.screenRegion] !== where && !backdrop.some((b) => b.name === y.e.name))) continue;
-    backdrop.push({ name: x.e.name, where });
-  }
-  const nearest = backdropItems.length ? Math.min(...backdropItems.map((x) => x.z[0] - F)) / 1000 : null;
+  // One per side first, then the rest by rank (Codex x125); the distance from the chosen ones only.
+  const chosen = [];
+  for (const x of backdropItems) if (chosen.length < 3 && !chosen.some((c) => c.e.name === x.e.name || SIDE[c.s.screenRegion] === SIDE[x.s.screenRegion])) chosen.push(x);
+  for (const x of backdropItems) if (chosen.length < 3 && !chosen.some((c) => c.e.name === x.e.name)) chosen.push(x);
+  const backdrop = chosen.map((x) => ({ name: x.e.name, where: SIDE[x.s.screenRegion] }));
+  const nearest = chosen.length ? Math.min(...chosen.map((x) => x.z[0] - F)) / 1000 : null;
   const backdropView = backdrop.length ? { items: backdrop, distance: nearest == null ? null : nearest < 1 ? 'just behind' : nearest < 3 ? 'a few metres behind' : 'several metres behind' } : null;
   const visibleEmitters = [];
   for (const m of A.scene.emitters) {

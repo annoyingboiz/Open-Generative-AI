@@ -255,3 +255,14 @@ test('8.12: shadows, highlights and the exposure check reach the writer; a line 
   assert.equal(dry.shotMap.raw.writerView.colour.highlights, undefined);
   assert.ok(dry.shotMap.crew.dropped.some((d) => /atmosphere the scene does not have/.test(d.why)));
 });
+
+test('8.12: a thing behind the camera is a place, not a negative: its light may be written from behind the camera', () => {
+  const a = normalizeAnalysis({ ...structuredClone(DIRECTOR()), authorFacts: [...DIRECTOR().authorFacts, { id: 'u10', block: 'scene', original: 'The tall windows are now behind the camera, out of frame.', normalized: 'The tall windows are behind the camera, out of frame.' }] });
+  const d = normalizeDirector({ ...DIRECTOR(), factPolarity: [{ factId: 'u10', polarity: 'negative' }] }, a);
+  assert.equal(a.facts.find((f) => f.id === 'u10').polarity, 'positive');
+  assert.ok(d);
+  // An explicit "no" stays negative.
+  const b = normalizeAnalysis({ ...structuredClone(DIRECTOR()), authorFacts: [...DIRECTOR().authorFacts, { id: 'u11', block: 'scene', original: 'no windows behind the camera', normalized: 'No windows behind the camera.' }] });
+  normalizeDirector({ ...DIRECTOR(), factPolarity: [{ factId: 'u11', polarity: 'negative' }] }, b);
+  assert.equal(b.facts.find((f) => f.id === 'u11').polarity, 'negative');
+});

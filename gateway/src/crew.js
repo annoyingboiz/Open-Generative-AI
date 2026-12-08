@@ -136,7 +136,10 @@ export function normalizeDirector(raw, analysis, { surveys = [], crewHits = [] }
   for (const f of facts) {
     const want = (Array.isArray(r.factPolarity) ? r.factPolarity : []).find((x) => x?.factId === f.id)?.polarity;
     const neg = negativesOf(f);
-    f.polarity = want === 'negative' || (!want && (neg.words.length || neg.empty)) ? 'negative' : 'positive';
+    // "The windows are behind the camera, out of frame" says where a thing is, not that it is absent: its light may
+    // still be written "from behind the camera" (R180 dry run v46, 8.12). Only an explicit no/without makes it negative.
+    const placeOnly = /\b(?:behind the camera|out of (?:the )?(?:frame|shot|view)|off[- ]?(?:frame|screen))\b/i.test(`${f.original} ${f.normalized}`) && !neg.words.length && !neg.empty;
+    f.polarity = !placeOnly && (want === 'negative' || (!want && (neg.words.length || neg.empty))) ? 'negative' : 'positive';
     f.neg = neg;
   }
   // Crew words: code finds them; the pass resolves the ambiguous ones (a butterfly frame vs butterfly lighting).

@@ -218,6 +218,8 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   // What she stands or sits on is not a thing named behind her (PARK v46, 8.12).
   const sup = structuredClone(req); sup.shot.supportEntityId = 'shelves';
   assert.match(run(sup).check.focusSentence, /dissolves into large, unreadable soft shapes/);
+  const con = structuredClone(req); const sh = con.scene.entities.find((e) => e.id === 'shelves'); sh.kind = 'surface'; sh.sceneCoord = { bearing: 'centre', radius: 'contact', elevation: 'low' };
+  assert.match(run(con).check.focusSentence, /dissolves into large, unreadable soft shapes/);
   assert.equal(r.writerView.frame.turned, undefined);
   // A man at the lens: alive, his visible part and his share of the frame; never merged with the table.
   const a = cafe();

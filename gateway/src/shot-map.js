@@ -539,7 +539,8 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   // What the subject stands, sits or leans on (the path, the floor, the table under the hands) is where she is, not a
   // thing named behind her (PARK v46, 8.12: the gravel path switched the wash off and the park came out sharp).
   const supportId = A.shot.supportEntityId || null;
-  const isSupport = (x) => x.e.id === supportId || (x.e.kind === 'surface' && x.z[0] <= F * 1.15);
+  // A surface in contact with the subject counts too (the path she stands on came with a 12 m prior depth, v48).
+  const isSupport = (x) => (x.e.id === supportId && x.e.id !== framedId) || (x.e.kind === 'surface' && (x.e.sceneCoord?.radius === 'contact' || x.z[0] <= F * 1.15));
   const namedBehind = visible.some((x) => x.z[0] > F && x.s?.presence === 'required' && !emitterEntity.has(x.e.id) && !isSupport(x));
   // A visible light behind that stays readable would contradict 'everything behind … details unreadable' (Codex x116).
   const lightsBehindSoft = visible.filter((x) => x.z[0] > F && x.request && emitterEntity.has(x.e.id)).every((x) => LEVEL_RANK[x.request] >= 3);

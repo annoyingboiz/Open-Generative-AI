@@ -74,7 +74,7 @@ test('the café: Auto focal by shot, every layer its own level, the lamp a disc 
   assert.ok(wv.lightingResults.some((l) => l.from === 'the pendant lamp' && /behind the subject/.test(l.direction)));
   assert.ok(wv.lightingResults.some((l) => /frame left/.test(l.direction) && !l.from), 'the window out of frame lights from frame left, unnamed');
   assert.doesNotMatch(JSON.stringify(wv), /over the counter|arched window|\d+ ?mm|f\/\d/);
-  assert.match(wv.references.find((x) => x.tag === '@image2').asBackground, /^it keeps its layout, materials and colours, but in this shot it is the out-of-focus background; its light and time of day come from this shot$/, '12.44: a soft background seen as the picture is the out-of-focus background');
+  assert.match(wv.references.find((x) => x.tag === '@image2').asBackground, /^it keeps its layout, materials and colours, but in this shot it is the out-of-focus background\. Do not take its camera viewpoint, composition, depth of field or edge sharpness; re-render it behind the focal plane\. Its light and time of day come from this shot\.$/, '12.44: a soft background seen as the picture is the out-of-focus background');
   assert.equal(r.sceneMap.emitters.find((m) => m.id === 'lamp').anchor, 'over the counter');
 });
 
@@ -136,7 +136,7 @@ test('a broken analysis is refused; a missing plan gives the reduced plan (autho
 
 const goodFor = (r) => {
   const v = r.writerView;
-  return ['Subject: The woman from @image1 wears a light linen shirt.', 'Action: She sips her coffee. {Ещё кофе?}', (v.references.find((x) => x.asBackground) ? `References: @image2 is the place: ${v.references.find((x) => x.asBackground).asBackground}.` : 'References: @image2 is the place: it gives the layout and materials, not its people or camera angle.'),
+  return ['Subject: The woman from @image1 wears a light linen shirt.', 'Action: She sips her coffee. {Ещё кофе?}', (v.references.find((x) => x.asBackground) ? `References: @image2 is the place: ${v.references.find((x) => x.asBackground).asBackground}` : 'References: @image2 is the place: it gives the layout and materials, not its people or camera angle.'),
     'Scene: an evening café.', `Framing: ${v.frame.edges} ${v.layers.map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
     `Style: ${v.lightingResults.map((l) => `Light ${l.direction}: ${l.results.join('; ')}.`).join(' ')}`, 'Camera: Locked-off camera, eye-level, straight-on front view.'].join('\n');
 };
@@ -194,7 +194,7 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   let r = run();
   const shelves = r.writerView.layers.find((l) => l.names.includes('the wall shelves'));
   assert.equal(shelves.byColour, true);
-  assert.match(shelves.looks, /smooth wash/);
+  assert.match(shelves.looks, /beyond the focal plane .* round bokeh/);
   assert.equal(r.writerView.layers[0].looks, 'out of focus, a soft shape of its own colours', 'the table at the lens stays a thing');
   assert.ok(!r.check.layerNames.includes('the wall shelves'), 'a wash is not checked by the names of its things');
   const place = r.writerView.references.find((x) => x.tag === '@image2');
@@ -205,7 +205,7 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   multi.scene.references.push({ tag: '@image3', role: 'place' }, { tag: '@image4', role: 'background-piece', placement: 'the wall behind her' });
   const refs = run(multi).writerView.references;
   assert.ok(refs.find((x) => x.tag === '@image3').asBackground);
-  assert.equal(refs.find((x) => x.tag === '@image4').asBackground, 'it keeps its shape, materials and colours, but in this shot it is out of focus; its light and time of day come from this shot');
+  assert.equal(refs.find((x) => x.tag === '@image4').asBackground, 'it keeps its shape, materials and colours, but in this shot it is out of focus. Do not take its depth of field or edge sharpness; re-render it behind the focal plane. Its light and time of day come from this shot.');
   // Shelves the author asked for stay named, soft, never a wash.
   const req = cafe(); req.shot.entities.find((x) => x.entityId === 'shelves').presence = 'required';
   const sh2 = run(req).writerView.layers.find((l) => l.names.includes('the wall shelves'));

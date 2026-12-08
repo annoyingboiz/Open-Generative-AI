@@ -21,7 +21,7 @@ function writeFromView(view) {
   const lines = [
     `Subject: ${v.subject.join(' ')}`,
     `Action: ${v.action.map((a) => (/^[^a-z]*[А-я]/.test(a) ? `{${a}}` : a)).join(' ')}`,
-    ...v.references.filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => (r.asBackground ? `References: ${r.tag} is the place: ${r.asBackground}.` : `References: ${r.tag} is the place: it gives the ${r.contributes.join(' and ')}, not ${r.excludes.join(' or ')}.`)),
+    ...v.references.filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => (r.asBackground ? `References: ${r.tag} is the place: ${r.asBackground}` : `References: ${r.tag} is the place: it gives the ${r.contributes.join(' and ')}, not ${r.excludes.join(' or ')}.`)),
     `Scene: an evening café. ${(v.surfaces || []).join('. ')}`,
     `Framing: ${v.frame.edges || ''} ${v.layers.map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
     `Style: ${v.authorLight.join(' ')} ${v.lightingResults.map((l) => `Light ${l.direction}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.curve, v.colour.blacks, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''}`,

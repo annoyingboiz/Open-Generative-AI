@@ -67,8 +67,10 @@ export const LAYER_WORDS = {
   soft: 'clearly soft: the larger shapes still read, small details do not',
   // Behind the focus a heavy blur is a wash of colour, not a list of things: naming the shelves, plants and cups made
   // Seedance draw them (edge 3.9 px against 7 px physics); "a smooth wash" gave 7.3–7.9 px (12.40, café A).
-  strong: 'a smooth wash of their own colours; no edges or small shapes can be made out',
-  dissolved: 'a smooth wash of their own colours; no shapes or edges can be made out',
+  // Then "beyond the focal plane … round bokeh; the blur stays the same" with the picture's depth of field excluded:
+  // 8.3 · 6.3 · 6.1 px against 3.6 · 4.0 · 5.7, place kept (12.47).
+  strong: 'lies beyond the focal plane and dissolves into large, unreadable soft shapes of their own colours with round bokeh; the background blur stays the same through the whole shot',
+  dissolved: 'lies beyond the focal plane and dissolves into large, unreadable soft shapes of their own colours with round bokeh; the background blur stays the same through the whole shot',
 };
 // What the author named behind the focus stays named under a heavy blur: a wash swallowed the painting and the
 // doorway of the reverse (12.41, R180).
@@ -582,11 +584,13 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
       // background, never a list of its things (a list drew them sharp: 3.7 px against 6.7 px, place kept 3/3, 12.44).
       // One wording for any place (no place names from the model: the same sentence everywhere, 8.12).
       if (!rev && washPlace(r)) {
-        const tail = userTimeOrLight ? '; its light and time of day come from this shot' : '';
         // The writer names what the picture is from the scene ("the café", "the oak tree"); the job after the colon is fixed.
-        return { tag: r.tag, role: r.role, asBackground: r.role === 'place'
-          ? `it keeps its layout, materials and colours, but in this shot it is the out-of-focus background${tail}`
-          : `it keeps its shape, materials and colours, but in this shot it is out of focus${tail}`, ...(r.placement ? { placement: r.placement } : {}) };
+        // The picture's own depth of field is excluded in so many words (ByteDance: an environment picture defines its
+        // depth of field; 12.47).
+        const job = r.role === 'place'
+          ? 'it keeps its layout, materials and colours, but in this shot it is the out-of-focus background. Do not take its camera viewpoint, composition, depth of field or edge sharpness; re-render it behind the focal plane.'
+          : 'it keeps its shape, materials and colours, but in this shot it is out of focus. Do not take its depth of field or edge sharpness; re-render it behind the focal plane.';
+        return { tag: r.tag, role: r.role, asBackground: `${job}${userTimeOrLight ? ' Its light and time of day come from this shot.' : ''}`, asBackgroundJob: job, ...(r.placement ? { placement: r.placement } : {}) };
       }
       return { tag: r.tag, role: r.role, contributes, excludes: [...ex], ...(r.placement ? { placement: r.placement } : {}) };
     }
@@ -622,7 +626,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   return {
     status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: P.lightScheme,
     check: { facts: A.facts.filter((x) => x.required), allFacts: A.facts, offNames, anchors, focusSentence,
-      layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.asBackground).map((x) => x.asBackground.split(';')[0]), emitterNames: visibleEmitters.map((e) => e.name), lightResults: lightingResults.flatMap((l) => l.results) },
+      layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.asBackgroundJob).map((x) => x.asBackgroundJob), emitterNames: visibleEmitters.map((e) => e.name), lightResults: lightingResults.flatMap((l) => l.results) },
     debug: { f, n, crop, shot, framed: framedId, target: targetId, F: Math.round(F), D: Math.round(D), scale, mode, hfov: Math.round(hfov),
       items: items.map((x) => ({ id: x.e.id, z: x.z.map(Math.round), zSource: x.zSource, state: x.state, level: x.level, request: x.request, mixed: x.mixed })),
       contributions: contributions.map((c) => ({ id: c.id, kind: c.kind, dir: c.frameDirection })) },

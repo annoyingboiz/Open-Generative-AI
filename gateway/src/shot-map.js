@@ -202,7 +202,7 @@ export function normalizeAnalysis(a) {
     shot: {
       camera: { coord: coord(cam.coord), lookAtEntityId: known(str(cam.lookAtEntityId, 40)), shotSize: pick(cam.shotSize, SHOTS, null), shotSizeSource: pick(cam.shotSizeSource, SOURCES, 'astra-inference'),
         height: str(cam.height, 30) || null, angle: str(cam.angle, 40) || null, behavior: cam.behavior === 'handheld' ? 'handheld' : 'locked-off', fieldHeightM: num(cam.fieldHeightM) },
-      entities: shotEntities, focus,
+      entities: shotEntities, focus, ...(known(str(shot.supportEntityId, 40)) ? { supportEntityId: known(str(shot.supportEntityId, 40)) } : {}),
     },
   };
 }
@@ -536,7 +536,11 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const behind = visible.filter((x) => x.z[0] > F && x.request && !emitterEntity.has(x.e.id)).map((x) => x.request);
   const allStrong = behind.length && behind.every((r) => LEVEL_RANK[r] >= 3);
   // Things the author named behind the focus stay recognisable shapes: "everything dissolves" would erase them (R180).
-  const namedBehind = visible.some((x) => x.z[0] > F && x.s?.presence === 'required' && !emitterEntity.has(x.e.id));
+  // What the subject stands, sits or leans on (the path, the floor, the table under the hands) is where she is, not a
+  // thing named behind her (PARK v46, 8.12: the gravel path switched the wash off and the park came out sharp).
+  const supportId = A.shot.supportEntityId || null;
+  const isSupport = (x) => x.e.id === supportId || (x.e.kind === 'surface' && x.z[0] <= F * 1.15);
+  const namedBehind = visible.some((x) => x.z[0] > F && x.s?.presence === 'required' && !emitterEntity.has(x.e.id) && !isSupport(x));
   // A visible light behind that stays readable would contradict 'everything behind … details unreadable' (Codex x116).
   const lightsBehindSoft = visible.filter((x) => x.z[0] > F && x.request && emitterEntity.has(x.e.id)).every((x) => LEVEL_RANK[x.request] >= 3);
   let focusSentence;

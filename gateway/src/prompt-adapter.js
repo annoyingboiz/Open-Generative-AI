@@ -317,6 +317,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     for (const r of analysis.scene.references) { const want = setRoles[r.tag.toLowerCase()]; if (want) r.role = want; }
     if (prior) mergePriorScene(analysis, prior);
     const director = normalizeDirector(raw, analysis, { surveys, crewHits });
+    if (director.blocking.subjectSpotEntityId) analysis.shot.supportEntityId = director.blocking.subjectSpotEntityId;
     const brief = productionBrief(analysis, director, { surveys, look: lk, aspect: ctx0.aspect ? clean(ctx0.aspect, 20) : null });
 
     // C1–C4 in parallel on the same brief; a failed department never blocks the others.

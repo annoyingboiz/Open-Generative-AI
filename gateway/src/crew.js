@@ -269,7 +269,8 @@ export function mergeCrew(analysis, director, brief, { atmos = null, colour = nu
       if (result && BEAM_RE.test(result) && !behindOrSide) { dropped.push({ by: 'atmosphere', what: 'visible beams', why: 'no light from behind or the side to show them' }); result = null; }
       const zones = Object.entries(zones0).filter(([, v]) => v && !(BEAM_RE.test(v) && !behindOrSide)).map(([k, v]) => `${k === 'near' ? 'near the camera' : k === 'middle' ? 'around the subject' : 'far behind'}: ${v}`);
       atmosphere = { medium: atmos.medium, result: result || null, zones: zones.slice(0, 3), physics: atmos.physics, reason: 'author' };
-      if (atmos.medium === 'rain' && !vetoed('wet')) surfaces.push({ change: 'wet from the rain', result: 'wet ground and surfaces catch broken reflections' });
+      // Rain wets the ground outdoors only: an interior stays dry (the rain is outside its windows; R90L dry run 8.12).
+      if (atmos.medium === 'rain' && !vetoed('wet') && analysis.scene.environment.insideOutside !== 'interior') surfaces.push({ change: 'wet from the rain', result: 'wet ground and surfaces catch broken reflections' });
     }
   }
 

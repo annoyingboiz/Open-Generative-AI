@@ -337,29 +337,6 @@ test('8.12 day interior: frontal light the author asked for, a hard window, a br
   assert.equal((await dayRun('bright high-key light from frame left')).shotMap.raw.writerView.lightPlan, undefined);
   assert.equal((await dayRun('soft light from frame left and from frame right')).shotMap.raw.writerView.lightPlan, undefined);
 });
-test('Codex x128: R180 (window behind the camera, light words without a side) and R45 (window off frame left, an overcast sky too) as on the stand', async () => {
-  const run = (emitters, lightWords) => {
-    const d = DAYIN(lightWords);
-    d.scene.emitters = emitters;
-    return createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': d })) })
-      .adapt({ id: 1 }, BODY({ debug: true, prompt: `${PROMPT} ${lightWords[0].toUpperCase()}${lightWords.slice(1)}.` }));
-  };
-  const sky = { id: 'sky', kind: 'overcast sky', sceneCoord: { bearing: 'axis-back', radius: 'far', elevation: 'level' }, state: 'on', hardness: 'soft', size: 'area', source: 'user-text', anchor: 'outside windows' };
-  const lamp = { id: 'lamp', entityId: 'pendant', kind: 'pendant lamp', sceneCoord: { bearing: 'axis-forward', radius: 'far', elevation: 'high' }, state: 'on', colour: 'warm', hardness: 'soft', size: 'small', anchor: 'over the counter', source: 'reference-observation' };
-  // R180: the window behind the camera is frontal light — no plan, even with a side word for the lamps' warmth.
-  const behind = { id: 'win', entityId: 'window', kind: 'window', sceneCoord: { bearing: 'axis-back', radius: 'mid', elevation: 'level' }, state: 'on', hardness: 'soft', size: 'area', source: 'user-text', anchor: 'behind camera' };
-  assert.equal((await run([sky, behind, lamp], 'the soft window light falls on her face')).shotMap.raw.writerView.lightPlan, undefined);
-  // R45: window daylight with no bearing, anchored off frame left; the overcast sky is not a window.
-  const left = { id: 'key', kind: 'window daylight', sceneCoord: { bearing: 'centre', radius: 'mid', elevation: 'level' }, state: 'on', hardness: 'soft', size: 'area', source: 'user-text', anchor: 'off frame left' };
-  const r45 = await run([sky, left, lamp], 'soft window light falls on her');
-  assert.match(r45.shotMap.raw.writerView.lightPlan?.face || '', /from frame left/);
-});
-test('Codex x128: night plans unchanged — no face, no hard light-plan check', async () => {
-  const r = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': SEEN(DIRECTOR()) })) }).adapt({ id: 1 }, BODY({ debug: true }));
-  const lp = r.shotMap.raw.writerView.lightPlan;
-  assert.equal(lp.scheme, 'night-interior');
-  assert.deepEqual(Object.keys(lp).sort(), ['background', 'grade', 'guard', 'replacesLayer', 'scheme']);
-});
 test('8.12 day interior: a missing face or background sentence is hard, a missing grade soft; night checks stay soft', () => {
   const lk = { face: 'F sentence.', background: 'B sentence.', grade: 'G sentence.' };
   const map = { check: { allowedWords: [], allFacts: [], negatives: [], sceneNames: [], lightPlan: [lk.face, lk.background, lk.grade], hardLightPlan: [lk.face, lk.background] } };

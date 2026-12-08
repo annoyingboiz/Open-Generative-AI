@@ -554,29 +554,6 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     if (last && sameSpot && !alive && !last.alive && !Object.keys(extra).length && last.where === where && last.looks === looks && !x.mixed && !last.note) last.names.push(x.e.name);
     else layers.push({ names: [x.e.name], where, ...(x.s?.screenRegion ? { region: x.s.screenRegion } : {}), looks, ...extra, ...(byColour ? { byColour: true, part: `the ${A.scene.environment.placeType || 'place'}` } : {}), ...(x.mixed ? { note: 'it crosses the focus: the part at the focus is sharp, its nearer and farther parts soften' } : {}) });
   }
-  // What stands behind the subject, in big blocks with their side of the frame (Denis 8.12, 12.68: with nothing said
-  // the model chose the wall itself — the counter, another room; a Kling prompt and R180 say the layout, then that it
-  // dissolves). Only things of the place picture or the author's words, never a lamp, at most three; names only, no
-  // colours or detail — the focus sentence says how soft they are.
-  const SIDE = { left: 'toward screen left', 'upper-left': 'toward screen left', 'lower-left': 'toward screen left', right: 'toward screen right', 'upper-right': 'toward screen right', 'lower-right': 'toward screen right', centre: 'across the centre', 'upper-centre': 'across the centre', 'lower-centre': 'across the centre', 'full-frame': 'across the whole background' };
-  const namedLayer = new Set(layers.filter((l) => !l.byColour).flatMap((l) => l.names));
-  const KIND_RANK = { architecture: 0, landscape: 0, prop: 1, product: 2 };
-  const backdropItems = mode.startsWith('deep') ? [] : visible
-    .filter((x) => x.e.id !== framedId && x.e.id !== targetId && !emitterEntity.has(x.e.id) && x.z[0] > F && SIDE[x.s?.screenRegion] && x.e.kind in KIND_RANK && !namedLayer.has(x.e.name) && !isSupport(x) && (fromPicture(x.e) || authorNames(x.e)) && !/\b(?:lamps?|pendants?|bulbs?|candles?|sconces?|lanterns?|chandeliers?)\b/i.test(x.e.name))
-    .sort((a, b) => KIND_RANK[a.e.kind] - KIND_RANK[b.e.kind] || mid(a.z) - mid(b.z));
-  // One per side first, then the rest by rank (Codex x125); the distance from the chosen ones only.
-  const chosen = [];
-  const pool = backdropItems.some((x) => KIND_RANK[x.e.kind] === 0) ? backdropItems.filter((x) => KIND_RANK[x.e.kind] === 0) : backdropItems;
-  for (const x of pool) if (chosen.length < 3 && !chosen.some((c) => c.e.name === x.e.name || SIDE[c.s.screenRegion] === SIDE[x.s.screenRegion])) chosen.push(x);
-  for (const x of pool) if (chosen.length < 3 && !chosen.some((c) => c.e.name === x.e.name)) chosen.push(x);
-  // Big blocks only: architecture and landscape; a prop only when there is no block (12.68 dry run: "the shelf
-  // plants, the shelf cups" listed small things on one side).
-  const blocks = chosen.filter((x) => KIND_RANK[x.e.kind] === 0);
-  const picked = blocks.length ? blocks : chosen.slice(0, 1);
-  chosen.length = 0; chosen.push(...picked);
-  const backdrop = chosen.map((x) => ({ name: x.e.name, where: SIDE[x.s.screenRegion] }));
-  const nearest = chosen.length ? Math.min(...chosen.map((x) => x.z[0] - F)) / 1000 : null;
-  const backdropView = backdrop.length ? { items: backdrop, distance: nearest == null ? null : nearest < 1 ? 'just behind' : nearest < 3 ? 'a few metres behind' : 'several metres behind' } : null;
   const visibleEmitters = [];
   for (const m of A.scene.emitters) {
     const x = m.entityId ? byItem.get(m.entityId) : null;
@@ -701,7 +678,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     authorLight: factsFor(['light']), authorFraming: factsFor(['framing', 'camera', 'focus']),
     frame: { shot, edges: shot && person ? shotFraming(shot, family) : null, ...(perspective ? { perspective } : {}), height: A.shot.camera.height, angle: A.shot.camera.angle, behavior: A.shot.camera.behavior, framedSubject: framed.name, region: shotOf.get(framedId)?.screenRegion || null, ...(turned ? { turned: true } : {}) },
     focus: { target: targetName, mode: mode.startsWith('deep') ? 'deep' : 'fixed', sentence: focusSentence },
-    layers, ...(backdropView ? { backdrop: backdropView } : {}), visibleEmitters, lightingResults,
+    layers, visibleEmitters, lightingResults,
     atmosphere: P.atmosphere.policy !== 'none' ? P.atmosphere.result || P.atmosphere.policy : null,
     style: { parameters: Object.fromEntries(Object.entries(P.styleParameters).map(([k, v]) => [k, v.value])), colourRelationship: P.colourRelationship, facts: factsFor(['style']) },
     sound: factsFor(['sound']), keep: factsFor(['keep']),
@@ -714,7 +691,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   return {
     status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: P.lightScheme,
     check: { facts: A.facts.filter((x) => x.required), allFacts: A.facts, offNames, anchors, focusSentence, ...(perspective ? { perspective } : {}),
-      layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.asBackgroundJob).map((x) => x.asBackgroundJob), placeTags: references.filter((x) => x.role === 'place' || x.role === 'background-piece').map((x) => x.tag), emitterNames: visibleEmitters.map((e) => e.name), quietNames, backdropNames: backdrop.map((b) => b.name), lightResults: lightingResults.flatMap((l) => l.results) },
+      layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.asBackgroundJob).map((x) => x.asBackgroundJob), placeTags: references.filter((x) => x.role === 'place' || x.role === 'background-piece').map((x) => x.tag), emitterNames: visibleEmitters.map((e) => e.name), quietNames, lightResults: lightingResults.flatMap((l) => l.results) },
     debug: { f, n, crop, shot, framed: framedId, target: targetId, F: Math.round(F), D: Math.round(D), scale, mode, hfov: Math.round(hfov),
       items: items.map((x) => ({ id: x.e.id, z: x.z.map(Math.round), zSource: x.zSource, state: x.state, level: x.level, request: x.request, mixed: x.mixed })),
       contributions: contributions.map((c) => ({ id: c.id, kind: c.kind, dir: c.frameDirection })) },
@@ -756,7 +733,6 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   if (resolved.check.focusSentence && !norm(text).includes(norm(resolved.check.focusSentence))) errors.push('the focus sentence is not written word for word');
   for (const nm of resolved.check.layerNames) if (!has(nm)) errors.push(`layer "${nm}" is missing`);
   for (const nm of resolved.check.emitterNames) if (!has(nm)) errors.push(`visible light "${nm}" is missing`);
-  for (const nm of resolved.check.backdropNames || []) if (!has(nm)) errors.push(`what stands behind ("${nm}") is missing`);
   // The tested reference sentence (12.44) is written word for word.
   for (const job of resolved.check.referenceJobs || []) if (!norm(text).includes(norm(job))) errors.push('the place reference sentence is not written word for word');
   if (resolved.check.perspective && !norm(text).includes(norm(resolved.check.perspective))) errors.push('the perspective sentence is not written word for word');

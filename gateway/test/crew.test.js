@@ -307,6 +307,14 @@ test('12.61: no light plan by day (a white wall brighter than the face is normal
   }
 });
 
+test('12.68: the place lamps are not named in crew lines, by day as by night (Denis 8.12)', async () => {
+  const day = (d) => ({ ...d, scene: { ...d.scene, environment: { ...d.scene.environment, timeOfDay: 'day' } } });
+  const r = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': day(DIRECTOR()) })) }).adapt({ id: 1 }, BODY({ debug: true }));
+  const v = r.shotMap.raw.writerView;
+  assert.doesNotMatch(JSON.stringify([v.lightingResults, v.atmosphere, v.colour || null, v.visibleEmitters]), /\blamps?\b|pendants?/i);
+  assert.match(JSON.stringify(v.atmosphere), /the light behind her/);
+});
+
 test('Codex x120: a place tag written twice is repaired outside References', () => {
   const fixed = repairPlaceTag('Subject: the woman sits in the café from @image2.\nReferences: @image2 defines the café only as a place.\nScene: @image2 at evening, near @image20.', 'image2', 'the café');
   assert.equal(fixed, 'Subject: the woman sits in the café.\nReferences: @image2 defines the café only as a place.\nScene: the café at evening, near @image20.');

@@ -330,19 +330,10 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   // The light plan by scheme (universal method, 8.12). The night interior is the proven low key (12.58–12.59); the
   // background is said by its light, not by its colours; the place's own lit sources may glow, with no place and no list
   // (a list rebuilds the picture sharp, 12.56); the colourist's sentence replaces "readable shadows".
-  // Lit things behind the focus (night exterior: its lights dissolve only when there are lights behind; Codex x120).
-  const F = map.debug?.F || 0;
-  const lightsBehind = (map.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
-  const lk = lightPlan(v, analysis, { lightsBehind, authorText: (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
-  if (lk) {
-    v.lightPlan = lk;
-    if (v.colour) { delete v.colour.shadows; delete v.colour.highlights; }
-    delete v.exposure;
-    // The plan says how the background stands to the face: a style value saying it otherwise goes (Codex x120).
-    if (v.style?.parameters?.background) delete v.style.parameters.background;
-    {
-      // Visible sources behind the focus are never placed or named: the place picture shows them, and every naming
-      // made the model draw them again — a third lamp, or the camera turned to show them (12.65–12.67, Denis 8.12).
+  {
+      // Any time of day (Denis 8.12: lamps can be on by day too): light sources behind the focus are never placed or
+      // named — the picture shows them, and every naming made the model draw them again: a third lamp, or the camera
+      // turned to show them (12.65–12.67). Light is said as what it does; the writer reasons about it from the scene.
       const hidden = new Set((v.visibleEmitters || []).filter((e) => e.where === 'behind the focus').map((e) => e.name));
       v.visibleEmitters = (v.visibleEmitters || []).filter((e) => e.where !== 'behind the focus');
       // A light result may not place a hidden source either (Codex x118): its "from" goes.
@@ -360,11 +351,23 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
         v.lightingResults = v.lightingResults.map((l) => ({ ...l, results: (l.results || []).map(clean) }));
         if (v.atmosphere && typeof v.atmosphere === 'object') v.atmosphere = { ...v.atmosphere, result: clean(v.atmosphere.result), physics: clean(v.atmosphere.physics), zones: (v.atmosphere.zones || []).map(clean) };
         if (Array.isArray(v.surfaces)) v.surfaces = v.surfaces.map(clean);
+        if (v.colour) for (const k of ['contrast', 'skin', 'shadows', 'highlights', 'finish']) if (v.colour[k]) v.colour[k] = clean(v.colour[k]);
+        if (v.exposure) v.exposure = clean(v.exposure);
         map.check.lightResults = v.lightingResults.flatMap((l) => l.results);
         map.check.fixtureNames = fixtures;
         map.lampClean = clean;
       }
     }
+  // Lit things behind the focus (night exterior: its lights dissolve only when there are lights behind; Codex x120).
+  const F = map.debug?.F || 0;
+  const lightsBehind = (map.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
+  const lk = lightPlan(v, analysis, { lightsBehind, authorText: (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
+  if (lk) {
+    v.lightPlan = lk;
+    if (v.colour) { delete v.colour.shadows; delete v.colour.highlights; }
+    delete v.exposure;
+    // The plan says how the background stands to the face: a style value saying it otherwise goes (Codex x120).
+    if (v.style?.parameters?.background) delete v.style.parameters.background;
     map.check.lightPlan = [lk.background, lk.grade];
   }
   v.intent = { notice: map.lampClean ? map.lampClean(director.intent.notice || null) : director.intent.notice || null };

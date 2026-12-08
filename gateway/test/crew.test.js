@@ -282,7 +282,8 @@ test('12.58: an evening interior gets the low key — background by its light, t
   assert.equal(v.lightPlan?.scheme, 'night-interior', 'evening café → low key');
   assert.match(v.lightPlan.background, /^Behind the woman the café falls darker than her face: its light fades from a faint warm patch behind her shoulder into near-black edges\.$/);
   assert.match(v.lightPlan.grade, /^Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail/);
-  assert.match(v.lightPlan.guard, /^Only the café's (?:own )?.+ may glow in the frame; no other light source is visible in the frame\.$/);
+  assert.equal(v.lightPlan.guard, undefined, '12.67: no guard — the lamps are not named');
+  assert.doesNotMatch(`${v.lightPlan.background} ${v.lightPlan.grade}`, /pendant|lamp/i);
   assert.ok(!v.visibleEmitters.some((e) => e.where === 'behind the focus'), 'no placed source behind the focus');
   assert.equal(v.colour?.shadows, undefined);
   assert.equal(v.exposure, undefined);
@@ -295,7 +296,7 @@ test('12.58: an evening interior gets the low key — background by its light, t
   const street = SEEN(DIRECTOR()); street.scene = { ...street.scene, environment: { ...street.scene.environment, insideOutside: 'exterior', placeType: 'street' } };
   const r4 = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': street })) }).adapt({ id: 1 }, BODY({ debug: true }));
   assert.equal(r4.shotMap.raw.writerView.lightPlan?.scheme, 'night-exterior');
-  assert.match(r4.shotMap.raw.writerView.lightPlan.guard, /no other light source is visible in the frame\.$/);
+  assert.equal(r4.shotMap.raw.writerView.lightPlan.guard, undefined);
 });
 
 test('12.61: no light plan by day (a white wall brighter than the face is normal; the day sentences did nothing)', async () => {

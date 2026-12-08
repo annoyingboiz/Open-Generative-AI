@@ -340,15 +340,16 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
     delete v.exposure;
     // The plan says how the background stands to the face: a style value saying it otherwise goes (Codex x120).
     if (v.style?.parameters?.background) delete v.style.parameters.background;
-    if (lk.guard) {
-      // Visible sources behind the focus are covered by the guard: no place, no position (proven rule 1, 8).
+    {
+      // Visible sources behind the focus are never placed or named: the place picture shows them, and every naming
+      // made the model draw them again — a third lamp, or the camera turned to show them (12.65–12.67, Denis 8.12).
       const hidden = new Set((v.visibleEmitters || []).filter((e) => e.where === 'behind the focus').map((e) => e.name));
       v.visibleEmitters = (v.visibleEmitters || []).filter((e) => e.where !== 'behind the focus');
       // A light result may not place a hidden source either (Codex x118): its "from" goes.
       v.lightingResults = (v.lightingResults || []).map((l) => (l.from && hidden.has(l.from) ? (({ from, ...rest }) => rest)(l) : l));
       map.check.emitterNames = v.visibleEmitters.map((e) => e.name);
     }
-    map.check.lightPlan = [lk.background, ...(lk.guard ? [lk.guard] : []), lk.grade];
+    map.check.lightPlan = [lk.background, lk.grade];
   }
   v.intent = { notice: director.intent.notice || null };
   // Checks: fact terms without the crew word; atmosphere and palette present; negatives and claims.
@@ -397,9 +398,8 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } 
   const outside = env.insideOutside === 'exterior';
   if (night) {
     if (!inside && !outside) return null;
-    // The place's lit sources: distinct things, by a controlled kind; "own" only when the thing comes from the place.
+    // The place's lit sources: distinct things, by a controlled kind (the plan needs one; none is named in the prompt).
     const byKind = new Map();
-    let own = true;
     for (const m of analysis.scene.emitters) {
       if (m.state !== 'on' || !m.entityId) continue;
       const e = analysis.scene.entities.find((x) => x.id === m.entityId);
@@ -409,7 +409,6 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } 
       // Only a source the author named or the place picture shows (never one Astra supposed).
       const OK = ['user-text', 'reference-observation', 'reference-role', 'task-lock'];
       if (!OK.includes(m.source) && !OK.includes(e.source) && !e.refTag) continue;
-      if (!(e.refTag || (e.referenceTags || []).length || e.source === 'reference-observation')) own = false;
       const set = byKind.get(k) || new Set(); set.add(e.id); byKind.set(k, set);
     }
     if (!byKind.size) {
@@ -422,26 +421,20 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } 
       };
     }
     const kinds = [...byKind].map(([k, ids]) => [k, ids.size]).slice(0, 2);
-    const list = kinds.map(([k, n]) => (n === 1 ? k : `${NUM[n] || n} ${plural(k, n)}`));
-    const lights = list.length > 1 ? `${list[0]} and ${list[1]}` : list[0];
-    const many = kinds.length > 1 || kinds[0][1] > 1;
-    const named = kinds.map(([k, n]) => plural(k, n)).join(' and ');
     // Every visible source still written (in front of or at the focus) must be one the guard allows.
     if ((v.visibleEmitters || []).some((e) => e.where !== 'behind the focus' && !kinds.some(([k]) => e.name.toLowerCase().includes(k.split(' ').pop())))) return null;
-    // A light from outside the frame (the author's "soft light as if from a window") stays allowed: the guard is about
-    // what glows inside the frame (Denis 8.12).
-    const guard = `Only the ${place}'s ${own ? 'own ' : ''}${lights} may glow in the frame; no other light source is visible in the frame.`;
+    // No guard and no lamp names (12.67, Denis 8.12): the model sees the place's lamps on the picture; naming them
+    // drew a third lamp (23 % against 7 %) or turned the camera to show them ("glow in the frame"). The light is said as
+    // what it does to her and to the room.
     if (inside) return {
       scheme: 'night-interior', replacesLayer: true,
       background: `Behind ${who} the ${place} falls darker than ${pos} face: its light fades from a faint warm patch behind ${pos} shoulder into near-black edges.`,
-      guard,
-      grade: `Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail, the corners fall toward black, and the ${named} ${many ? 'keep their' : 'keeps its'} warm colour through a soft highlight roll-off.`,
+      grade: 'Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail, the corners fall toward black, and the warm highlights keep their colour through a soft highlight roll-off.',
     };
     return {
       scheme: 'night-exterior', replacesLayer: true,
       background: lightsBehind ? `Behind ${who} the ${place} falls darker than ${pos} face: its lights dissolve into soft glowing shapes in the dark.` : `Behind ${who} the ${place} falls darker than ${pos} face and fades into the night.`,
-      guard,
-      grade: `Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and the ${named} ${many ? 'keep their' : 'keeps its'} colour through a soft highlight roll-off.`,
+      grade: 'Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and the highlights keep their colour through a soft highlight roll-off.',
     };
   }
   // Day: no plan (12.61: "the café sits a little darker than her face" did nothing, and a white wall brighter than the

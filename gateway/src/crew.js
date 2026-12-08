@@ -348,10 +348,27 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
       // A light result may not place a hidden source either (Codex x118): its "from" goes.
       v.lightingResults = (v.lightingResults || []).map((l) => (l.from && hidden.has(l.from) ? (({ from, ...rest }) => rest)(l) : l));
       map.check.emitterNames = v.visibleEmitters.map((e) => e.name);
+      // The place's fixtures are not named in crew lines either (Codex x123): "beams from the lamp behind her" → "beams
+      // from the light behind her". The author's own words are not touched; the check counts names left over.
+      const authorWords = (map.check.allFacts || []).map((f) => `${f.original} ${f.normalized}`).join(' ').toLowerCase();
+      const fixtures = [...new Set(analysis.scene.emitters.filter((m) => m.entityId).map((m) => analysis.scene.entities.find((e) => e.id === m.entityId)).filter((e) => e && e.kind !== 'person').flatMap((e) => [e.name, ...(e.aliases || [])]).map((n) => String(n).toLowerCase().replace(/^(?:the|a|an) /, '')).flatMap((n) => [n, n.split(' ').pop()]))]
+        // Lamps and the like only: "window light" is how a light is said, not a fixture shown again.
+        .filter((n) => n.length > 2 && /\b(?:lamps?|lights?|bulbs?|candles?|sconces?|lanterns?|chandeliers?|pendants?|signs?|neon)$/.test(n) && !/^lights?$/.test(n) && !hasWord(authorWords, n.split(' ').pop()));
+      if (fixtures.length) {
+        const re = new RegExp(`\\b(?:the |a |an |its |their )?(?:${fixtures.map((n) => esc(n).replace(/(?:es|s)?$/, '')).join('|')})(?:es|s)?\\b`, 'gi');
+        const clean = (t) => (typeof t === 'string' ? t.replace(re, (m) => (/s$/i.test(m) && !/ss$/i.test(m) ? 'the lights' : 'the light')) : t);
+        v.lightingResults = v.lightingResults.map((l) => ({ ...l, results: (l.results || []).map(clean) }));
+        if (v.atmosphere && typeof v.atmosphere === 'object') v.atmosphere = { ...v.atmosphere, result: clean(v.atmosphere.result), physics: clean(v.atmosphere.physics), zones: (v.atmosphere.zones || []).map(clean) };
+        if (Array.isArray(v.surfaces)) v.surfaces = v.surfaces.map(clean);
+        map.check.lightResults = v.lightingResults.flatMap((l) => l.results);
+        map.check.fixtureNames = fixtures;
+        map.lampClean = clean;
+      }
     }
     map.check.lightPlan = [lk.background, lk.grade];
   }
-  v.intent = { notice: director.intent.notice || null };
+  v.intent = { notice: map.lampClean ? map.lampClean(director.intent.notice || null) : director.intent.notice || null };
+  delete map.lampClean;
   // Checks: fact terms without the crew word; atmosphere and palette present; negatives and claims.
   for (const f of map.check.facts.concat(map.check.allFacts || [])) {
     const words = director.crewTerms.flatMap((c) => [c.alias, ...c.forbidden]).map((w) => w.toLowerCase());
@@ -420,9 +437,6 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } 
         grade: 'Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and the brightest parts roll off softly.',
       };
     }
-    const kinds = [...byKind].map(([k, ids]) => [k, ids.size]).slice(0, 2);
-    // Every visible source still written (in front of or at the focus) must be one the guard allows.
-    if ((v.visibleEmitters || []).some((e) => e.where !== 'behind the focus' && !kinds.some(([k]) => e.name.toLowerCase().includes(k.split(' ').pop())))) return null;
     // No guard and no lamp names (12.67, Denis 8.12): the model sees the place's lamps on the picture; naming them
     // drew a third lamp (23 % against 7 %) or turned the camera to show them ("glow in the frame"). The light is said as
     // what it does to her and to the room.
@@ -468,6 +482,8 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
   // place picture sharp, 12.56 C2).
   const flat = (t) => String(t || '').toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
   for (const t of map.check.lightPlan || []) if (!flat(text).includes(flat(t))) soft.push('a light-plan sentence is not written word for word');
+  // A light fixture of the place named in the prompt when the author did not name it (12.67).
+  for (const n of map.check.fixtureNames || []) if (hasWord(lower, n) && !hasWord(author, n.split(' ').pop())) { soft.push(`the place's "${n}" is named; write its light as an effect`); break; }
   const asPic = /\bas (?:in|on|seen in) the (?:[\p{L}]+ ){0,2}(?:picture|image|reference|photo)(?! (?:frame|booth|album))\b/iu;
   if (asPic.test(prose) && !asPic.test(author)) hard.push('"as in the picture" rebuilds the place picture');
   if (map.check.atmosphereMedium && !(MEDIUM_WORDS[map.check.atmosphereMedium] || [map.check.atmosphereMedium]).some(has)) soft.push(`the ${map.check.atmosphereMedium} is missing`);

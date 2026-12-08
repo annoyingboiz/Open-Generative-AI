@@ -232,7 +232,7 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   const p2 = r.writerView.references.find((x) => x.tag === '@image2');
   assert.deepEqual(p2.contributes, ['worn wood', 'cream plaster', 'colours']);
   assert.ok(p2.excludes.includes('what its own camera sees'));
-  assert.ok(p2.excludes.includes('its depth of field and edge sharpness'), 'a reverse never takes the picture\'s depth of field (8.12)');
+  assert.ok(p2.excludes.some((x) => /^its own depth of field and edge sharpness \(this shot's focus decides/.test(x)), 'a reverse never takes the picture\'s depth of field (8.12)');
   // A second place picture taken from this side: not a reverse for the shot; the turned picture is still reduced.
   const c = structuredClone(b);
   c.scene.references.push({ tag: '@image3', role: 'place', viewFrom: { bearing: 'axis-forward', radius: 'far', elevation: 'level' }, viewLookAt: 'axis-back' });

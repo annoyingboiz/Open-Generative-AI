@@ -79,6 +79,8 @@ export const LAYER_WORDS = {
 export const NAMED_WORDS = { strong: 'soft blurry shapes of their own colours; details unreadable', dissolved: 'soft blurry shapes of their own colours; nothing readable' };
 // The author named things behind the focus (R180, 12.49: 12.0 · 3.9 · 3.7 px against 6.9 at the café): the focal-plane
 // and steady-blur parts of the wash, never "dissolves" (it erased the named painting and doorway, 12.45).
+// Outside the wash a layer of the picture may have to stay readable (R45 counter): this shot's focus decides (Codex x116).
+export const PICTURE_DOF = "its own depth of field and edge sharpness (this shot's focus decides how sharp each part is)";
 export const NAMED_FOCUS = 'lies beyond the focal plane, its details unreadable; the background blur stays the same through the whole shot';
 export const WASH_FOCUS = 'lies beyond the focal plane and dissolves into large, unreadable soft shapes with round bokeh; the background blur stays the same through the whole shot';
 // In front of the focus a heavy blur stays a thing: "melted… nothing readable" erased the man at the lens in both
@@ -535,12 +537,14 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const allStrong = behind.length && behind.every((r) => LEVEL_RANK[r] >= 3);
   // Things the author named behind the focus stay recognisable shapes: "everything dissolves" would erase them (R180).
   const namedBehind = visible.some((x) => x.z[0] > F && x.s?.presence === 'required' && !emitterEntity.has(x.e.id));
+  // A visible light behind that stays readable would contradict 'everything behind … details unreadable' (Codex x116).
+  const lightsBehindSoft = visible.filter((x) => x.z[0] > F && x.request && emitterEntity.has(x.e.id)).every((x) => LEVEL_RANK[x.request] >= 3);
   let focusSentence;
   if (mode === 'deep') {
     const names = [...new Set(deepEnds.map((x) => x.e.name).concat(targetName))];
     focusSentence = `Deep focus: ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]} all stay sharp.`;
   } else if (mode === 'deep-partial') focusSentence = `Focus holds ${targetName}; the nearest and farthest things are only slightly soft.`;
-  else if (n) focusSentence = `${n <= 2 ? 'Aperture wide open, thin focus' : n <= 4 ? 'Shallow focus' : 'Natural depth of field'}: ${targetName} is sharp${surface}${allStrong ? (namedBehind ? `; everything behind ${targetName} ${NAMED_FOCUS}` : `; everything behind ${targetName} ${WASH_FOCUS}`) : ''}.`;
+  else if (n) focusSentence = `${n <= 2 ? 'Aperture wide open, thin focus' : n <= 4 ? 'Shallow focus' : 'Natural depth of field'}: ${targetName} is sharp${surface}${allStrong ? (namedBehind ? (lightsBehindSoft ? `; everything behind ${targetName} ${NAMED_FOCUS}` : '; background details unreadable') : `; everything behind ${targetName} ${WASH_FOCUS}`) : ''}.`;
   else focusSentence = `${targetName[0].toUpperCase()}${targetName.slice(1)} is in sharp focus${surface}.`;
   const userTimeOrLight = A.facts.some((x) => x.block === 'light') || /\b(?:night|evening|dusk|dawn|morning|noon|midday|afternoon|sunset|sunrise|golden hour)\b/i.test(userText);
   // The camera looks at the place from the other side of its picture (a reverse): more than 110° between the views.
@@ -579,7 +583,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     if (r.role === 'place' || r.role === 'background-piece') {
       // The picture's own depth of field and edge sharpness are never taken (ByteDance: an environment picture defines its
       // depth of field; 12.47). Also when the wash is off — a reverse, a named thing or a readable counter (R180/R45, 8.12).
-      const ex = new Set([...r.excludes, 'its people', 'its camera angle', mode.startsWith('deep') ? 'its depth of field' : 'its depth of field and edge sharpness']);
+      const ex = new Set([...r.excludes, 'its people', 'its camera angle', mode.startsWith('deep') ? 'its depth of field' : PICTURE_DOF]);
       if (userTimeOrLight) ex.add('its light and time of day');
       let contributes = r.contributes.length ? r.contributes : ['layout', 'materials', 'colours'];
       // A reverse: the picture gives materials and colours, not the layout that would come back on the wrong side
@@ -621,8 +625,12 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   // Perspective in words when the focal length was chosen (text or panel), Seedance only (controls 4.12: the words
   // moved it, mm did nothing; Kling's field of view does not follow focal words). 35–50 mm add nothing (8.12: the
   // panel's line never reached a written prompt — the writer's own Framing replaced it).
+  // Not with an explicit shot size or a camera move (the same rule as the engine's own line, Codex x81, x116); the face
+  // guard only when a person is framed (it could invite a face into a product shot).
   const chosenFocal = typed.focal || panelFocal;
-  const perspective = family === 'seedance' && chosenFocal ? SEEDANCE_PERSPECTIVE[perspectiveOf(chosenFocal)] || null : null;
+  const moving = look.move && look.move !== 'static';
+  const pKey = family === 'seedance' && chosenFocal && !typedShot && !panelShot && !moving ? perspectiveOf(chosenFocal) : null;
+  const perspective = pKey ? (person ? SEEDANCE_PERSPECTIVE[pKey] : SEEDANCE_PERSPECTIVE[pKey].replace(/\s*Faces and hands keep natural proportions\.$/, '')) : null;
   const writerView = {
     version: 'writer-view/2', modelFamily: family,
     subject: factsFor(['subject']), action: factsFor(['action', 'dialogue']), references,

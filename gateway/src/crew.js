@@ -290,9 +290,17 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   const v = map.writerView;
   // A crew line that names a thing out of frame, or a thing of a layer said only by its colours, is not passed on:
   // the first is a hard error in the check, the second breaks the byColour rule (8.12).
-  const hidden = [...(map.check.offNames || []), ...(v.layers || []).filter((l) => l.byColour).flatMap((l) => l.names.map((n) => n.toLowerCase()))];
-  const names = (t) => { const s = String(t || '').toLowerCase(); return hidden.find((nm) => nm.replace(/^the /, '').length > 3 && s.includes(nm.replace(/^the /, ''))) || null; };
-  const pass = (t, by, k) => { if (!t) return null; const nm = names(t); if (nm) { merged.dropped.push({ by, what: `${k}: ${t}`, why: `it names ${nm}, which the shot does not show by name` }); return null; } return t; };
+  // Whole words only ("door" is not in "outdoor"); no atmosphere word unless the atmosphere was kept (Codex x116).
+  const hidden = [...(map.check.offNames || []), ...(v.layers || []).filter((l) => l.byColour).flatMap((l) => l.names)].map((n) => String(n).toLowerCase().replace(/^(?:the|a|an) /, '')).filter((n) => n.length > 1);
+  const air = merged.atmosphere ? null : /\b(?:haze|hazy|mist|misty|fog|foggy|smoke|smoky|dust|dusty|steam|rain)\b/i;
+  const dropped = merged.dropped || (merged.dropped = []);
+  const pass = (t, by, k) => {
+    if (!t) return null;
+    const nm = hidden.find((n) => hasWord(t, n));
+    const why = nm ? `it names ${nm}, which the shot does not show by name` : air?.test(t) ? 'atmosphere the scene does not have' : null;
+    if (why) { dropped.push({ by, what: `${k}: ${t}`, why }); return null; }
+    return t;
+  };
   // Crew words: the writer gets the look, never the word (R3).
   const fix = (t) => { let s = String(t || ''); for (const c of director.crewTerms) s = s.replace(new RegExp(esc(c.alias), 'ig'), 'light'); return s; };
   if (director.crewTerms.length) {
@@ -310,7 +318,8 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
     // Shadows and highlights (8.12: they were counted and dropped — "shaded foliage stays deep green").
     const blacks = pass(c.blacks, 'colour', 'blacks');
     const highlights = pass(c.highlights, 'colour', 'highlights');
-    v.colour = { palette: c.palette.slice(0, 4), contrast: c.curve, skin: c.skin, ...(blacks ? { shadows: blacks } : {}), ...(highlights ? { highlights } : {}), ...(finish ? { finish } : {}) };
+    const fin = pass(finish, 'colour', 'finish');
+    v.colour = { palette: c.palette.slice(0, 4), contrast: pass(c.curve, 'colour', 'curve'), skin: pass(c.skin, 'colour', 'skin'), ...(blacks ? { shadows: blacks } : {}), ...(highlights ? { highlights } : {}), ...(fin ? { finish: fin } : {}) };
   }
   // The light department's exposure check: what the brightest parts keep (8.12: counted, never passed on).
   const exp = exposure?.status === 'use' ? pass(exposure.result, 'light', 'exposure') : null;

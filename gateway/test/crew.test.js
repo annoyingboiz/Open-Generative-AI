@@ -245,4 +245,13 @@ test('8.12: shadows, highlights and the exposure check reach the writer; a line 
   assert.match(tele.shotMap.raw.writerView.frame.perspective, /^Telephoto perspective/);
   assert.match(tele.prompt, /background looks compressed/);
   assert.ok(!/\blens\b|\d+\s?mm/i.test(tele.prompt));
+  // An explicit shot size or a camera move: no perspective line (Codex x116).
+  const llm3 = crewLlm(ANSWERS());
+  const sized = await createPromptAdapter({ crewSurveys: true, llm: llm3 }).adapt({ id: 1 }, BODY({ debug: true, look: { ...look, shot: 'waist' } }));
+  assert.equal(sized.shotMap.raw.writerView.frame.perspective, undefined);
+  // An atmosphere word without a kept atmosphere is dropped.
+  const llm4 = crewLlm(ANSWERS({ 'crew-atmosphere': C3({ medium: 'none' }), 'crew-colour': C4({ highlights: 'the bright highlights stay soft in the haze' }) }));
+  const dry = await createPromptAdapter({ crewSurveys: true, llm: llm4 }).adapt({ id: 1 }, BODY({ debug: true }));
+  assert.equal(dry.shotMap.raw.writerView.colour.highlights, undefined);
+  assert.ok(dry.shotMap.crew.dropped.some((d) => /atmosphere the scene does not have/.test(d.why)));
 });

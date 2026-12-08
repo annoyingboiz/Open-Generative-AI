@@ -396,10 +396,17 @@ function daylightSide(v, analysis, emitter, authorText) {
   // The author's words decide; light from both sides is no single side (no plan).
   const explicit = frameSide(authorText);
   if (explicit) return explicit === 'both' ? null : explicit;
-  const anchored = frameSide(`${emitter.anchor || ''} ${entity?.anchor || ''}`);
+  // A window behind the camera or a source in front of her is frontal light: a terminal veto (Codex x128), whatever
+  // the light department later writes.
+  const anchorText = `${emitter.anchor || ''} ${entity?.anchor || ''}`;
+  if (/\bbehind (?:the )?camera\b|\bin front of (?:her|him|them|the subject)\b/i.test(anchorText)) return 'front';
+  const anchored = frameSide(anchorText);
   if (anchored) return anchored === 'both' ? null : anchored;
   const target = analysis.scene.entities.find((e) => e.name === v.focus?.target);
   const fd = frameDirection(emitter.sceneCoord, analysis.shot.camera?.coord, { subject: target?.sceneCoord, mode: emitter.coordMode || 'position' });
+  // frameDirection: |rel| near 180 = from the front near the camera, near 0 = from behind her toward the camera. Neither
+  // is a side window: no plan.
+  if (fd.rel != null && (Math.abs(fd.rel) >= 157.5 || Math.abs(fd.rel) < 45)) return 'front';
   if (fd.rel != null && Math.abs(fd.rel) >= 45 && Math.abs(fd.rel) <= 135) {
     const geometric = frameSide(fd.words);
     if (geometric && geometric !== 'both') return geometric;
@@ -494,7 +501,7 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } 
     return trusted && daylight && soft;
   });
   const sides = new Set(candidates.map((m) => daylightSide(v, analysis, m, authorText)).filter(Boolean));
-  if (sides.size !== 1) return null;
+  if (sides.has('front') || sides.size !== 1) return null;
   const side = [...sides][0];
   const far = side === 'left' ? 'right' : 'left';
   return {

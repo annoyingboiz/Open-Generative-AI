@@ -13,31 +13,46 @@ test('locateSpan: exact span ignoring only case, quote/dash shapes and whitespac
   assert.equal(locateSpan(TYPED, 'drinks her coffee slowly'), null, 'a paraphrase is not a span');
   assert.equal(locateSpan(TYPED, ''), null);
   const s3 = locateSpan(TYPED, 'Soft warm light from the pendant lamps.');
-  assert.equal(TYPED.slice(s3.start, s3.end), 'Soft warm light from the pendant lamps');
+  assert.equal(TYPED.slice(s3.start, s3.end), 'Soft warm light from the pendant lamps.', 'the fact\'s own final period is kept when the text has it');
+  const s4 = locateSpan(TYPED, 'slowly sips her coffee!');
+  assert.equal(TYPED.slice(s4.start, s4.end), 'slowly sips her coffee', 'punctuation the text does not have is not required');
+  const v = 'She whispers: "Ещё кофе?" and smiles.';
+  const s5 = locateSpan(v, '"Ещё кофе?"');
+  assert.equal(v.slice(s5.start, s5.end), '"Ещё кофе?"', 'a verbatim line keeps its quotes and question mark');
+  assert.equal(locateSpan(TYPED, 'man in a light'), null, 'no match inside a word ("woman")');
+  assert.equal(locateSpan('Use the ﬃ ligature', 'f'), null, 'no match inside a ligature');
+  const dec = 'Cafe\u0301 table';
+  const s6 = locateSpan(dec, 'Café table');
+  assert.equal(dec.slice(s6.start, s6.end), dec, 'composed and decomposed letters are equal');
 });
 
 test('locateSpan: pieces around an ellipsis must be there in order; Cyrillic and emoji keep offsets', () => {
   const s = locateSpan(TYPED, 'A woman … sits at a wooden table');
   assert.equal(TYPED.slice(s.start, s.end), 'A woman in a light linen shirt sits at a wooden table');
   assert.equal(locateSpan(TYPED, 'wooden table … A woman'), null, 'order matters');
+  assert.equal(locateSpan(TYPED, 'her coffee … Soft warm light'), null, 'pieces stay inside one sentence');
+  assert.equal(s.spans.length, 2);
   const ru = '🎬 Девушка сидит за столом и пьёт кофе';
   const r = locateSpan(ru, 'сидит за столом');
   assert.equal(ru.slice(r.start, r.end), 'сидит за столом');
 });
 
-test('exactAuthorFacts keeps exact spans from the prompt or a typed label, drops paraphrases, adds author provenance', () => {
+test('exactAuthorFacts: exact spans from the prompt or the label of the fact\'s own reference; paraphrases are reported, not dropped', () => {
   const an = { facts: [
     { id: 'u1', block: 'subject', original: 'A woman in a light linen shirt' },
     { id: 'u2', block: 'action', original: 'she drinks coffee' },
-    { id: 'u3', block: 'scene', original: 'corner table by the window' },
+    { id: 'u3', block: 'scene', original: 'corner table by the window', tags: ['@image2'] },
+    { id: 'u4', block: 'scene', original: 'corner table by the window', tags: ['@image3'] },
   ] };
-  const gone = exactAuthorFacts(an, TYPED, [{ tag: 'image2', label: 'Corner table by the window' }]);
-  assert.deepEqual(an.facts.map((f) => f.id), ['u1', 'u3']);
-  assert.deepEqual(gone.map((f) => f.id), ['u2']);
-  assert.equal(an.facts[0].provenance.kind, 'author');
-  assert.equal(an.facts[0].sourceRef, 'prompt');
-  assert.equal(an.facts[1].sourceRef, 'label:@image2');
-  assert.equal(an.facts[1].authorText, 'Corner table by the window');
+  const { kept, missing } = exactAuthorFacts(an, TYPED, [{ tag: 'image2', label: 'Corner table by the window (sent to the model as @image1)' }]);
+  assert.deepEqual(kept.map((f) => f.id), ['u1', 'u3']);
+  assert.deepEqual(missing.map((f) => f.id), ['u2', 'u4'], 'a label only counts for the fact that tags its reference');
+  assert.equal(an.facts.length, 4, 'the caller decides; nothing is removed here');
+  assert.equal(kept[0].provenance.kind, 'author');
+  assert.equal(kept[0].sourceRef, 'prompt');
+  assert.equal(kept[1].sourceRef, 'label:@image2');
+  assert.equal(kept[1].authorText, 'Corner table by the window');
+  assert.equal(kept[1].provenance.locked, false, 'label text is not locked like the prompt');
 });
 
 const ANALYSIS = () => {
@@ -47,7 +62,7 @@ const ANALYSIS = () => {
       emitters: [{ id: 'e1', entityId: 'l1', kind: 'pendant', state: 'on', hardness: 'soft', source: 'reference-observation' }],
       references: [{ tag: '@image2', role: 'place', contributes: ['space'], excludes: ['viewpoint'] }] },
     shot: { supportEntityId: 't1' } };
-  exactAuthorFacts(an, TYPED, []);
+  an.facts = exactAuthorFacts(an, TYPED, []).kept;
   return an;
 };
 const CONTRACT = (over = {}) => buildContract({ typed: TYPED, analysis: ANALYSIS(), director: { archetypes: [] },
@@ -63,9 +78,13 @@ test('a built contract is valid: every record has provenance, author facts are b
   assert.equal(c.schema, 'astra-scene/5');
   assert.equal(c.lightInventory.sources[0].id, 'light:e1');
   assert.equal(c.lightInventory.sources[0].shots['shot:1'].visible, true);
-  assert.deepEqual(c.lightInventory.sources[0].shots['shot:1'].contributionIds, ['contribution:c1', 'contribution:c2']);
+  assert.deepEqual(c.lightInventory.sources[0].shots['shot:1'].contributionIds, ['contribution:c1']);
   assert.equal(c.lightInventory.contributions[1].provenance.kind, 'cinematic_addition');
-  assert.equal(c.references[0].roleAuthority, 'author');
+  assert.equal(c.lightInventory.contributions[1].sourceId, 'addition:c2', 'an invisible film light is its own record');
+  assert.deepEqual(c.lightInventory.cinematicAdditions, [{ id: 'addition:c2', visibleFixture: false, motivationSourceId: 'light:e1', direction: null, hardness: null, colour: null }]);
+  assert.equal(c.references[0].roleAuthority, 'ui');
+  assert.equal(c.references[0].provenance.kind, 'panel', 'a UI role is panel provenance, not an author span');
+  assert.ok(c.requestId);
   assert.equal(c.assembly.promptHash, sha256('Subject: …'));
   // The woman is called the author's by the director but "woman" is in the text → author with a span.
   assert.equal(c.subjects[0].provenance.kind, 'author');
@@ -87,7 +106,15 @@ test('validateContract blocks: failed or reduced department, relabelled observat
   c = CONTRACT(); c.lightInventory.contributions[0].sourceId = 'light:zz';
   assert.ok(validateContract(c).hard.some((h) => /not in the inventory/.test(h)));
   c = CONTRACT(); delete c.lightInventory;
-  assert.ok(validateContract(c).hard.some((h) => /field lightInventory missing/.test(h)));
+  assert.ok(validateContract(c).hard.some((h) => /lightInventory missing/.test(h)));
+  c = CONTRACT(); delete c.assembly.promptHash;
+  assert.ok(validateContract(c).hard.some((h) => /assembly.promptHash missing/.test(h)));
+  c = CONTRACT(); c.stableObjects.push({ ...c.stableObjects[0] });
+  assert.ok(validateContract(c).hard.some((h) => /duplicate id/.test(h)));
+  c = CONTRACT({ departments: { C1: { state: 'pending' } } });
+  assert.ok(validateContract(c).hard.some((h) => /pending/.test(h)));
+  c = CONTRACT(); c.lightInventory.sources[0].state = 'off';
+  assert.ok(validateContract(c).hard.some((h) => /off lights something/.test(h)));
 });
 
 test('an entity the director calls the author\'s but which is not in the text stays an unconfirmed claim (soft), never author', () => {

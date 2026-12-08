@@ -3,7 +3,7 @@ export const LOOK = { on: true, camera: 'modern', lens: 'clean', aperture: 'f/1.
 export const cafe = () => ({
   authorFacts: [
     { id: 'u1', block: 'subject', original: 'the woman from @image1 in a light linen shirt', normalized: 'The woman from @image1 wears a light linen shirt.', terms: ['woman', 'linen shirt'], tags: ['@image1'] },
-    { id: 'u2', block: 'action', original: 'sips her coffee', normalized: 'She sips her coffee.', terms: ['sips', 'coffee'] },
+    { id: 'u2', block: 'action', original: 'sips her … coffee', normalized: 'She sips her coffee.', terms: ['sips', 'coffee'] },
     { id: 'u3', block: 'dialogue', original: 'Ещё кофе?', normalized: 'Ещё кофе?', verbatim: true },
   ],
   scene: {

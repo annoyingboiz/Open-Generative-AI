@@ -8,7 +8,7 @@ import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMap
 import { writerPrompt } from './shot-map-prompts.js';
 import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt } from './crew-prompts.js';
-import { exactAuthorFacts, buildContract, validateContract } from './astra-contract.js';
+import { exactAuthorFacts, buildContract, validateContract, newRequestId } from './astra-contract.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -277,7 +277,11 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         return { value: norm(strictJson(r.text)), r };
       }
     };
-    const fail = (why, extra = {}) => { throw new AdaptError(`Auto-direct could not plan this shot (${clean(why, 160)}). Try again.`, 424, { shotMap: { status: 'failed', reason: clean(why, 200), timings, ...extra } }); };
+    // Every pass has an explicit state from the start (spec step 1): a failure names the pass and carries all states.
+    const requestId = newRequestId();
+    const departments = { B: { state: 'pending' }, C1: { state: 'pending' }, C3: { state: 'pending' }, C4: { state: 'pending' }, D: { state: 'pending' }, E: { state: 'pending' } };
+    const fail = (why, extra = {}) => { throw new AdaptError(`Auto-direct could not plan this shot (${clean(why, 160)}). Try again.`, 424, { shotMap: { status: 'failed', reason: clean(why, 200), requestId, departments, timings, ...extra } }); };
+    const stateOf = (error) => (/deadline|timed? ?out|abort/i.test(String(error?.message || '')) ? 'timed_out' : error instanceof ShotMapError || error instanceof SyntaxError ? 'invalid' : 'failed');
 
     // A — surveys (cached; missing ones now, in parallel).
     const pics = pictureTags(ctx0, images);
@@ -307,11 +311,12 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const imgs = withTags.map(urlOf).filter(Boolean);
       const norm = (j) => {
         const an = normalizeAnalysis(j);
-        // An author fact must be an exact span of what the author typed (the prompt or a reference label they typed);
-        // anything else is dropped — a picture's text or a paraphrase never becomes an author fact (spec step 1, G22).
-        const gone = exactAuthorFacts(an, typed, Array.isArray(ctx0.tags) ? ctx0.tags : []);
+        // Every author fact must be an exact span of what the author typed (the prompt, or the label of the reference the
+        // fact tags). A paraphrase is refused (the director is asked once more by `twice`, then the pass fails) — never
+        // silently dropped, so no author fact is lost (spec step 1, G22, Codex x134).
+        const { missing } = exactAuthorFacts(an, typed, Array.isArray(ctx0.tags) ? ctx0.tags : []);
+        if (missing.length) throw new ShotMapError(`authorFacts "original" must be copied exactly from the user's text (same language, same words, a contiguous piece); not found: ${missing.slice(0, 4).map((f) => JSON.stringify(clean(f.original, 80))).join(', ')}`);
         if (!an.facts.some((x) => ['subject', 'action'].includes(x.block))) throw new ShotMapError('the subject and action are not the author\'s words');
-        an.droppedFacts = gone.map((f) => f.original).slice(0, 6);
         raw = j;
         return an;
       };
@@ -329,8 +334,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     } catch (error) {
       if (error instanceof AdaptError) throw error;
       // Any failure of the director pass (refused twice, or the provider failed) is the controlled failed map.
+      departments.B = { state: stateOf(error), reason: clean(error.message, 160) };
       fail(`the director pass: ${error.message}`);
     }
+    departments.B = { state: 'ok' };
     mark('B', b0);
     timings.B.pictures = need.length;
     // Survey entities ("fromSurvey") are kept for the boxes and finishes.
@@ -348,7 +355,6 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // status instead of a reduced prompt (spec step 1, G20). They still run to the end together, so the status names
     // every department that failed.
     const briefMsg = (cols, extra = '') => `PRODUCTION BRIEF (data):\n${JSON.stringify(brief)}\n\nARCHETYPES (data):\n${JSON.stringify(archetypeSlice(director.archetypes, cols))}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}${extra}`;
-    const departments = { B: { state: 'ok' } };
     const dept = async (node, fn) => { const a = Date.now(); try { const v = await fn(); mark(node, a); departments[node] = v ? { state: 'ok' } : { state: 'invalid', reason: 'empty answer' }; return v; } catch (error) { mark(node, a); timings[node].failed = clean(error.message, 120); departments[node] = { state: /deadline|timed? ?out|abort/i.test(error.message) ? 'timed_out' : 'failed', reason: clean(error.message, 160) }; log?.warn?.(`crew ${node}: ${error.message}`); return null; } };
     const directorText = dirOk ? directorLayer(dirOk, [typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n')) : '';
     // Light, air and colour only (Denis 7.12: no set dressing — nothing is added to the author's scene).
@@ -358,21 +364,32 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       dept('C4', async () => (await twice('C4', colourPrompt(), briefMsg(['colourLens']), 'crew-colour', normalizeColour, [], 3000)).value),
     ]);
 
-    const bad = Object.entries(departments).filter(([, v]) => v.state !== 'ok');
+    const bad = ['C1', 'C3', 'C4'].map((k) => [k, departments[k]]).filter(([, v]) => v.state !== 'ok');
     if (bad.length) fail(`the ${bad.map(([k]) => ({ C1: 'light', C3: 'atmosphere', C4: 'colour' })[k] || k).join(' and ')} department ${bad.length > 1 ? 'were' : 'was'} not completed: ${bad[0][1].reason || bad[0][1].state}`, { departments });
 
-    // D — merge (author > continuity > observation > department), inject, resolve.
-    const d0 = Date.now();
-    const merged = mergeCrew(analysis, director, brief, { atmos: c3, colour: c4, userText: typed });
-    const plan = c1 ? { ...c1, intent: director.intent.beat, styles: director.styles, styleParameters: director.styleParameters, colourRelationship: director.colourRelationship, atmosphere: merged.atmosphere ? { policy: ['haze', 'smoke', 'steam', 'fog', 'dust', 'rain'].includes(merged.atmosphere.medium) ? merged.atmosphere.medium : 'haze', reason: 'crew', result: merged.atmosphere.result } : { policy: 'none', reason: '', result: null } } : null;
-    const warnings0 = [];
-    let measured = body.measured && typeof body.measured === 'object' ? body.measured : null;
-    if (!measured && measureDepth) { try { measured = await measureDepth(user, analysis, ctx0); } catch (error) { log?.warn?.(`depth: ${error.message}`); } }
-    const map = resolveShot(analysis, plan, { look: body.look, userText: typed, family: memo.id, priorScene: prior, measured });
-    if (!plan) { map.writerView.style.parameters = Object.fromEntries(Object.entries(director.styleParameters).map(([k, v]) => [k, v.value])); }
-    map.warnings.unshift(...warnings0);
-    finishMap(map, merged, director, analysis, { exposure: c1?.audit?.exposure || null });
-    mark('D', d0);
+    // D — merge (author > continuity > observation > department), inject, resolve. A failure here is our code, reported
+    // as the failed D pass (spec step 1), never an untyped server error.
+    const runD = async () => {
+      const d0 = Date.now();
+      const merged = mergeCrew(analysis, director, brief, { atmos: c3, colour: c4, userText: typed });
+      const plan = c1 ? { ...c1, intent: director.intent.beat, styles: director.styles, styleParameters: director.styleParameters, colourRelationship: director.colourRelationship, atmosphere: merged.atmosphere ? { policy: ['haze', 'smoke', 'steam', 'fog', 'dust', 'rain'].includes(merged.atmosphere.medium) ? merged.atmosphere.medium : 'haze', reason: 'crew', result: merged.atmosphere.result } : { policy: 'none', reason: '', result: null } } : null;
+      const warnings0 = [];
+      let measured = body.measured && typeof body.measured === 'object' ? body.measured : null;
+      if (!measured && measureDepth) { try { measured = await measureDepth(user, analysis, ctx0); } catch (error) { log?.warn?.(`depth: ${error.message}`); } }
+      const map = resolveShot(analysis, plan, { look: body.look, userText: typed, family: memo.id, priorScene: prior, measured });
+      if (!plan) { map.writerView.style.parameters = Object.fromEntries(Object.entries(director.styleParameters).map(([k, v]) => [k, v.value])); }
+      map.warnings.unshift(...warnings0);
+      finishMap(map, merged, director, analysis, { exposure: c1?.audit?.exposure || null });
+      mark('D', d0);
+      return { merged, plan, map, measured };
+    };
+    let merged; let plan; let map; let measured;
+    try { ({ merged, plan, map, measured } = await runD()); } catch (error) {
+      if (error instanceof AdaptError) throw error;
+      departments.D = { state: 'failed', reason: clean(error.message, 160) };
+      fail(`resolving the shot: ${error.message}`);
+    }
+    departments.D = { state: 'ok' };
 
     // E — writer, F — checks; hard problems are never returned.
     const view = JSON.stringify({ ...map.writerView, requiredTags: tags.map((t) => `@${t}`) }, null, 2);
@@ -383,43 +400,52 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const extra = validateCrew(out.prompt, map, { userText: typed });
       return { hard: [...base.filter(isHardProblem), ...extra.hard], soft: [...base.filter((p) => !isHardProblem(p)), ...extra.soft] };
     };
-    const e0 = Date.now();
-    const write = (notes = '') => call('E', writerPrompt({ modelName, family: memo.id, notes }), `WRITER VIEW (data):\n${view}`, 'adapt-prompt', [], 4000);
-    let rw = await write();
-    let outW = parseWriter(rw.text);
-    let res = check(outW);
-    mark('E', e0);
-    // The second writing pass only for a hard problem: soft ones (length, a missing dressing word) are kept as notes
-    // — each rewrite costs 10–15 s (7.12 dry run).
-    if (res.hard.length) {
-      const r0 = Date.now();
-      const rw2 = await write([...res.hard, ...res.soft].join('; '));
-      const out2 = parseWriter(rw2.text);
-      const res2 = check(out2);
-      const score = (x) => x.hard.length * 10 + x.soft.length;
-      if (out2 && score(res2) < score(res)) { outW = out2; res = res2; rw = rw2; }
-      mark('rewrite', r0);
-    }
-    // The place tag still more than once after the rewrite: kept in References, elsewhere the place by its name
-    // ("the café from @image2" → "the café"); then checked again (Codex x119, x120).
-    if (res.hard.some((p) => /^place tag/.test(p)) && outW?.prompt) {
-      const placeName = `the ${String(analysis.scene.environment.placeType || 'place').replace(/^(?:the|a|an) /i, '')}`;
-      let fixed = outW.prompt;
-      for (const t of map.check.placeTags || []) fixed = repairPlaceTag(fixed, t, placeName);
-      const res3 = check({ ...outW, prompt: fixed });
-      if (res3.hard.length < res.hard.length) { outW = { ...outW, prompt: fixed }; res = res3; }
+    const runE = async () => {
+      const e0 = Date.now();
+      const write = (notes = '') => call('E', writerPrompt({ modelName, family: memo.id, notes }), `WRITER VIEW (data):\n${view}`, 'adapt-prompt', [], 4000);
+      let rw = await write();
+      let outW = parseWriter(rw.text);
+      let res = check(outW);
+      mark('E', e0);
+      // The second writing pass only for a hard problem: soft ones (length, a missing dressing word) are kept as notes
+      // — each rewrite costs 10–15 s (7.12 dry run).
+      if (res.hard.length) {
+        const r0 = Date.now();
+        const rw2 = await write([...res.hard, ...res.soft].join('; '));
+        const out2 = parseWriter(rw2.text);
+        const res2 = check(out2);
+        const score = (x) => x.hard.length * 10 + x.soft.length;
+        if (out2 && score(res2) < score(res)) { outW = out2; res = res2; rw = rw2; }
+        mark('rewrite', r0);
+      }
+      // The place tag still more than once after the rewrite: kept in References, elsewhere the place by its name
+      // ("the café from @image2" → "the café"); then checked again (Codex x119, x120).
+      if (res.hard.some((p) => /^place tag/.test(p)) && outW?.prompt) {
+        const placeName = `the ${String(analysis.scene.environment.placeType || 'place').replace(/^(?:the|a|an) /i, '')}`;
+        let fixed = outW.prompt;
+        for (const t of map.check.placeTags || []) fixed = repairPlaceTag(fixed, t, placeName);
+        const res3 = check({ ...outW, prompt: fixed });
+        if (res3.hard.length < res.hard.length) { outW = { ...outW, prompt: fixed }; res = res3; }
+      }
+      return { outW, res, rw };
+    };
+    let outW; let res; let rw;
+    try { ({ outW, res, rw } = await runE()); } catch (error) {
+      if (error instanceof AdaptError) throw error;
+      departments.E = { state: stateOf(error), reason: clean(error.message, 160) };
+      fail(`the writer: ${error.message}`);
     }
     timings.critical = Date.now() - t0;
     timings.queue = Object.values(nodeQueue).reduce((a, b) => a + b, 0);
     const crewInfo = { ...map.crew, audits: { C1: c1?.audit || null, C3: c3?.audit || null, C4: c4?.audit || null }, intent: director.intent };
     departments.E = { state: res.hard.length ? 'invalid' : 'ok' };
-    if (res.hard.length) fail(`the written prompt broke a hard rule: ${res.hard[0]}`, { problems: res.hard, crew: crewInfo, departments });
+    if (res.hard.length) fail(`the written prompt broke a hard rule: ${res.hard[0]}`, { problems: res.hard, crew: crewInfo });
     // The astra-scene/5 contract (spec step 1): provenance of every fact, department states, prompt hash. A broken
     // contract is our bug, never sent as a success.
     const roleMap = Object.fromEntries(Object.entries(setRoles).map(([k, v]) => [k.toLowerCase(), v]));
-    const contract = buildContract({ requestId: body.requestId || null, typed, labels: (Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => ({ tag: String(t?.tag || ''), label: String(t?.label || '') })), roles: roleMap, analysis, director, plan, map, departments, prompt: outW.prompt.trim(), look: cleanLook(body.look) || null, target: { model: String(body.model?.family || '').slice(0, 120) || null, aspect: ctx0.aspect || null } });
+    const contract = buildContract({ requestId, typed, labels: (Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => ({ tag: String(t?.tag || ''), label: String(t?.label || '') })), roles: roleMap, analysis, director, plan, map, departments, prompt: outW.prompt.trim(), look: cleanLook(body.look) || null, target: { model: String(body.model?.family || '').slice(0, 120) || null, provider: null, mode: ctx0.mode ? clean(ctx0.mode, 60) : null, duration: Number(ctx0.duration) || null, aspect: ctx0.aspect || null } });
     const cv = validateContract(contract);
-    if (cv.hard.length) fail(`the scene contract is broken: ${cv.hard[0]}`, { problems: cv.hard, departments });
+    if (cv.hard.length) fail(`the scene contract is broken: ${cv.hard[0]}`, { problems: cv.hard });
     contract.status.warnings = cv.soft;
     const lostW = tags.filter((t) => !tagsIn(outW.prompt).includes(t));
     const d = map.debug;
@@ -430,7 +456,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       imagesSeen: need.length, surveys: surveys.length, ...(imagesNote ? { imagesNote } : {}),
       format: 'text', memo: { id: memo.id, name: memo.name, generic: memo.generic, blocks: memo.blocks },
       optics: { shot_map: 'resolved', shot: d.shot, focal: d.f, aperture: d.n, focus: map.writerView.focus.mode },
-      shotMap: { status: 'resolved', version: 'crew/3.2', departments, contract, conflicts: map.conflicts, warnings: [...map.warnings, ...(analysis.droppedFacts || []).map((t) => ({ id: 'not-author', note: `"${clean(t, 60)}" is not in the prompt: not used as the author's.` }))], problems: res.soft, scene: map.sceneMap, debug: d, measured: Boolean(measured),
+      shotMap: { status: 'resolved', version: 'crew/3.2', requestId, departments, contract, conflicts: map.conflicts, warnings: [...map.warnings], problems: res.soft, scene: map.sceneMap, debug: d, measured: Boolean(measured),
         plan: { intent: director.intent, styles: director.styles, styleParameters: director.styleParameters }, crew: crewInfo, timings,
         ...(body.debug === true ? { raw: { surveys: surveyJson, analysis, director, brief, c1, c3, c4, merged, writerView: map.writerView } } : {}) },
       llm: rw.model, costUsd: costKnown ? Math.round(cost * 1e6) / 1e6 : null, ms: timings.critical,

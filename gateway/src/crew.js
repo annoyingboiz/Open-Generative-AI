@@ -366,7 +366,8 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
 const NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
 const plural = (w, n) => (n === 1 ? w : /(?:s|sh|ch|x)$/.test(w) ? `${w}es` : /[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}ies` : `${w}s`);
 // Light-source kinds the guard may name (Codex x118: a free-text kind could carry a position, equipment or a number).
-const SOURCE_KIND = /^(?:(?:pendant|ceiling|table|floor|desk|wall|bedside|street|paper|oil|hanging|string|fairy|neon|bare|edison|reading|standing) )?(?:lamp|light|bulb|candle|sconce|lantern|chandelier|sign|window|screen|fireplace|fire|lightbox|lights)$/;
+const SOURCE_KIND = /^(?:[a-z-]+ ){0,2}(?:lamp|light|bulb|candle|sconce|lantern|chandelier|sign|window|screen|fireplace|fire|lightbox|pendant)$/;
+const NOT_KIND = /\b(?:left|right|behind|above|below|camera|frame|key|fill|rim|back|soft ?box|reflector|bounce|spill|ambient|sky|sun|moon|daylight)\b|\d/;
 const singular = (w) => (/(?:ss|us|is)$/.test(w) ? w : w.replace(/ies$/, 'y').replace(/(?:ches|shes|xes)$/, (m) => m.slice(0, -2)).replace(/s$/, ''));
 export function lowKeyPlan(v, analysis, { authorText = '' } = {}) {
   const env = analysis.scene.environment;
@@ -376,8 +377,7 @@ export function lowKeyPlan(v, analysis, { authorText = '' } = {}) {
   if (/\b(?:high[- ]key|bright(?:ly)? lit|brightly|airy|evenly lit|well[- ]lit|soft fill|fill light|flat light)\b/i.test(authorText)) return null;
   // Something must stand behind the focus. A readable part behind (Astra's depth varies: v50 made the shelves
   // "slightly soft") does not contradict the sentence — it says the light, not the sharpness.
-  const behind = (v.layers || []).filter((l) => l.where === 'behind the focus' || l.byColour);
-  if (!behind.length) return null;
+  // (A shot with nothing named behind the focus, like an over-the-shoulder at night, still has a room behind.)
   const placeRaw = String(env.placeType || '').trim().replace(/^(?:the|a|an) /i, '');
   if (!placeRaw) return null;
   const place = singular(placeRaw.toLowerCase()) === placeRaw.toLowerCase() ? placeRaw : placeRaw.replace(/s$/i, '');
@@ -393,7 +393,10 @@ export function lowKeyPlan(v, analysis, { authorText = '' } = {}) {
     const e = analysis.scene.entities.find((x) => x.id === m.entityId);
     if (!e || e.kind === 'person') continue;
     const k = singular(String(m.kind || e.name).toLowerCase().replace(/^(?:the|a|an) /, '').trim());
-    if (!SOURCE_KIND.test(k)) continue;
+    if (!SOURCE_KIND.test(k) || NOT_KIND.test(k)) continue;
+    // Only a source the author named or the place picture shows (never one Astra supposed).
+    const OK = ['user-text', 'reference-observation', 'reference-role', 'task-lock'];
+    if (!OK.includes(m.source) && !OK.includes(e.source) && !e.refTag) continue;
     if (!(e.refTag || (e.referenceTags || []).length || e.source === 'reference-observation')) own = false;
     const set = byKind.get(k) || new Set(); set.add(e.id); byKind.set(k, set);
   }

@@ -269,8 +269,12 @@ test('8.12: a thing behind the camera is a place, not a negative: its light may 
   assert.equal(b.facts.find((f) => f.id === 'u11').polarity, 'negative');
 });
 
+const SEEN = (d) => ({ ...d, scene: { ...d.scene, emitters: d.scene.emitters.map((m) => ({ ...m, source: 'reference-observation' })) } });
 test('12.58: an evening interior gets the low key — background by its light, the own sources may glow with no place, deep blacks; a day scene does not', async () => {
-  const llm = crewLlm(ANSWERS());
+  // A source Astra only supposed is never named in the guard: no guard, no low key.
+  const none = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS()) }).adapt({ id: 1 }, BODY({ debug: true }));
+  assert.equal(none.shotMap.raw.writerView.lowKey, undefined);
+  const llm = crewLlm(ANSWERS({ 'crew-director': SEEN(DIRECTOR()) }));
   const r = await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY({ debug: true }));
   const v = r.shotMap.raw.writerView;
   assert.ok(v.lowKey, 'evening café → low key');
@@ -282,7 +286,7 @@ test('12.58: an evening interior gets the low key — background by its light, t
   assert.equal(v.exposure, undefined);
   assert.ok(!/as in the [a-z ]*picture/i.test(r.prompt));
   // The author asks for a bright look: no low key (Codex x118).
-  const llm2 = crewLlm(ANSWERS({ 'crew-director': { ...DIRECTOR(), authorFacts: [...DIRECTOR().authorFacts, { id: 'u7', block: 'light', original: 'bright high-key light', normalized: 'Bright high-key light.' }] } }));
+  const llm2 = crewLlm(ANSWERS({ 'crew-director': { ...SEEN(DIRECTOR()), authorFacts: [...DIRECTOR().authorFacts, { id: 'u7', block: 'light', original: 'bright high-key light', normalized: 'Bright high-key light.' }] } }));
   const r2 = await createPromptAdapter({ crewSurveys: true, llm: llm2 }).adapt({ id: 1 }, BODY({ debug: true, prompt: `${PROMPT} Bright high-key light.` }));
   assert.equal(r2.shotMap.raw.writerView.lowKey, undefined);
 });

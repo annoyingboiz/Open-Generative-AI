@@ -327,6 +327,20 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   // The light department's exposure check: what the brightest parts keep (8.12: counted, never passed on).
   const exp = exposure?.status === 'use' ? pass(exposure.result, 'light', 'exposure') : null;
   if (exp) v.exposure = exp;
+  // Low key for an evening or night interior (12.58: 4 of 6 clips pass the whole checklist against 1 of 6 without it;
+  // Higgsfield 0 of 3). Proven only there: day scenes keep the current writing. The background is said by its light,
+  // not by its colours; the place's own lit sources may glow, with no place and no list (a list rebuilds the picture
+  // sharp, 12.56); the colourist writes deep blacks instead of "readable shadows".
+  const lk = lowKeyPlan(v, analysis);
+  if (lk) {
+    v.lowKey = lk;
+    if (v.colour) { delete v.colour.shadows; delete v.colour.highlights; }
+    delete v.exposure;
+    // Visible sources behind the focus are covered by the guard: no place, no position (proven rule 1, 8).
+    v.visibleEmitters = (v.visibleEmitters || []).filter((e) => e.where !== 'behind the focus');
+    map.check.emitterNames = v.visibleEmitters.map((e) => e.name);
+    map.check.lowKey = [lk.background, ...(lk.guard ? [lk.guard] : []), lk.grade];
+  }
   v.intent = { notice: director.intent.notice || null };
   // Checks: fact terms without the crew word; atmosphere and palette present; negatives and claims.
   for (const f of map.check.facts.concat(map.check.allFacts || [])) {
@@ -344,6 +358,35 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   map.check.sceneNames = analysis.scene.entities.map((e) => e.name.toLowerCase());
   map.crew = { archetypes: director.archetypes, school: director.lightingSchool, surfaces: merged.surfaces, atmosphere: merged.atmosphere, colour: merged.colour, dropped: merged.dropped };
   return map;
+}
+
+const NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
+const plural = (w, n) => (n === 1 ? w : /(?:s|sh|ch|x)$/.test(w) ? `${w}es` : /[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}ies` : `${w}s`);
+export function lowKeyPlan(v, analysis) {
+  const env = analysis.scene.environment;
+  const night = /\b(?:evening|night|dusk|after dark|late)\b/i.test(String(env.timeOfDay || ''));
+  if (!night || env.insideOutside !== 'interior' || v.focus?.mode === 'deep') return null;
+  if (!(v.layers || []).some((l) => l.byColour)) return null;
+  const place = String(env.placeType || 'room').replace(/^(?:the|a|an) /i, '');
+  const who = String(v.focus?.target || 'the subject');
+  const pron = /\b(?:woman|girl|lady|she|her|mother|daughter|actress|bride)\b/i.test(who) ? 'her' : /\b(?:man|boy|guy|he|him|father|son|actor|groom)\b/i.test(who) ? 'his' : 'the';
+  // The place's own lit sources (on, tied to a thing of the scene), counted by kind: "two pendant lamps".
+  const byKind = new Map();
+  for (const m of analysis.scene.emitters) {
+    if (m.state !== 'on' || !m.entityId) continue;
+    const e = analysis.scene.entities.find((x) => x.id === m.entityId);
+    if (!e || e.kind === 'person') continue;
+    const k = String(m.kind || e.name).toLowerCase().replace(/^(?:the|a|an) /, '').replace(/s$/, '').trim();
+    if (!k || /\b(?:sun|sky|daylight|moon|window spill|spill|ambient|bounce)\b/.test(k)) continue;
+    byKind.set(k, (byKind.get(k) || 0) + 1);
+  }
+  const list = [...byKind].map(([k, n]) => (n === 1 ? k : `${NUM[n] || n} ${plural(k, n)}`));
+  const lights = list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] || null;
+  return {
+    background: `Behind ${who} the ${place} falls darker than ${pron} face: its light fades from a faint warm patch behind ${pron === 'the' ? 'the subject' : pron} shoulder into near-black edges.`.replace('behind the subject shoulder', "behind the subject's shoulder"),
+    ...(lights ? { guard: `Only the ${place}'s own ${lights} may glow in the frame; no other light source.` } : {}),
+    grade: `Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail, the corners fall toward black, and ${lights ? `the ${[...byKind].map(([k, n]) => plural(k, n)).join(' and ')}` : 'the light sources'} keep their warm colour through a soft highlight roll-off.`,
+  };
 }
 
 // Extra checks of the written prompt; hard = never returned to the renderer (spec §1.1, §5).
@@ -368,6 +411,11 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
     }
   }
   const has = (w) => lower.includes(String(w).toLowerCase());
+  // Proven rules (proven-rules.md): the low-key sentences word for word; never "as in the picture" (it rebuilds the
+  // place picture sharp, 12.56 C2).
+  const flat = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  for (const t of map.check.lowKey || []) if (!flat(text).includes(flat(t))) soft.push('a low-key sentence is not written word for word');
+  if (/\bas (?:in|on|seen in) the [\p{L} ]{0,30}(?:picture|image|reference|photo)\b/iu.test(prose)) hard.push('"as in the picture" rebuilds the place picture');
   if (map.check.atmosphereMedium && !(MEDIUM_WORDS[map.check.atmosphereMedium] || [map.check.atmosphereMedium]).some(has)) soft.push(`the ${map.check.atmosphereMedium} is missing`);
   const pal = map.check.palette || [];
   if (pal.length >= 2 && pal.filter((c) => c.toLowerCase().split(/\s+/).some((w) => w.length > 2 && has(w))).length < 2) soft.push('the palette is missing');
@@ -375,7 +423,7 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
 }
 // Which of the shot map's own problems are hard (spec §1.1): the author's facts and tags, out-of-frame names,
 // equipment, numbers; the rest (length, counts) are soft.
-export const isHardProblem = (p) => /equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
+export const isHardProblem = (p) => /as in the picture|equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
 
 // The author's facts come from the director pass: a fact whose "original" words are not in what the author typed
 // (or a picture tag's label) is not the author's — a picture's text cannot make itself an author fact.

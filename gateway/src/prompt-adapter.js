@@ -317,7 +317,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     for (const r of analysis.scene.references) { const want = setRoles[r.tag.toLowerCase()]; if (want) r.role = want; }
     if (prior) mergePriorScene(analysis, prior);
     const director = normalizeDirector(raw, analysis, { surveys, crewHits });
-    const brief = productionBrief(analysis, director, { surveys, look: lk });
+    const brief = productionBrief(analysis, director, { surveys, look: lk, aspect: ctx0.aspect ? clean(ctx0.aspect, 20) : null });
 
     // C1–C4 in parallel on the same brief; a failed department never blocks the others.
     const briefMsg = (cols, extra = '') => `PRODUCTION BRIEF (data):\n${JSON.stringify(brief)}\n\nARCHETYPES (data):\n${JSON.stringify(archetypeSlice(director.archetypes, cols))}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}${extra}`;
@@ -340,7 +340,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const map = resolveShot(analysis, plan, { look: body.look, userText: typed, family: memo.id, priorScene: prior, measured });
     if (!plan) { map.writerView.style.parameters = Object.fromEntries(Object.entries(director.styleParameters).map(([k, v]) => [k, v.value])); }
     map.warnings.unshift(...warnings0);
-    finishMap(map, merged, director, analysis);
+    finishMap(map, merged, director, analysis, { exposure: c1?.audit?.exposure || null });
     mark('D', d0);
 
     // E — writer, F — checks; hard problems are never returned.

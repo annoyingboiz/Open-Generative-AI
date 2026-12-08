@@ -4,7 +4,7 @@
 //   resolveShot (this file) → precedence, geometry, focus physics, light paths, calibration, conflicts, writer view;
 //   pass 3 (writer) → the prompt from the writer view only;  validateWritten (this file) → checks the prompt.
 // Phase 1: one static (or handheld) shot, focus fixed or deep. Numbers never reach the video model.
-import { cleanLook, cameraOf, APERTURES, SHOT_HEIGHT_M, CROP, SHOT_WORDS, shotFraming } from './look.js';
+import { cleanLook, cameraOf, APERTURES, SHOT_HEIGHT_M, CROP, SHOT_WORDS, shotFraming, SEEDANCE_PERSPECTIVE, perspectiveOf } from './look.js';
 
 export class ShotMapError extends Error {}
 
@@ -77,6 +77,9 @@ export const LAYER_WORDS = {
 // What the author named behind the focus stays named under a heavy blur: a wash swallowed the painting and the
 // doorway of the reverse (12.41, R180).
 export const NAMED_WORDS = { strong: 'soft blurry shapes of their own colours; details unreadable', dissolved: 'soft blurry shapes of their own colours; nothing readable' };
+// The author named things behind the focus (R180, 12.49: 12.0 · 3.9 · 3.7 px against 6.9 at the café): the focal-plane
+// and steady-blur parts of the wash, never "dissolves" (it erased the named painting and doorway, 12.45).
+export const NAMED_FOCUS = 'lies beyond the focal plane, its details unreadable; the background blur stays the same through the whole shot';
 export const WASH_FOCUS = 'lies beyond the focal plane and dissolves into large, unreadable soft shapes with round bokeh; the background blur stays the same through the whole shot';
 // In front of the focus a heavy blur stays a thing: "melted… nothing readable" erased the man at the lens in both
 // versions; "out of focus, a large soft shape" with its visible part and size drew him (12.40, corridor C).
@@ -537,7 +540,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     const names = [...new Set(deepEnds.map((x) => x.e.name).concat(targetName))];
     focusSentence = `Deep focus: ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]} all stay sharp.`;
   } else if (mode === 'deep-partial') focusSentence = `Focus holds ${targetName}; the nearest and farthest things are only slightly soft.`;
-  else if (n) focusSentence = `${n <= 2 ? 'Aperture wide open, thin focus' : n <= 4 ? 'Shallow focus' : 'Natural depth of field'}: ${targetName} is sharp${surface}${allStrong ? (namedBehind ? '; background details unreadable' : `; everything behind ${targetName} ${WASH_FOCUS}`) : ''}.`;
+  else if (n) focusSentence = `${n <= 2 ? 'Aperture wide open, thin focus' : n <= 4 ? 'Shallow focus' : 'Natural depth of field'}: ${targetName} is sharp${surface}${allStrong ? (namedBehind ? `; everything behind ${targetName} ${NAMED_FOCUS}` : `; everything behind ${targetName} ${WASH_FOCUS}`) : ''}.`;
   else focusSentence = `${targetName[0].toUpperCase()}${targetName.slice(1)} is in sharp focus${surface}.`;
   const userTimeOrLight = A.facts.some((x) => x.block === 'light') || /\b(?:night|evening|dusk|dawn|morning|noon|midday|afternoon|sunset|sunrise|golden hour)\b/i.test(userText);
   // The camera looks at the place from the other side of its picture (a reverse): more than 110° between the views.
@@ -574,7 +577,9 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const lookOnly = (c) => MATERIAL_RE.test(c) && !c.toLowerCase().split(/[^a-z]+/).some((w) => thingNouns.has(w.replace(/s$/, '')));
   const references = A.scene.references.map((r) => {
     if (r.role === 'place' || r.role === 'background-piece') {
-      const ex = new Set([...r.excludes, 'its people', 'its camera angle', 'its depth of field']);
+      // The picture's own depth of field and edge sharpness are never taken (ByteDance: an environment picture defines its
+      // depth of field; 12.47). Also when the wash is off — a reverse, a named thing or a readable counter (R180/R45, 8.12).
+      const ex = new Set([...r.excludes, 'its people', 'its camera angle', mode.startsWith('deep') ? 'its depth of field' : 'its depth of field and edge sharpness']);
       if (userTimeOrLight) ex.add('its light and time of day');
       let contributes = r.contributes.length ? r.contributes : ['layout', 'materials', 'colours'];
       // A reverse: the picture gives materials and colours, not the layout that would come back on the wrong side
@@ -613,6 +618,11 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     lightingResults.push({ direction: c.frameDirection, hardness: c.hardness || c.src?.hardness || null, colour: c.colour || c.src?.colour || null, ...(x?.state === 'visible' ? { from: x.e.name } : {}), results });
   }
   const factsFor = (blocks) => A.facts.filter((x) => blocks.includes(x.block)).map((x) => (x.verbatim ? x.original : x.normalized || x.original));
+  // Perspective in words when the focal length was chosen (text or panel), Seedance only (controls 4.12: the words
+  // moved it, mm did nothing; Kling's field of view does not follow focal words). 35–50 mm add nothing (8.12: the
+  // panel's line never reached a written prompt — the writer's own Framing replaced it).
+  const chosenFocal = typed.focal || panelFocal;
+  const perspective = family === 'seedance' && chosenFocal ? SEEDANCE_PERSPECTIVE[perspectiveOf(chosenFocal)] || null : null;
   const writerView = {
     version: 'writer-view/2', modelFamily: family,
     subject: factsFor(['subject']), action: factsFor(['action', 'dialogue']), references,
@@ -620,7 +630,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     sceneFacts: factsFor(['scene']),
     // The author's own light, framing and camera words: written even when the light plan failed (Codex x105).
     authorLight: factsFor(['light']), authorFraming: factsFor(['framing', 'camera', 'focus']),
-    frame: { shot, edges: shot && person ? shotFraming(shot, family) : null, height: A.shot.camera.height, angle: A.shot.camera.angle, behavior: A.shot.camera.behavior, framedSubject: framed.name, region: shotOf.get(framedId)?.screenRegion || null, ...(turned ? { turned: true } : {}) },
+    frame: { shot, edges: shot && person ? shotFraming(shot, family) : null, ...(perspective ? { perspective } : {}), height: A.shot.camera.height, angle: A.shot.camera.angle, behavior: A.shot.camera.behavior, framedSubject: framed.name, region: shotOf.get(framedId)?.screenRegion || null, ...(turned ? { turned: true } : {}) },
     focus: { target: targetName, mode: mode.startsWith('deep') ? 'deep' : 'fixed', sentence: focusSentence },
     layers, visibleEmitters, lightingResults,
     atmosphere: P.atmosphere.policy !== 'none' ? P.atmosphere.result || P.atmosphere.policy : null,
@@ -634,7 +644,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   };
   return {
     status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: P.lightScheme,
-    check: { facts: A.facts.filter((x) => x.required), allFacts: A.facts, offNames, anchors, focusSentence,
+    check: { facts: A.facts.filter((x) => x.required), allFacts: A.facts, offNames, anchors, focusSentence, ...(perspective ? { perspective } : {}),
       layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.asBackgroundJob).map((x) => x.asBackgroundJob), emitterNames: visibleEmitters.map((e) => e.name), lightResults: lightingResults.flatMap((l) => l.results) },
     debug: { f, n, crop, shot, framed: framedId, target: targetId, F: Math.round(F), D: Math.round(D), scale, mode, hfov: Math.round(hfov),
       items: items.map((x) => ({ id: x.e.id, z: x.z.map(Math.round), zSource: x.zSource, state: x.state, level: x.level, request: x.request, mixed: x.mixed })),
@@ -669,6 +679,7 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   for (const nm of resolved.check.emitterNames) if (!has(nm)) errors.push(`visible light "${nm}" is missing`);
   // The tested reference sentence (12.44) is written word for word.
   for (const job of resolved.check.referenceJobs || []) if (!norm(text).includes(norm(job))) errors.push('the place reference sentence is not written word for word');
+  if (resolved.check.perspective && !norm(text).includes(norm(resolved.check.perspective))) errors.push('the perspective sentence is not written word for word');
   const lr = resolved.check.lightResults;
   if (lr.length && lr.filter(has).length < Math.ceil(lr.length / 2)) errors.push('the light results are mostly missing');
   if (/\b\d+(?:[.,]\d+)?\s?(?:[:–-]\s?\d+(?:[.,]\d+)?\s?)?:\s?1\b/.test(text)) errors.push('a contrast ratio number');

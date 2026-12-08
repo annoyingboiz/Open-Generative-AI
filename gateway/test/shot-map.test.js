@@ -211,6 +211,10 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   const req = cafe(); req.shot.entities.find((x) => x.entityId === 'shelves').presence = 'required';
   const sh2 = run(req).writerView.layers.find((l) => l.names.includes('the wall shelves'));
   assert.deepEqual([sh2.byColour, sh2.looks], [undefined, 'soft blurry shapes of their own colours; details unreadable']);
+  // Named things behind (R180, 8.12): the focal plane and a steady blur, never "dissolves".
+  const fs2 = run(req).check.focusSentence;
+  assert.match(fs2, /everything behind the woman lies beyond the focal plane, its details unreadable; the background blur stays the same/);
+  assert.ok(!/dissolves/.test(fs2));
   assert.equal(r.writerView.frame.turned, undefined);
   // A man at the lens: alive, his visible part and his share of the frame; never merged with the table.
   const a = cafe();
@@ -228,6 +232,7 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   const p2 = r.writerView.references.find((x) => x.tag === '@image2');
   assert.deepEqual(p2.contributes, ['worn wood', 'cream plaster', 'colours']);
   assert.ok(p2.excludes.includes('what its own camera sees'));
+  assert.ok(p2.excludes.includes('its depth of field and edge sharpness'), 'a reverse never takes the picture\'s depth of field (8.12)');
   // A second place picture taken from this side: not a reverse for the shot; the turned picture is still reduced.
   const c = structuredClone(b);
   c.scene.references.push({ tag: '@image3', role: 'place', viewFrom: { bearing: 'axis-forward', radius: 'far', elevation: 'level' }, viewLookAt: 'axis-back' });

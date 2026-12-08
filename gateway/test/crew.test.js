@@ -23,8 +23,8 @@ function writeFromView(view) {
     `Action: ${v.action.map((a) => (/^[^a-z]*[А-я]/.test(a) ? `{${a}}` : a)).join(' ')}`,
     ...v.references.filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => (r.asBackground ? `References: ${r.tag} is the place: ${r.asBackground}` : `References: ${r.tag} is the place: it gives the ${r.contributes.join(' and ')}, not ${r.excludes.join(' or ')}.`)),
     `Scene: an evening café. ${(v.surfaces || []).join('. ')}`,
-    `Framing: ${v.frame.edges || ''} ${v.layers.map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
-    `Style: ${v.authorLight.join(' ')} ${v.lightingResults.map((l) => `Light ${l.direction}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.curve, v.colour.blacks, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''}`,
+    `Framing: ${v.frame.edges || ''} ${v.frame.perspective || ''} ${v.layers.map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
+    `Style: ${v.authorLight.join(' ')} ${v.lightingResults.map((l) => `Light ${l.direction}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.contrast, v.colour.shadows, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''} ${v.exposure || ''}`,
     'Camera: Locked-off camera, eye-level, straight-on front view.',
   ];
   return JSON.stringify({ prompt: lines.join('\n'), changes: ['crew'] });
@@ -227,4 +227,22 @@ test('default (Denis 7.12: nothing before the button): no survey step, the direc
   assert.equal(llm.calls.filter((c) => c.purpose === 'crew-survey').length, 0);
   assert.deepEqual(llm.calls.find((c) => c.purpose === 'crew-director').images, ['/media/g/a/0.jpg', '/media/g/b/0.jpg']);
   assert.equal(r.shotMap.status, 'resolved');
+});
+
+test('8.12: shadows, highlights and the exposure check reach the writer; a line naming a hidden thing does not; the format reaches the brief; chosen focal → perspective words', async () => {
+  const c1 = C1(); c1.audit.exposure = { status: 'use', result: 'the sunlit linen shirt keeps its folds; skin keeps its colour' };
+  const llm = crewLlm(ANSWERS({ 'crew-light': c1, 'crew-colour': C4({ blacks: 'shaded wood stays deep brown, still readable', highlights: 'the bright window beyond the frame clips softly' }) }));
+  const off = await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY({ debug: true, context: { ...BODY().context, aspect: '9:16' } }));
+  const view = off.shotMap.raw.writerView;
+  assert.equal(view.colour.shadows, 'shaded wood stays deep brown, still readable');
+  assert.equal(view.exposure, 'the sunlit linen shirt keeps its folds; skin keeps its colour');
+  assert.match(off.prompt, /keeps its folds/);
+  assert.equal(off.shotMap.raw.brief.frameFormat, '9:16');
+  // No chosen focal (LOOK has none or Auto): no perspective line.
+  const look = { ...LOOK, focal: 85 };
+  const llm2 = crewLlm(ANSWERS());
+  const tele = await createPromptAdapter({ crewSurveys: true, llm: llm2 }).adapt({ id: 1 }, BODY({ debug: true, look }));
+  assert.match(tele.shotMap.raw.writerView.frame.perspective, /^Telephoto perspective/);
+  assert.match(tele.prompt, /background looks compressed/);
+  assert.ok(!/\blens\b|\d+\s?mm/i.test(tele.prompt));
 });

@@ -166,7 +166,7 @@ export function normalizeDirector(raw, analysis, { surveys = [], crewHits = [] }
 }
 
 // The brief every department reads (spec §2): one object, built in code from A, B and the author.
-export function productionBrief(analysis, director, { surveys = [], look = {} } = {}) {
+export function productionBrief(analysis, director, { surveys = [], look = {}, aspect = null } = {}) {
   const locks = analysis.facts.map((f) => {
     const hit = director.crewTerms.find((t) => hasWord(`${f.original} ${f.normalized}`, t.alias));
     return { factId: f.id, block: f.block, polarity: f.polarity, text: f.normalized || f.original, ...(hit ? { visibleResult: hit.result } : {}) };
@@ -178,7 +178,7 @@ export function productionBrief(analysis, director, { surveys = [], look = {} } 
     continuity: { timeOfDay: analysis.scene.environment.timeOfDay, weather: analysis.scene.environment.weather, era: analysis.scene.environment.era || look.era || null, insideOutside: analysis.scene.environment.insideOutside, placeType: analysis.scene.environment.placeType },
     sourceGraph: analysis.scene.emitters.map((m) => ({ id: m.id, kind: m.kind, entity: m.entityId ? analysis.scene.entities.find((e) => e.id === m.entityId)?.name : null, sceneCoord: m.sceneCoord, coordMode: m.coordMode, state: m.state, colour: m.colour, hardness: m.hardness, size: m.size, authorLocked: m.source === 'user-text' })),
     entities: analysis.scene.entities.map((e) => { const s = analysis.shot.entities.find((x) => x.entityId === e.id); return { id: e.id, name: e.name, kind: e.kind, layer: s?.depthLayer || null, region: s?.screenRegion || null, inFrame: visibleIds.has(e.id), finish: e.finish || null, value: e.value || null, surfaceIds: e.surfaceIds }; }),
-    camera: analysis.shot.camera, focus: analysis.shot.focus,
+    camera: analysis.shot.camera, focus: analysis.shot.focus, ...(aspect ? { frameFormat: aspect } : {}),
     valueRelation: director.brief.valueRelation,
     palette: { physical: palette, protected: director.brief.palette.protected },
     practicals: director.brief.practicals,
@@ -286,8 +286,13 @@ export function mergeCrew(analysis, director, brief, { atmos = null, colour = nu
 }
 
 // The writer view and the checks gain the crew's results (spec §4.9, §5).
-export function finishMap(map, merged, director, analysis) {
+export function finishMap(map, merged, director, analysis, { exposure = null } = {}) {
   const v = map.writerView;
+  // A crew line that names a thing out of frame, or a thing of a layer said only by its colours, is not passed on:
+  // the first is a hard error in the check, the second breaks the byColour rule (8.12).
+  const hidden = [...(map.check.offNames || []), ...(v.layers || []).filter((l) => l.byColour).flatMap((l) => l.names.map((n) => n.toLowerCase()))];
+  const names = (t) => { const s = String(t || '').toLowerCase(); return hidden.find((nm) => nm.replace(/^the /, '').length > 3 && s.includes(nm.replace(/^the /, ''))) || null; };
+  const pass = (t, by, k) => { if (!t) return null; const nm = names(t); if (nm) { merged.dropped.push({ by, what: `${k}: ${t}`, why: `it names ${nm}, which the shot does not show by name` }); return null; } return t; };
   // Crew words: the writer gets the look, never the word (R3).
   const fix = (t) => { let s = String(t || ''); for (const c of director.crewTerms) s = s.replace(new RegExp(esc(c.alias), 'ig'), 'light'); return s; };
   if (director.crewTerms.length) {
@@ -302,8 +307,14 @@ export function finishMap(map, merged, director, analysis) {
   if (merged.colour) {
     const c = merged.colour;
     const finish = c.finish && !/\b(?:no|without|clean|none)\b/i.test(c.finish) ? c.finish : null;
-    v.colour = { palette: c.palette.slice(0, 4), contrast: c.curve, skin: c.skin, ...(finish ? { finish } : {}) };
+    // Shadows and highlights (8.12: they were counted and dropped — "shaded foliage stays deep green").
+    const blacks = pass(c.blacks, 'colour', 'blacks');
+    const highlights = pass(c.highlights, 'colour', 'highlights');
+    v.colour = { palette: c.palette.slice(0, 4), contrast: c.curve, skin: c.skin, ...(blacks ? { shadows: blacks } : {}), ...(highlights ? { highlights } : {}), ...(finish ? { finish } : {}) };
   }
+  // The light department's exposure check: what the brightest parts keep (8.12: counted, never passed on).
+  const exp = exposure?.status === 'use' ? pass(exposure.result, 'light', 'exposure') : null;
+  if (exp) v.exposure = exp;
   v.intent = { notice: director.intent.notice || null };
   // Checks: fact terms without the crew word; atmosphere and palette present; negatives and claims.
   for (const f of map.check.facts.concat(map.check.allFacts || [])) {

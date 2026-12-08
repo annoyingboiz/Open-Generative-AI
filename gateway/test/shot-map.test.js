@@ -278,6 +278,10 @@ test('x119 (8.12): things of the place picture the author did not name are never
   assert.ok(!r.writerView.visibleEmitters.some((e) => e.name === 'the pendant lamp'), 'a picture lamp behind the focus is not placed');
   assert.ok(!r.writerView.lightingResults.some((l) => l.from === 'the pendant lamp'));
   assert.match(r.check.focusSentence, /dissolves/);
+  // What stands behind her, from the picture, with its side (Denis 8.12): names and sides only; never the lamp.
+  assert.deepEqual(r.writerView.backdrop.items, [{ name: 'the wall shelves', where: 'across the centre' }]);
+  assert.ok(!JSON.stringify(r.writerView.backdrop).includes('lamp'));
+  assert.deepEqual(r.check.backdropNames, ['the wall shelves']);
   // The author names the shelves: they stay named.
   const b = structuredClone(a);
   b.authorFacts.push({ id: 'u9', block: 'scene', original: 'the shelves behind her', normalized: 'The shelves are behind her.' });

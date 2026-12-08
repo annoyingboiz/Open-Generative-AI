@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createPromptAdapter, AdaptError } from '../src/prompt-adapter.js';
+import { createPromptAdapter, AdaptError, repairPlaceTag } from '../src/prompt-adapter.js';
 import { createSurveyCache } from '../src/survey-cache.js';
 import { normalizeAnalysis } from '../src/shot-map.js';
 import { crewTermsIn, forbiddenIn, mergeCrew, normalizeDirector, productionBrief, validateCrew, negativesOf, normalizeAtmos, normalizeColour, AUDIT_ITEMS } from '../src/crew.js';
@@ -312,4 +312,16 @@ test('8.12 universal method: a day interior and a day exterior get their plan; t
   const ov = day(DIRECTOR(), 'exterior'); ov.scene.environment.weather = 'overcast';
   const r3 = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': ov })) }).adapt({ id: 1 }, BODY({ debug: true }));
   assert.equal(r3.shotMap.raw.writerView.lightPlan.scheme, 'overcast');
+  // The author's moody look, or an unknown time: no day plan (Codex x120).
+  const moody = day(DIRECTOR(), 'interior'); moody.authorFacts = [...moody.authorFacts, { id: 'u7', block: 'light', original: 'dark moody light', normalized: 'Dark, moody light.' }];
+  const r5 = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': moody })) }).adapt({ id: 1 }, BODY({ debug: true, prompt: `${PROMPT} Dark moody light.` }));
+  assert.equal(r5.shotMap.raw.writerView.lightPlan, undefined);
+  const unk = day(DIRECTOR(), 'interior'); unk.scene.environment.timeOfDay = null;
+  const r6 = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': unk })) }).adapt({ id: 1 }, BODY({ debug: true }));
+  assert.equal(r6.shotMap.raw.writerView.lightPlan, undefined);
+});
+
+test('Codex x120: a place tag written twice is repaired outside References', () => {
+  const fixed = repairPlaceTag('Subject: the woman sits in the café from @image2.\nReferences: @image2 defines the café only as a place.\nScene: @image2 at evening, near @image20.', 'image2', 'the café');
+  assert.equal(fixed, 'Subject: the woman sits in the café.\nReferences: @image2 defines the café only as a place.\nScene: the café at evening, near @image20.');
 });

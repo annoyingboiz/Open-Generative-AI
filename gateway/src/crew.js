@@ -294,7 +294,7 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   // A crew line that names a thing out of frame, or a thing of a layer said only by its colours, is not passed on:
   // the first is a hard error in the check, the second breaks the byColour rule (8.12).
   // Whole words only ("door" is not in "outdoor"); no atmosphere word unless the atmosphere was kept (Codex x116).
-  const hidden = [...(map.check.offNames || []), ...(v.layers || []).filter((l) => l.byColour).flatMap((l) => l.names)].map((n) => String(n).toLowerCase().replace(/^(?:the|a|an) /, '')).filter((n) => n.length > 1);
+  const hidden = [...(map.check.offNames || []), ...(map.check.quietNames || []), ...(v.layers || []).filter((l) => l.byColour).flatMap((l) => l.names)].map((n) => String(n).toLowerCase().replace(/^(?:the|a|an) /, '')).filter((n) => n.length > 1);
   const air = merged.atmosphere ? null : /\b(?:haze|hazy|mist|misty|fog|foggy|smoke|smoky|dust|dusty|steam|rain)\b/i;
   const dropped = merged.dropped || (merged.dropped = []);
   const pass = (t, by, k) => {
@@ -330,11 +330,16 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   // The light plan by scheme (universal method, 8.12). The night interior is the proven low key (12.58–12.59); the
   // background is said by its light, not by its colours; the place's own lit sources may glow, with no place and no list
   // (a list rebuilds the picture sharp, 12.56); the colourist's sentence replaces "readable shadows".
-  const lk = lightPlan(v, analysis, { authorText: (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
+  // Lit things behind the focus (night exterior: its lights dissolve only when there are lights behind; Codex x120).
+  const F = map.debug?.F || 0;
+  const lightsBehind = (map.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
+  const lk = lightPlan(v, analysis, { lightsBehind, authorText: (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
   if (lk) {
     v.lightPlan = lk;
     if (v.colour) { delete v.colour.shadows; delete v.colour.highlights; }
     delete v.exposure;
+    // The plan says how the background stands to the face: a style value saying it otherwise goes (Codex x120).
+    if (v.style?.parameters?.background) delete v.style.parameters.background;
     if (lk.guard) {
       // Visible sources behind the focus are covered by the guard: no place, no position (proven rule 1, 8).
       const hidden = new Set((v.visibleEmitters || []).filter((e) => e.where === 'behind the focus').map((e) => e.name));
@@ -375,7 +380,7 @@ const singular = (w) => (/(?:ss|us|is)$/.test(w) ? w : w.replace(/ies$/, 'y').re
 // win; a bright look the author asked for switches the plan off. The night interior is the proven low key (12.59: 6/6);
 // the other schemes come from the corpus (12.55: practicals, deep blacks and fall-off went with cinematic frames; a day
 // exterior with the sun behind and to the side, not a front sun) and are tested together (12.61).
-export function lightPlan(v, analysis, { authorText = '' } = {}) {
+export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } = {}) {
   const env = analysis.scene.environment;
   if (v.focus?.mode === 'deep') return null;
   if (/\b(?:high[- ]key|bright(?:ly)? lit|brightly|airy|evenly lit|well[- ]lit|soft fill|fill light|flat light)\b/i.test(authorText)) return null;
@@ -386,7 +391,13 @@ export function lightPlan(v, analysis, { authorText = '' } = {}) {
   if (!target || target.kind !== 'person') return null;
   const who = target.name;
   const pos = /\b(?:woman|girl|lady|mother|daughter|actress|bride|grandmother|wife|sister)\b/i.test(who) ? 'her' : /\b(?:man|boy|guy|father|son|actor|groom|grandfather|husband|brother)\b/i.test(who) ? 'his' : "the subject's";
-  const night = /\b(?:evening|night(?:time)?|midnight|dusk|twilight|after[- ]dark)\b/i.test(String(env.timeOfDay || ''));
+  const tod = String(env.timeOfDay || '');
+  const night = /\b(?:evening|night(?:time)?|midnight|dusk|twilight|after[- ]dark)\b/i.test(tod);
+  // Day only when the scene says so (an unknown time gets no plan; Codex x120).
+  const day = !night && /\b(?:day(?:time|light)?|morning|noon|midday|afternoon|sunrise|sunset|dawn|golden hour)\b/i.test(tod);
+  if (!night && !day) return null;
+  // The author's own dark or moody look wins over a day plan (Codex x120).
+  if (day && /\b(?:low[- ]key|dark|moody|gloomy|dim(?:ly)? lit|noir|shadowy)\b/i.test(authorText)) return null;
   const inside = env.insideOutside === 'interior';
   const outside = env.insideOutside === 'exterior';
   if (night) {
@@ -406,7 +417,15 @@ export function lightPlan(v, analysis, { authorText = '' } = {}) {
       if (!(e.refTag || (e.referenceTags || []).length || e.source === 'reference-observation')) own = false;
       const set = byKind.get(k) || new Set(); set.add(e.id); byKind.set(k, set);
     }
-    if (!byKind.size) return null; // no tested wording without the guard (Codex x118)
+    if (!byKind.size) {
+      // No lit thing: an interior has no tested wording without the guard (Codex x118); a street keeps its night.
+      if (inside) return null;
+      return {
+        scheme: 'night-exterior', replacesLayer: true,
+        background: `Behind ${who} the ${place} falls darker than ${pos} face and fades into the night.`,
+        grade: 'Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and the brightest parts roll off softly.',
+      };
+    }
     const kinds = [...byKind].map(([k, ids]) => [k, ids.size]).slice(0, 2);
     const list = kinds.map(([k, n]) => (n === 1 ? k : `${NUM[n] || n} ${plural(k, n)}`));
     const lights = list.length > 1 ? `${list[0]} and ${list[1]}` : list[0];
@@ -425,7 +444,7 @@ export function lightPlan(v, analysis, { authorText = '' } = {}) {
     };
     return {
       scheme: 'night-exterior', replacesLayer: true,
-      background: `Behind ${who} the ${place} falls darker than ${pos} face: its lights dissolve into soft glowing shapes in the dark.`,
+      background: lightsBehind ? `Behind ${who} the ${place} falls darker than ${pos} face: its lights dissolve into soft glowing shapes in the dark.` : `Behind ${who} the ${place} falls darker than ${pos} face and fades into the night.`,
       guard,
       grade: `Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and the ${named} ${many ? 'keep their' : 'keeps its'} colour through a soft highlight roll-off.`,
     };
@@ -486,7 +505,7 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
 }
 // Which of the shot map's own problems are hard (spec §1.1): the author's facts and tags, out-of-frame names,
 // equipment, numbers; the rest (length, counts) are soft.
-export const isHardProblem = (p) => /as in the picture|equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
+export const isHardProblem = (p) => /^place tag|as in the picture|equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
 
 // The author's facts come from the director pass: a fact whose "original" words are not in what the author typed
 // (or a picture tag's label) is not the author's — a picture's text cannot make itself an author fact.

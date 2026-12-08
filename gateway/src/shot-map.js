@@ -143,6 +143,7 @@ export function normalizeAnalysis(a) {
   const entities = (Array.isArray(scene.entities) ? scene.entities : []).slice(0, 60).map((e) => ({
     // Short names (the writer repeats them in the focus sentence): at most 6 words.
     id: take(str(e?.id, 40), 'entity'), kind: pick(e?.kind, KINDS, 'prop'), name: (str(Array.isArray(e?.names) ? e.names[0] : e?.name, 80) || str(e?.id, 40)).split(' ').slice(0, 6).join(' ').replace(/[,;:]$/, ''),
+    aliases: strs(Array.isArray(e?.names) ? e.names.slice(1) : [], 4, 80),
     sceneCoord: coord(e?.sceneCoord), surfaceIds: strs(e?.surfaceIds, 8, 30), referenceTags: strs(e?.referenceTags, 6, 40),
     refBox: box(e?.refBox), refTag: str(e?.refTag, 40) || null, anchor: str(e?.anchor, 80) || null,
     source: pick(e?.source, SOURCES, 'astra-inference'), era: str(e?.era, 30) || null,
@@ -504,7 +505,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   // 5. Writer view: words only; nothing out of frame; no room anchors.
   const offNames = items.filter((x) => x.state !== 'visible').map((x) => x.e.name.toLowerCase());
   const anchors = [...A.scene.entities.map((e) => e.anchor), ...A.scene.emitters.map((m) => m.anchor)].filter(Boolean).map((a) => a.toLowerCase());
-  const leak = (t) => { const s = String(t || '').toLowerCase(); return offNames.find((nm) => nm.length > 3 && s.includes(nm)) || anchors.find((a) => a.length > 4 && s.includes(a)) || null; };
+  const leak = (t) => { const s = String(t || '').toLowerCase(); return offNames.find((nm) => nm.length > 3 && s.includes(nm)) || quietNames.find((nm) => nm.length > 3 && s.includes(nm)) || anchors.find((a) => a.length > 4 && s.includes(a)) || null; };
   // What the subject stands, sits or leans on (the path, the floor, the table under the hands) is where she is, not a
   // thing named behind her (PARK v46, 8.12: the gravel path switched the wash off and the park came out sharp).
   const supportId = A.shot.supportEntityId || null;
@@ -515,13 +516,21 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   // anyway; the shot says the place as a whole. The subject's support and things in front of the focus stay.
   const placeRefs = A.scene.references.filter((r) => r.role === 'place' || r.role === 'background-piece');
   const authorWords = `${userText} ${A.facts.map((x) => `${x.original} ${x.normalized}`).join(' ')}`.toLowerCase();
-  const authorNames = (e) => ['user-text', 'task-lock'].includes(e.source) || [e.name, ...(e.names || [])].some((nm) => {
+  // The author named it: its own provenance, else its head noun as a whole word in the author's text (Unicode, with
+  // plural endings; "bar" is not "bartender"; aliases too) — Codex x120.
+  const authorNames = (e) => ['user-text', 'task-lock'].includes(e.source) || [e.name, ...(e.aliases || [])].some((nm) => {
     const raw = String(nm).toLowerCase().replace(/^(?:the|a|an) /, '').split(' ').pop();
-    const stems = [...new Set([raw, raw.replace(/(?<!s)s$/, ''), raw.replace(/ies$/, 'y'), raw.replace(/ves$/, 'f')])].filter((w) => w.length > 2);
-    return stems.some((w) => new RegExp(`\\b${w.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}`, 'i').test(authorWords));
+    const stems = [...new Set([raw, raw.replace(/(?<!s)s$/, ''), raw.replace(/es$/, ''), raw.replace(/ies$/, 'y'), raw.replace(/ves$/, 'f')])].filter((w) => w.length > 2);
+    return stems.some((w) => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}(?:s|es)?(?![\\p{L}\\p{N}])`, 'iu').test(authorWords));
   });
-  const fromPicture = (e) => !!(e.refTag || (e.referenceTags || []).length || e.source === 'reference-observation' || placeRefs.some((r) => (r.entityIds || []).includes(e.id)));
+  // From the place picture only: tied to a place picture by tag or by the picture's own list; a bare "seen on a
+  // picture" counts only when every picture that shows things is a place picture (Codex x120).
+  const placeTagSet = new Set(placeRefs.map((r) => String(r.tag).toLowerCase()));
+  const thingPics = A.scene.references.filter((r) => !['character', 'wardrobe', 'style'].includes(r.role));
+  const onlyPlacePics = thingPics.length > 0 && thingPics.every((r) => r.role === 'place' || r.role === 'background-piece');
+  const fromPicture = (e) => placeTagSet.has(String(e.refTag || '').toLowerCase()) || (e.referenceTags || []).some((t) => placeTagSet.has(String(t).toLowerCase())) || placeRefs.some((r) => (r.entityIds || []).includes(e.id)) || (onlyPlacePics && e.source === 'reference-observation');
   const quiet = (x) => placeRefs.length > 0 && !mode.startsWith('deep') && x.z[1] >= F && fromPicture(x.e) && !authorNames(x.e) && !isSupport(x);
+  const quietNames = visible.filter(quiet).map((x) => x.e.name.toLowerCase());
   const layers = [];
   for (const x of visible.slice().sort((a, b) => mid(a.z) - mid(b.z))) {
     if (x.e.id === framedId || x.e.id === targetId || emitterEntity.has(x.e.id)) continue;
@@ -554,8 +563,8 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   for (const m of A.scene.emitters) {
     const x = m.entityId ? byItem.get(m.entityId) : null;
     if (!x || x.state !== 'visible') continue;
-    // A lamp of the place picture behind the focus is not placed in the frame (a guard may still allow it to glow).
-    if (quiet(x) && x.z[0] > F) continue;
+    // A lamp of the place picture is not placed in the frame (a guard may still allow it to glow; Codex x120).
+    if (quiet(x)) continue;
     const big = ['area', 'extended'].includes(m.size);
     visibleEmitters.push({ name: x.e.name, region: x.s?.screenRegion || null, where: x.z[1] < F ? 'in front of the focus' : x.z[0] > F ? 'behind the focus' : 'at the focus', looks: m.state === 'off' ? 'switched off, not glowing' : (big ? EMITTER_WORDS.area : EMITTER_WORDS.small)[x.request || 'sharp'] });
   }
@@ -592,7 +601,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const placeViews = A.scene.references.filter((r) => r.role === 'place').map(turnedFrom).filter((t) => t !== null);
   const turned = placeViews.length > 0 && placeViews.every(Boolean);
   // The author asked for the picture's layout or view: never reduced (Codex x111).
-  const authorAsks = (tag) => A.facts.some((x) => `${x.original} ${x.normalized}`.toLowerCase().includes(tag.toLowerCase()) && /\b(?:layout|arrangement|same (?:view|angle)|this (?:view|angle)|as (?:in|on) the picture)\b/i.test(`${x.original} ${x.normalized}`));
+  const authorAsks = (tag) => A.facts.some((x) => tagRe(tag, 'iu').test(`${x.original} ${x.normalized}`.toLowerCase()) && /\b(?:layout|arrangement|same (?:view|angle)|this (?:view|angle)|as (?:in|on) the picture)\b/i.test(`${x.original} ${x.normalized}`));
   // A contribution is kept only as a material or colour that names no thing of the scene (no "window colours").
   const thingNouns = new Set(A.scene.entities.filter((e) => e.kind !== 'surface').map((e) => e.name.toLowerCase().split(' ').pop().replace(/s$/, '')));
   // Each place or background picture on its own (a background built from several pictures, Denis 8.12): it is the
@@ -642,7 +651,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     const x = c.src?.entityId ? byItem.get(c.src.entityId) : null;
     const results = c.targetResults.map((t) => t.effect).filter((r) => { const l = leak(r); if (l) warnings.push({ id: 'leak', note: `A light result named something out of frame (${l}); dropped.` }); return !l; });
     if (!results.length) continue;
-    lightingResults.push({ direction: c.frameDirection, hardness: c.hardness || c.src?.hardness || null, colour: c.colour || c.src?.colour || null, ...(x?.state === 'visible' && !(quiet(x) && x.z[0] > F) ? { from: x.e.name } : {}), results });
+    lightingResults.push({ direction: c.frameDirection, hardness: c.hardness || c.src?.hardness || null, colour: c.colour || c.src?.colour || null, ...(x?.state === 'visible' && !quiet(x) ? { from: x.e.name } : {}), results });
   }
   const factsFor = (blocks) => A.facts.filter((x) => blocks.includes(x.block)).map((x) => (x.verbatim ? x.original : x.normalized || x.original));
   // Perspective in words when the focal length was chosen (text or panel), Seedance only (controls 4.12: the words
@@ -680,7 +689,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   return {
     status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: P.lightScheme,
     check: { facts: A.facts.filter((x) => x.required), allFacts: A.facts, offNames, anchors, focusSentence, ...(perspective ? { perspective } : {}),
-      layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.placeJobCore).map((x) => x.placeJobCore), placeTags: references.filter((x) => x.placeJobCore).map((x) => x.tag), emitterNames: visibleEmitters.map((e) => e.name), lightResults: lightingResults.flatMap((l) => l.results) },
+      layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.placeJobCore).map((x) => x.placeJobCore), placeTags: references.filter((x) => x.placeJobCore).map((x) => x.tag), emitterNames: visibleEmitters.map((e) => e.name), quietNames, lightResults: lightingResults.flatMap((l) => l.results) },
     debug: { f, n, crop, shot, framed: framedId, target: targetId, F: Math.round(F), D: Math.round(D), scale, mode, hfov: Math.round(hfov),
       items: items.map((x) => ({ id: x.e.id, z: x.z.map(Math.round), zSource: x.zSource, state: x.state, level: x.level, request: x.request, mixed: x.mixed })),
       contributions: contributions.map((c) => ({ id: c.id, kind: c.kind, dir: c.frameDirection })) },
@@ -690,6 +699,8 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
 // ── Validator for the written prompt ──────────────────────────────────────────────────────────────────────────────
 export const EQUIPMENT = ['softbox', 'soft box', 'reflector', 'bounce card', 'bounce board', 'foamcore', 'foam board', 'polyboard', 'silk', 'scrim', 'diffusion frame', 'flag', 'cutter', 'negative fill', 'key light', 'fill light', 'rim light', 'lighting rig', 'led panel', 'fresnel', 'hmi', 'c-stand', 'beauty dish', 'barn doors', 'light stand'];
 const esc = (w) => w.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+// A whole @tag only: @image2 is not @image20 or @image2_b (Codex x120).
+export const tagRe = (t, flags = 'giu') => new RegExp(`${esc((String(t).startsWith('@') ? String(t) : `@${t}`).toLowerCase())}(?![\\p{L}\\p{N}_])`, flags);
 export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   const errors = [];
   const text = String(prompt || '');
@@ -703,12 +714,14 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   for (const a of resolved.check.anchors) if (a.length > 4 && prose.includes(a) && !authorText.includes(a)) errors.push(`where something out of frame stands ("${a}")`);
   for (const nm of resolved.check.offNames) if (nm.length > 3 && prose.includes(nm) && !authorText.includes(nm.replace(/^the /, ''))) errors.push(`"${nm}" is out of frame`);
   const lower = text.toLowerCase();
-  for (const t of tags) if (!lower.includes(`@${t}`.toLowerCase())) errors.push(`tag @${t} missing`);
-  // The place picture's tag once, in its References line; afterwards the place by its name (Codex x119).
+  for (const t of tags) if (!tagRe(t, 'iu').test(lower)) errors.push(`tag @${t} missing`);
+  // The place picture's tag exactly once, in its References line; afterwards the place by its name (Codex x119, x120).
   for (const t of resolved.check.placeTags || []) {
     const tg = String(t).startsWith('@') ? String(t) : `@${t}`;
-    const nTag = (lower.match(new RegExp(`${esc(tg.toLowerCase())}(?![\\p{L}\\p{N}])`, 'gu')) || []).length;
-    if (nTag > 1) errors.push(`the place tag ${tg} is written ${nTag} times (once, in References)`);
+    const nTag = (lower.match(tagRe(tg)) || []).length;
+    const refLine = lower.split('\n').find((l) => /^\s*references\s*:/.test(l)) || '';
+    if (nTag > 1) errors.push(`place tag ${tg} is written ${nTag} times (once, in References)`);
+    else if (nTag === 1 && !tagRe(tg, 'iu').test(refLine)) errors.push(`place tag ${tg} is not in the References line`);
   }
   // The view's own content has to be there: the focus sentence, every layer, every visible source, most light results.
   const words = text.split(/\s+/).filter(Boolean).length;

@@ -22,6 +22,15 @@ const MAX_PROMPT = 12_000;
 // characters, the place, a wall for the left side — and names what it sees; the rest go by name and tag.
 const MAX_REF_IMAGES = 16;
 
+// Keeps a place tag only in the References line: elsewhere "X from/in/of @tag" → "X", a bare "@tag" → the place's name.
+export function repairPlaceTag(prompt, tag, placeName) {
+  const tg = (String(tag).startsWith('@') ? String(tag) : `@${tag}`).replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+  return String(prompt).split('\n').map((line) => {
+    if (/^\s*references\s*:/i.test(line)) return line;
+    return line.replace(new RegExp(`\\s+(?:from|in|of|on)\\s+${tg}(?![\\p{L}\\p{N}_])`, 'giu'), '').replace(new RegExp(`${tg}(?![\\p{L}\\p{N}_])`, 'giu'), placeName);
+  }).join('\n');
+}
+
 export class AdaptError extends Error {
   constructor(message, status = 400, details = null) { super(message); this.status = status; this.details = details; }
 }
@@ -369,6 +378,15 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const score = (x) => x.hard.length * 10 + x.soft.length;
       if (out2 && score(res2) < score(res)) { outW = out2; res = res2; rw = rw2; }
       mark('rewrite', r0);
+    }
+    // The place tag still more than once after the rewrite: kept in References, elsewhere the place by its name
+    // ("the café from @image2" → "the café"); then checked again (Codex x119, x120).
+    if (res.hard.some((p) => /^place tag/.test(p)) && outW?.prompt) {
+      const placeName = `the ${String(analysis.scene.environment.placeType || 'place').replace(/^(?:the|a|an) /i, '')}`;
+      let fixed = outW.prompt;
+      for (const t of map.check.placeTags || []) fixed = repairPlaceTag(fixed, t, placeName);
+      const res3 = check({ ...outW, prompt: fixed });
+      if (res3.hard.length < res.hard.length) { outW = { ...outW, prompt: fixed }; res = res3; }
     }
     timings.critical = Date.now() - t0;
     timings.queue = Object.values(nodeQueue).reduce((a, b) => a + b, 0);

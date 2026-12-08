@@ -288,6 +288,20 @@ test('x119 (8.12): things of the place picture the author did not name are never
   assert.ok(!validateWritten(once, r, { tags: ['image1', 'image2'] }).some((e) => /place tag/.test(e)));
   const twice = once.replace('Scene: an evening café.', 'Scene: the evening café from @image2.');
   assert.ok(validateWritten(twice, r, { tags: ['image1', 'image2'] }).some((e) => /place tag @image2 is written 2 times/.test(e)));
+  // A whole tag only: @image20 is not the place tag; the tag outside References is an error too (Codex x120).
+  assert.ok(!validateWritten(once.replace('Scene: an evening café.', 'Scene: an evening café, like @image20.'), r, { tags: ['image1', 'image2'] }).some((e) => /place tag/.test(e)));
+  const moved = once.replace('References: @image2 defines the café', 'References: The café').replace('Scene: an evening café.', 'Scene: the evening café @image2.');
+  assert.ok(validateWritten(moved, r, { tags: ['image1', 'image2'] }).some((e) => /place tag @image2 is not in the References line/.test(e)));
+  // A thing from another picture (an object picture) is never quiet.
+  const o = structuredClone(a);
+  o.scene.references.push({ tag: '@image3', role: 'object' });
+  o.scene.entities.find((e) => e.id === 'shelves').refTag = '@image3';
+  assert.equal(run(o).writerView.layers.find((l) => l.names.includes('the wall shelves')).byColour, undefined);
+  // "bar" is not "bartender".
+  const t = structuredClone(a);
+  t.scene.entities.find((e) => e.id === 'shelves').names = ['the bar'];
+  t.authorFacts.push({ id: 'u9', block: 'subject', original: 'a bartender', normalized: 'A bartender.' });
+  assert.equal(run(t).writerView.layers.find((l) => l.names.includes('the bar')).byColour, true);
   // The sun behind her as the camera sees it.
   const d = cafe();
   d.scene.environment = { ...d.scene.environment, insideOutside: 'exterior', placeType: 'park', timeOfDay: 'day' };

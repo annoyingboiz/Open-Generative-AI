@@ -69,12 +69,15 @@ export const LAYER_WORDS = {
   // Seedance draw them (edge 3.9 px against 7 px physics); "a smooth wash" gave 7.3–7.9 px (12.40, café A).
   // Then "beyond the focal plane … round bokeh; the blur stays the same" with the picture's depth of field excluded:
   // 8.3 · 6.3 · 6.1 px against 3.6 · 4.0 · 5.7, place kept (12.47).
-  strong: 'lies beyond the focal plane and dissolves into large, unreadable soft shapes of their own colours with round bokeh; the background blur stays the same through the whole shot',
-  dissolved: 'lies beyond the focal plane and dissolves into large, unreadable soft shapes of their own colours with round bokeh; the background blur stays the same through the whole shot',
+  // The "beyond the focal plane" part rides in the focus sentence, which is written word for word (the writer
+  // shortened it inside the layer: v41 dry run).
+  strong: 'large, unreadable soft shapes of their own colours with round bokeh',
+  dissolved: 'large, unreadable soft shapes of their own colours with round bokeh',
 };
 // What the author named behind the focus stays named under a heavy blur: a wash swallowed the painting and the
 // doorway of the reverse (12.41, R180).
 export const NAMED_WORDS = { strong: 'soft blurry shapes of their own colours; details unreadable', dissolved: 'soft blurry shapes of their own colours; nothing readable' };
+export const WASH_FOCUS = 'lies beyond the focal plane and dissolves into large, unreadable soft shapes with round bokeh; the background blur stays the same through the whole shot';
 // In front of the focus a heavy blur stays a thing: "melted… nothing readable" erased the man at the lens in both
 // versions; "out of focus, a large soft shape" with its visible part and size drew him (12.40, corridor C).
 export const FRONT_WORDS = {
@@ -501,7 +504,9 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     // A second target the author wants sharp (extraTargetIds, critical) keeps its word (Codex x112).
     const wantedSharp = A.shot.focus.extraTargetIds.includes(x.e.id) || x.s?.readability === 'critical';
     const atFocusWord = !front && !wantedSharp && x.z[0] <= F && x.request === 'sharp' && !mode.startsWith('deep') ? 'clearly readable' : null;
-    const looks = x.request ? atFocusWord || (front ? FRONT_WORDS : named ? NAMED_WORDS : LAYER_WORDS)[x.request] : null;
+    // "Beyond the focal plane" only for a wash fully behind the focus; a heavy blur crossing the focus is named (Codex x114).
+    const behindAll = !front && x.z[0] > F;
+    const looks = x.request ? atFocusWord || (front ? FRONT_WORDS : named || (!behindAll && LEVEL_RANK[x.request] >= 3) ? NAMED_WORDS : LAYER_WORDS)[x.request] : null;
     // A person or an animal at the lens is said in Subject too, with its visible part and size, and it stays in the
     // frame for the whole clip; such a layer is never merged with others.
     // Only one the author wants seen (presence required), never a person Astra found on a place picture (Codex x111).
@@ -530,7 +535,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     const names = [...new Set(deepEnds.map((x) => x.e.name).concat(targetName))];
     focusSentence = `Deep focus: ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]} all stay sharp.`;
   } else if (mode === 'deep-partial') focusSentence = `Focus holds ${targetName}; the nearest and farthest things are only slightly soft.`;
-  else if (n) focusSentence = `${n <= 2 ? 'Aperture wide open, thin focus' : n <= 4 ? 'Shallow focus' : 'Natural depth of field'}: ${targetName} is sharp${surface}${allStrong ? '; background details unreadable' : ''}.`;
+  else if (n) focusSentence = `${n <= 2 ? 'Aperture wide open, thin focus' : n <= 4 ? 'Shallow focus' : 'Natural depth of field'}: ${targetName} is sharp${surface}${allStrong ? `; everything behind ${targetName} ${WASH_FOCUS}` : ''}.`;
   else focusSentence = `${targetName[0].toUpperCase()}${targetName.slice(1)} is in sharp focus${surface}.`;
   const userTimeOrLight = A.facts.some((x) => x.block === 'light') || /\b(?:night|evening|dusk|dawn|morning|noon|midday|afternoon|sunset|sunrise|golden hour)\b/i.test(userText);
   // The camera looks at the place from the other side of its picture (a reverse): more than 110° between the views.
@@ -587,8 +592,10 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
         // The writer names what the picture is from the scene ("the café", "the oak tree"); the job after the colon is fixed.
         // The picture's own depth of field is excluded in so many words (ByteDance: an environment picture defines its
         // depth of field; 12.47).
+        // The author asked for the picture's view or layout: its viewpoint and composition are not refused (Codex x114).
+        const keepsView = authorAsks(r.tag);
         const job = r.role === 'place'
-          ? 'it keeps its layout, materials and colours, but in this shot it is the out-of-focus background. Do not take its camera viewpoint, composition, depth of field or edge sharpness; re-render it behind the focal plane.'
+          ? `it keeps its layout, materials and colours, but in this shot it is the out-of-focus background. Do not take its ${keepsView ? '' : 'camera viewpoint, composition, '}depth of field or edge sharpness; re-render it behind the focal plane.`
           : 'it keeps its shape, materials and colours, but in this shot it is out of focus. Do not take its depth of field or edge sharpness; re-render it behind the focal plane.';
         return { tag: r.tag, role: r.role, asBackground: `${job}${userTimeOrLight ? ' Its light and time of day come from this shot.' : ''}`, asBackgroundJob: job, ...(r.placement ? { placement: r.placement } : {}) };
       }

@@ -194,7 +194,8 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   let r = run();
   const shelves = r.writerView.layers.find((l) => l.names.includes('the wall shelves'));
   assert.equal(shelves.byColour, true);
-  assert.match(shelves.looks, /beyond the focal plane .* round bokeh/);
+  assert.match(shelves.looks, /round bokeh/);
+  assert.match(r.check.focusSentence, /everything behind the woman lies beyond the focal plane/);
   assert.equal(r.writerView.layers[0].looks, 'out of focus, a soft shape of its own colours', 'the table at the lens stays a thing');
   assert.ok(!r.check.layerNames.includes('the wall shelves'), 'a wash is not checked by the names of its things');
   const place = r.writerView.references.find((x) => x.tag === '@image2');
@@ -235,6 +236,9 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   const d = structuredClone(b);
   d.authorFacts.push({ id: 'u9', block: 'scene', original: 'keep the layout of @image2', normalized: 'Keep the layout of @image2.' });
   assert.ok(run(d).writerView.references.find((x) => x.tag === '@image2').contributes.includes('window-side seating'));
+  // The same layout asked for in a normal shot: the background job keeps the view (Codex x114).
+  const g = cafe(); g.authorFacts.push({ id: 'u9', block: 'scene', original: 'keep the layout of @image2', normalized: 'Keep the layout of @image2.' });
+  assert.doesNotMatch(run(g).writerView.references.find((x) => x.tag === '@image2').asBackground, /camera viewpoint/);
   // Astra's shotView wins over the coordinates, both ways.
   const e = structuredClone(b);
   e.scene.references[1].shotView = 'same';

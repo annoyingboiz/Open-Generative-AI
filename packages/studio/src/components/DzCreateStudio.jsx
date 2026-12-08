@@ -899,7 +899,7 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
     // Auto-direct (5.12, like Higgsfield's automatic prompt direction): with a camera look on a Seedance video, the
     // prompt goes through Adapt once (its own request, rate-limited and timed out there), and every job of a ×N batch
     // gets the same rewrite. Adapt gets the optics worked out on the server and writes them with the scene's objects.
-    // Anything wrong (a slow or failed text model, a dropped @tag) → the typed prompt goes, with the engine's words.
+    // Anything wrong (a slow or failed text model, a dropped @tag) → nothing is generated; the author is told (step 1).
     let sendPrompt = prompt;
     let sendBody = body;
     let directed = null;
@@ -910,17 +910,38 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
       try {
         // GPT-6.2 Astra by default (5.12: the best at reading the reference pictures); the one chosen in Adapt wins.
         const llm = (() => { try { return localStorage.getItem(LLM_KEY) || "chatgpt:gpt-6.2-astra"; } catch { return "chatgpt:gpt-6.2-astra"; } })();
-        const r = await fetch("/dz/api/prompt/adapt", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(90_000),
-          body: JSON.stringify({ prompt, model: adaptModel, context: adaptContext, llm, as: "text", look: opticsLook(look) || undefined }) });
-        // The default model may not be there for this person (no ChatGPT plan): once more with their default.
-        if (r.status === 400 || r.status === 404 || r.status === 424) { /* falls through to the typed prompt below */ }
+        // The server's Astra deadline is 270 s, longer than a proxy's ~100 s limit: the job runs on the server and the
+        // studio polls it (a cut connection used to send the typed prompt silently — spec step 1, no silent spending).
+        const until = Date.now() + 300_000;
+        let r = await fetch("/dz/api/prompt/adapt", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(30_000),
+          body: JSON.stringify({ prompt, model: adaptModel, context: adaptContext, llm, as: "text", look: opticsLook(look) || undefined, async: true }) });
+        if (r.status === 202) {
+          const { job } = await r.json();
+          for (;;) {
+            if (Date.now() > until) throw Object.assign(new Error("timed out"), { name: "TimeoutError" });
+            await new Promise((ok) => setTimeout(ok, 2000));
+            r = await fetch(`/dz/api/prompt/adapt/job/${encodeURIComponent(job)}`, { credentials: "same-origin", signal: AbortSignal.timeout(20_000) });
+            if (r.status !== 200) break;
+            const st = await r.clone().json().catch(() => ({}));
+            if (st.status === "done") { r = new Response(JSON.stringify(st.result), { status: 200, headers: { "content-type": "application/json" } }); break; }
+          }
+        }
         const j = await r.json().catch(() => ({}));
         if (r.ok && typeof j.prompt === "string" && j.prompt.trim() && !(j.lostTags || []).length) {
           sendPrompt = j.prompt;
           sendBody = buildBody(variant, { prompt: composePrompt(withLead(translateTags(j.prompt, tags), framesLead(tags, variant))), values: bodyValues, attached: merged.attached, elements: elementSpec ? activeElements : [] });
           directed = { from: prompt.slice(0, 8000), llm: j.llm || null, ms: Date.now() - t0, costUsd: j.costUsd ?? null, optics: j.optics || null, missing: Array.isArray(j.missing) ? j.missing.slice(0, 8) : null };
+        } else {
+          // Auto-direct failed: nothing is generated and nothing is paid; the author decides (try again, or turn
+          // Auto-direct off to send the typed prompt). Spec step 1: a failed Astra is never a silent typed-prompt clip.
+          const why = (j.lostTags || []).length ? `it dropped ${j.lostTags.join(", ")}` : String(j.error || j.message || `error ${r.status}`).slice(0, 240);
+          onGenerationError?.(`Auto-direct did not change your prompt and nothing was generated (${why}). Try again, or turn Auto-direct off to send your own prompt.`, { status: r.status });
+          return;
         }
-      } catch { /* the typed prompt goes */ }
+      } catch (e) {
+        onGenerationError?.(`Auto-direct did not answer in time and nothing was generated (${String(e?.name === "TimeoutError" ? "timed out" : e?.message || e).slice(0, 160)}). Try again, or turn Auto-direct off to send your own prompt.`);
+        return;
+      }
     }
     const meta = {
       ...(opts.meta || {}),

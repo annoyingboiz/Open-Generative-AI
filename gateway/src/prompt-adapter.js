@@ -6,8 +6,9 @@ import { opticsBrief, cleanLook, REF_ROLES, cleanRoles, placeTagOf } from './loo
 import { directorLayer, DIRECTIONS } from './cinema.js';
 import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMapApplies, mergePriorScene, ShotMapError, ROLES } from './shot-map.js';
 import { writerPrompt } from './shot-map-prompts.js';
-import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem, authorFactsOnly } from './crew.js';
+import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt } from './crew-prompts.js';
+import { exactAuthorFacts, buildContract, validateContract } from './astra-contract.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -306,8 +307,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const imgs = withTags.map(urlOf).filter(Boolean);
       const norm = (j) => {
         const an = normalizeAnalysis(j);
-        // Facts that are not in what the author typed are dropped (a picture's text never becomes an author fact).
-        const gone = authorFactsOnly(an, [typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n'));
+        // An author fact must be an exact span of what the author typed (the prompt or a reference label they typed);
+        // anything else is dropped — a picture's text or a paraphrase never becomes an author fact (spec step 1, G22).
+        const gone = exactAuthorFacts(an, typed, Array.isArray(ctx0.tags) ? ctx0.tags : []);
         if (!an.facts.some((x) => ['subject', 'action'].includes(x.block))) throw new ShotMapError('the subject and action are not the author\'s words');
         an.droppedFacts = gone.map((f) => f.original).slice(0, 6);
         raw = j;
@@ -342,9 +344,12 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     if (director.blocking.subjectSpotEntityId) analysis.shot.supportEntityId = director.blocking.subjectSpotEntityId;
     const brief = productionBrief(analysis, director, { surveys, look: lk, aspect: ctx0.aspect ? clean(ctx0.aspect, 20) : null });
 
-    // C1–C4 in parallel on the same brief; a failed department never blocks the others.
+    // C1, C3, C4 in parallel on the same brief. Each is required: a failed department stops Auto-direct with an explicit
+    // status instead of a reduced prompt (spec step 1, G20). They still run to the end together, so the status names
+    // every department that failed.
     const briefMsg = (cols, extra = '') => `PRODUCTION BRIEF (data):\n${JSON.stringify(brief)}\n\nARCHETYPES (data):\n${JSON.stringify(archetypeSlice(director.archetypes, cols))}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}${extra}`;
-    const dept = async (node, fn) => { const a = Date.now(); try { const v = await fn(); mark(node, a); return v; } catch (error) { mark(node, a); timings[node].failed = clean(error.message, 120); log?.warn?.(`crew ${node}: ${error.message}`); return null; } };
+    const departments = { B: { state: 'ok' } };
+    const dept = async (node, fn) => { const a = Date.now(); try { const v = await fn(); mark(node, a); departments[node] = v ? { state: 'ok' } : { state: 'invalid', reason: 'empty answer' }; return v; } catch (error) { mark(node, a); timings[node].failed = clean(error.message, 120); departments[node] = { state: /deadline|timed? ?out|abort/i.test(error.message) ? 'timed_out' : 'failed', reason: clean(error.message, 160) }; log?.warn?.(`crew ${node}: ${error.message}`); return null; } };
     const directorText = dirOk ? directorLayer(dirOk, [typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n')) : '';
     // Light, air and colour only (Denis 7.12: no set dressing — nothing is added to the author's scene).
     const [c1, c3, c4] = await Promise.all([
@@ -353,11 +358,14 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       dept('C4', async () => (await twice('C4', colourPrompt(), briefMsg(['colourLens']), 'crew-colour', normalizeColour, [], 3000)).value),
     ]);
 
+    const bad = Object.entries(departments).filter(([, v]) => v.state !== 'ok');
+    if (bad.length) fail(`the ${bad.map(([k]) => ({ C1: 'light', C3: 'atmosphere', C4: 'colour' })[k] || k).join(' and ')} department ${bad.length > 1 ? 'were' : 'was'} not completed: ${bad[0][1].reason || bad[0][1].state}`, { departments });
+
     // D — merge (author > continuity > observation > department), inject, resolve.
     const d0 = Date.now();
     const merged = mergeCrew(analysis, director, brief, { atmos: c3, colour: c4, userText: typed });
     const plan = c1 ? { ...c1, intent: director.intent.beat, styles: director.styles, styleParameters: director.styleParameters, colourRelationship: director.colourRelationship, atmosphere: merged.atmosphere ? { policy: ['haze', 'smoke', 'steam', 'fog', 'dust', 'rain'].includes(merged.atmosphere.medium) ? merged.atmosphere.medium : 'haze', reason: 'crew', result: merged.atmosphere.result } : { policy: 'none', reason: '', result: null } } : null;
-    const warnings0 = c1 ? [] : [{ id: 'reduced-plan', note: 'The light plan was unusable: only the author\'s light is written.' }];
+    const warnings0 = [];
     let measured = body.measured && typeof body.measured === 'object' ? body.measured : null;
     if (!measured && measureDepth) { try { measured = await measureDepth(user, analysis, ctx0); } catch (error) { log?.warn?.(`depth: ${error.message}`); } }
     const map = resolveShot(analysis, plan, { look: body.look, userText: typed, family: memo.id, priorScene: prior, measured });
@@ -404,7 +412,15 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     timings.critical = Date.now() - t0;
     timings.queue = Object.values(nodeQueue).reduce((a, b) => a + b, 0);
     const crewInfo = { ...map.crew, audits: { C1: c1?.audit || null, C3: c3?.audit || null, C4: c4?.audit || null }, intent: director.intent };
-    if (res.hard.length) fail(`the written prompt broke a hard rule: ${res.hard[0]}`, { problems: res.hard, crew: crewInfo });
+    departments.E = { state: res.hard.length ? 'invalid' : 'ok' };
+    if (res.hard.length) fail(`the written prompt broke a hard rule: ${res.hard[0]}`, { problems: res.hard, crew: crewInfo, departments });
+    // The astra-scene/5 contract (spec step 1): provenance of every fact, department states, prompt hash. A broken
+    // contract is our bug, never sent as a success.
+    const roleMap = Object.fromEntries(Object.entries(setRoles).map(([k, v]) => [k.toLowerCase(), v]));
+    const contract = buildContract({ requestId: body.requestId || null, typed, labels: (Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => ({ tag: String(t?.tag || ''), label: String(t?.label || '') })), roles: roleMap, analysis, director, plan, map, departments, prompt: outW.prompt.trim(), look: cleanLook(body.look) || null, target: { model: String(body.model?.family || '').slice(0, 120) || null, aspect: ctx0.aspect || null } });
+    const cv = validateContract(contract);
+    if (cv.hard.length) fail(`the scene contract is broken: ${cv.hard[0]}`, { problems: cv.hard, departments });
+    contract.status.warnings = cv.soft;
     const lostW = tags.filter((t) => !tagsIn(outW.prompt).includes(t));
     const d = map.debug;
     return {
@@ -414,7 +430,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       imagesSeen: need.length, surveys: surveys.length, ...(imagesNote ? { imagesNote } : {}),
       format: 'text', memo: { id: memo.id, name: memo.name, generic: memo.generic, blocks: memo.blocks },
       optics: { shot_map: 'resolved', shot: d.shot, focal: d.f, aperture: d.n, focus: map.writerView.focus.mode },
-      shotMap: { status: plan ? 'resolved' : 'reduced', version: 'crew/3.1', conflicts: map.conflicts, warnings: [...map.warnings, ...(analysis.droppedFacts || []).map((t) => ({ id: 'not-author', note: `"${clean(t, 60)}" is not in the prompt: not used as the author's.` }))], problems: res.soft, scene: map.sceneMap, debug: d, measured: Boolean(measured),
+      shotMap: { status: 'resolved', version: 'crew/3.2', departments, contract, conflicts: map.conflicts, warnings: [...map.warnings, ...(analysis.droppedFacts || []).map((t) => ({ id: 'not-author', note: `"${clean(t, 60)}" is not in the prompt: not used as the author's.` }))], problems: res.soft, scene: map.sceneMap, debug: d, measured: Boolean(measured),
         plan: { intent: director.intent, styles: director.styles, styleParameters: director.styleParameters }, crew: crewInfo, timings,
         ...(body.debug === true ? { raw: { surveys: surveyJson, analysis, director, brief, c1, c3, c4, merged, writerView: map.writerView } } : {}) },
       llm: rw.model, costUsd: costKnown ? Math.round(cost * 1e6) / 1e6 : null, ms: timings.critical,

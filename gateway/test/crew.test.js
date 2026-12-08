@@ -73,8 +73,15 @@ test('crew graph: surveys in parallel, director from the surveys, four departmen
   assert.equal(by('crew-design').length, 0, 'no set dressing (Denis 7.12)');
   assert.ok(Math.max(...depts.map((c) => c.start)) < Math.min(...depts.map((c) => c.end)), 'departments overlap');
   assert.doesNotMatch(by('adapt-prompt')[0].prompt, /Evening café, she sips coffee/);
-  assert.equal(r.shotMap.version, 'crew/3.1');
+  assert.equal(r.shotMap.version, 'crew/3.2');
   assert.equal(r.shotMap.status, 'resolved');
+  // Step 1: the astra-scene/5 contract with exact author spans and department states.
+  const c = r.shotMap.contract;
+  assert.equal(c.schema, 'astra-scene/5');
+  assert.deepEqual(Object.values(r.shotMap.departments).map((d) => d.state), ['ok', 'ok', 'ok', 'ok', 'ok']);
+  assert.ok(c.author.facts.length);
+  for (const f of c.author.facts) assert.equal(c.author.originalText.slice(f.span.start, f.span.end), f.original);
+  assert.equal(c.assembly.reviewedPrompt, r.prompt);
   assert.equal(r.shotMap.crew.dressing, undefined);
   assert.equal(r.shotMap.crew.atmosphere.medium, 'steam');
   assert.ok(r.shotMap.timings.critical >= 0 && r.shotMap.timings.C1 && r.shotMap.timings.B);
@@ -107,16 +114,15 @@ test('survey cache: one survey per picture across adapts; a new role surveys aga
   assert.equal(r.shotMap.status, 'resolved');
 });
 
-test('failures: a director that never answers JSON is a clear error, never the old one-pass prompt; a failed department does not block', async () => {
+test('failures: a director that never answers JSON is a clear error, never the old one-pass prompt; a failed department stops Auto-direct (no reduced prompt)', async () => {
   let llm = crewLlm(ANSWERS({ 'crew-director': 'prose' }));
   await assert.rejects(createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY()), (e) => e instanceof AdaptError && e.status === 424 && e.details.shotMap.status === 'failed');
   assert.equal(llm.calls.filter((c) => c.purpose === 'crew-director').length, 2, 'one deliberate retry');
   assert.equal(llm.calls.filter((c) => c.purpose === 'adapt-prompt').length, 0);
   llm = crewLlm(ANSWERS({ 'crew-light': 'prose' }));
-  const r = await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY());
-  assert.equal(r.shotMap.status, 'reduced');
-  assert.ok(r.shotMap.timings.C1.failed);
-  assert.equal(r.shotMap.crew.atmosphere.medium, 'steam', 'the other departments still worked');
+  await assert.rejects(createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY()), (e) => e instanceof AdaptError && e.status === 424 && e.details.shotMap.status === 'failed'
+    && e.details.shotMap.departments.C1.state === 'failed' && e.details.shotMap.departments.C3.state === 'ok' && /light department/.test(e.message));
+  assert.equal(llm.calls.filter((c) => c.purpose === 'adapt-prompt').length, 0, 'no prompt is written without the light plan');
   // A department whose audit is incomplete is asked once more — only that one.
   llm = crewLlm(ANSWERS({ 'crew-colour': [{ paletteUse: ['warm amber'] }, C4()] }));
   await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY());

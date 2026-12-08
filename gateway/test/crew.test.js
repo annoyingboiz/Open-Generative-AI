@@ -21,7 +21,7 @@ function writeFromView(view) {
   const lines = [
     `Subject: ${v.subject.join(' ')}`,
     `Action: ${v.action.map((a) => (/^[^a-z]*[А-я]/.test(a) ? `{${a}}` : a)).join(' ')}`,
-    ...v.references.filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => (r.placeJob ? `References: ${r.tag} defines the café ${r.placeJob}` : `References: ${r.tag} is the place: it gives the ${r.contributes.join(' and ')}, not ${r.excludes.join(' or ')}.`)),
+    ...v.references.filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => (r.asBackground ? `References: ${r.tag} is the place: ${r.asBackground}` : `References: ${r.tag} is the place: it gives the ${r.contributes.join(' and ')}, not ${r.excludes.join(' or ')}.`)),
     `Scene: an evening café. ${(v.surfaces || []).join('. ')}`,
     `Framing: ${v.frame.edges || ''} ${v.frame.perspective || ''} ${v.layers.filter((l) => !(v.lightPlan?.replacesLayer && l.byColour)).map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${v.lightPlan ? `${v.lightPlan.background} ${v.lightPlan.guard || ''}` : ''} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
     `Style: ${v.authorLight.join(' ')} ${v.lightingResults.map((l) => `Light ${l.direction}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour && !v.lightPlan ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.contrast, v.colour.shadows, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''} ${v.exposure || ''} ${v.lightPlan ? v.lightPlan.grade : ''}`,
@@ -298,27 +298,12 @@ test('12.58: an evening interior gets the low key — background by its light, t
   assert.match(r4.shotMap.raw.writerView.lightPlan.guard, /no other light source is visible in the frame\.$/);
 });
 
-test('8.12 universal method: a day interior and a day exterior get their plan; the colourist sentence replaces the darkest/brightest line', async () => {
+test('12.61: no light plan by day (a white wall brighter than the face is normal; the day sentences did nothing)', async () => {
   const day = (d, io) => ({ ...d, scene: { ...d.scene, environment: { ...d.scene.environment, timeOfDay: 'day', insideOutside: io } } });
-  const r = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': day(DIRECTOR(), 'interior') })) }).adapt({ id: 1 }, BODY({ debug: true }));
-  const v = r.shotMap.raw.writerView;
-  assert.equal(v.lightPlan.scheme, 'day-interior');
-  assert.equal(v.lightPlan.guard, undefined, 'no guard by day');
-  assert.match(v.lightPlan.background, /^Behind the woman the café sits a little darker than her face/);
-  assert.equal(v.colour?.shadows, undefined);
-  const ext = day(DIRECTOR(), 'exterior'); ext.scene.environment.placeType = 'park';
-  const r2 = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': ext })) }).adapt({ id: 1 }, BODY({ debug: true }));
-  assert.equal(r2.shotMap.raw.writerView.lightPlan.scheme, 'day-exterior');
-  const ov = day(DIRECTOR(), 'exterior'); ov.scene.environment.weather = 'overcast';
-  const r3 = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': ov })) }).adapt({ id: 1 }, BODY({ debug: true }));
-  assert.equal(r3.shotMap.raw.writerView.lightPlan.scheme, 'overcast');
-  // The author's moody look, or an unknown time: no day plan (Codex x120).
-  const moody = day(DIRECTOR(), 'interior'); moody.authorFacts = [...moody.authorFacts, { id: 'u7', block: 'light', original: 'dark moody light', normalized: 'Dark, moody light.' }];
-  const r5 = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': moody })) }).adapt({ id: 1 }, BODY({ debug: true, prompt: `${PROMPT} Dark moody light.` }));
-  assert.equal(r5.shotMap.raw.writerView.lightPlan, undefined);
-  const unk = day(DIRECTOR(), 'interior'); unk.scene.environment.timeOfDay = null;
-  const r6 = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': unk })) }).adapt({ id: 1 }, BODY({ debug: true }));
-  assert.equal(r6.shotMap.raw.writerView.lightPlan, undefined);
+  for (const io of ['interior', 'exterior']) {
+    const r = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': day(DIRECTOR(), io) })) }).adapt({ id: 1 }, BODY({ debug: true }));
+    assert.equal(r.shotMap.raw.writerView.lightPlan, undefined);
+  }
 });
 
 test('Codex x120: a place tag written twice is repaired outside References', () => {

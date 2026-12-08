@@ -81,13 +81,6 @@ export const NAMED_WORDS = { strong: 'soft blurry shapes of their own colours; d
 // and steady-blur parts of the wash, never "dissolves" (it erased the named painting and doorway, 12.45).
 // Outside the wash a layer of the picture may have to stay readable (R45 counter): this shot's focus decides (Codex x116).
 export const PICTURE_DOF = "its own depth of field and edge sharpness (this shot's focus decides how sharp each part is)";
-// The place picture is a three-dimensional place, never a shot or a background plate (Codex x119: "is the background"
-// went with copies of the picture; the shot owns viewpoint, composition and sharpness). The writer names the place
-// before the job: "@image2 defines the café only as …".
-export const PLACE_JOB = "only as a three-dimensional place: its layout, architecture, materials and colours. It does not define a shot. The Camera, Framing and Focus below define the viewpoint, composition, depth of field and sharpness.";
-export const PLACE_JOB_TURNED = "only by its materials and colours; it does not define the layout or a shot. The Camera, Framing and Focus below define the viewpoint, composition, depth of field and sharpness.";
-export const PLACE_JOB_VIEW = "as a place and its view: its layout, architecture, materials and colours. The Focus below defines its depth of field and sharpness.";
-export const PIECE_JOB = "only by its shape, materials and colours. It does not define a shot; the Focus below defines its sharpness.";
 export const NAMED_FOCUS = 'lies beyond the focal plane, its details unreadable; the background blur stays the same through the whole shot';
 export const WASH_FOCUS = 'lies beyond the focal plane and dissolves into large, unreadable soft shapes with round bokeh; the background blur stays the same through the whole shot';
 // In front of the focus a heavy blur stays a thing: "melted… nothing readable" erased the man at the lens in both
@@ -635,15 +628,22 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
         ex.add('its layout');
         if (rev) ex.add('what its own camera sees');
       }
-      // A place picture is always a three-dimensional place, never the background of this shot and never a shot
-      // (Codex x119, 8.12; the earlier "in this shot it is the out-of-focus background" went with copies, 12.44–12.59).
-      // The writer names the place before the job ("@image2 defines the café only as …"), then calls it by that name.
-      // A reverse keeps only materials and colours (12.40); the author's own view or layout is never refused (Codex x114).
-      if (r.role === 'place') {
-        const job = authorAsks(r.tag) ? PLACE_JOB_VIEW : rev ? PLACE_JOB_TURNED : PLACE_JOB;
-        return { tag: r.tag, role: r.role, placeJob: `${job}${userTimeOrLight ? ' Light and time of day come from this shot.' : ''}`, placeJobCore: job };
+      // The place behind a soft background, seen the way its picture was taken: the picture is the out-of-focus
+      // background, never a list of its things (a list drew them sharp: 3.7 px against 6.7 px, place kept 3/3, 12.44).
+      // One wording for any place (no place names from the model: the same sentence everywhere, 8.12).
+      // (8.12, 12.61: "only as a three-dimensional place" without these words made the café sharper and rebuilt it in
+      // 3 of 12 clips — back to this tested line.)
+      if (!rev && washPlace(r)) {
+        // The writer names what the picture is from the scene ("the café", "the oak tree"); the job after the colon is fixed.
+        // The picture's own depth of field is excluded in so many words (ByteDance: an environment picture defines its
+        // depth of field; 12.47).
+        // The author asked for the picture's view or layout: its viewpoint and composition are not refused (Codex x114).
+        const keepsView = authorAsks(r.tag);
+        const job = r.role === 'place'
+          ? `it keeps its layout, materials and colours, but in this shot it is the out-of-focus background. Do not take its ${keepsView ? '' : 'camera viewpoint, composition, '}depth of field or edge sharpness; re-render it behind the focal plane.`
+          : 'it keeps its shape, materials and colours, but in this shot it is out of focus. Do not take its depth of field or edge sharpness; re-render it behind the focal plane.';
+        return { tag: r.tag, role: r.role, asBackground: `${job}${userTimeOrLight ? ' Its light and time of day come from this shot.' : ''}`, asBackgroundJob: job, ...(r.placement ? { placement: r.placement } : {}) };
       }
-      if (washPlace(r)) return { tag: r.tag, role: r.role, placeJob: `${PIECE_JOB}${userTimeOrLight ? ' Light and time of day come from this shot.' : ''}`, placeJobCore: PIECE_JOB, ...(r.placement ? { placement: r.placement } : {}) };
       return { tag: r.tag, role: r.role, contributes, excludes: [...ex], ...(r.placement ? { placement: r.placement } : {}) };
     }
     return { tag: r.tag, role: r.role, contributes: r.contributes, excludes: r.excludes };
@@ -671,7 +671,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const sunFrom = sunRel == null ? null : Math.abs(sunRel) < 67.5 ? 'behind' : Math.abs(sunRel) < 112.5 ? 'side' : 'front';
   const writerView = {
     version: 'writer-view/2', modelFamily: family,
-    subject: factsFor(['subject']), action: factsFor(['action', 'dialogue']), references: references.map(({ placeJobCore, ...x }) => x),
+    subject: factsFor(['subject']), action: factsFor(['action', 'dialogue']), references: references.map(({ asBackgroundJob, ...x }) => x),
     place: { type: A.scene.environment.placeType, insideOutside: A.scene.environment.insideOutside, timeOfDay: A.scene.environment.timeOfDay, weather: A.scene.environment.weather, ...(sunFrom ? { sunFrom } : {}) },
     sceneFacts: factsFor(['scene']),
     // The author's own light, framing and camera words: written even when the light plan failed (Codex x105).
@@ -691,7 +691,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   return {
     status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: P.lightScheme,
     check: { facts: A.facts.filter((x) => x.required), allFacts: A.facts, offNames, anchors, focusSentence, ...(perspective ? { perspective } : {}),
-      layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.placeJobCore).map((x) => x.placeJobCore), placeTags: references.filter((x) => x.placeJobCore).map((x) => x.tag), emitterNames: visibleEmitters.map((e) => e.name), quietNames, lightResults: lightingResults.flatMap((l) => l.results) },
+      layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.asBackgroundJob).map((x) => x.asBackgroundJob), placeTags: references.filter((x) => x.role === 'place' || x.role === 'background-piece').map((x) => x.tag), emitterNames: visibleEmitters.map((e) => e.name), quietNames, lightResults: lightingResults.flatMap((l) => l.results) },
     debug: { f, n, crop, shot, framed: framedId, target: targetId, F: Math.round(F), D: Math.round(D), scale, mode, hfov: Math.round(hfov),
       items: items.map((x) => ({ id: x.e.id, z: x.z.map(Math.round), zSource: x.zSource, state: x.state, level: x.level, request: x.request, mixed: x.mixed })),
       contributions: contributions.map((c) => ({ id: c.id, kind: c.kind, dir: c.frameDirection })) },

@@ -393,11 +393,6 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } 
   const pos = /\b(?:woman|girl|lady|mother|daughter|actress|bride|grandmother|wife|sister)\b/i.test(who) ? 'her' : /\b(?:man|boy|guy|father|son|actor|groom|grandfather|husband|brother)\b/i.test(who) ? 'his' : "the subject's";
   const tod = String(env.timeOfDay || '');
   const night = /\b(?:evening|night(?:time)?|midnight|dusk|twilight|after[- ]dark)\b/i.test(tod);
-  // Day only when the scene says so (an unknown time gets no plan; Codex x120).
-  const day = !night && /\b(?:day(?:time|light)?|morning|noon|midday|afternoon|sunrise|sunset|dawn|golden hour)\b/i.test(tod);
-  if (!night && !day) return null;
-  // The author's own dark or moody look wins over a day plan (Codex x120).
-  if (day && /\b(?:low[- ]key|dark|moody|gloomy|dim(?:ly)? lit|noir|shadowy)\b/i.test(authorText)) return null;
   const inside = env.insideOutside === 'interior';
   const outside = env.insideOutside === 'exterior';
   if (night) {
@@ -449,24 +444,8 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } 
       grade: `Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and the ${named} ${many ? 'keep their' : 'keeps its'} colour through a soft highlight roll-off.`,
     };
   }
-  // Day: the place keeps its colours (the byColour sentence stays); the plan follows it.
-  if (/\b(?:overcast|cloudy|grey sky|gray sky|clouded)\b/i.test(String(env.weather || '')) && outside) return {
-    scheme: 'overcast',
-    background: `Behind ${who} the ${place} sits a little darker than ${pos} face in soft, even daylight.`,
-    grade: 'Clean blacks hold the deepest shadows, the colour stays muted, and the skin keeps its detail through a soft highlight roll-off.',
-  };
-  if (inside) return {
-    scheme: 'day-interior',
-    background: `Behind ${who} the ${place} sits a little darker than ${pos} face, the daylight falling off into the depth of the room.`,
-    grade: 'Clean blacks hold the deepest shadows, the brightest parts roll off softly, and the skin keeps its natural colour.',
-  };
-  if (outside) return {
-    scheme: 'day-exterior',
-    background: v.place?.sunFrom === 'behind'
-      ? `Behind ${who} the ${place} stays bright but soft; sunlight from behind draws a thin bright edge along ${pos} hair and shoulder, and soft reflected daylight lights ${pos} face.`
-      : `Behind ${who} the ${place} stays soft and a little brighter than ${pos} face.`,
-    grade: 'Clean blacks hold the deepest shadows; the sky and the skin keep their detail through a soft highlight roll-off.',
-  };
+  // Day: no plan (12.61: "the café sits a little darker than her face" did nothing, and a white wall brighter than the
+  // face by day is normal — Denis 8.12). The night schemes stay.
   return null;
 }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, PLACE_JOB, PLACE_JOB_TURNED, PLACE_JOB_VIEW, PIECE_JOB, defocusShare, focusDistanceMm, levelOf, userOptics, shotMapApplies, ShotMapError, AUTO_FOCAL, hyperfocalMm, frameDirection, REDUCED_PLAN } from '../src/shot-map.js';
+import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, defocusShare, focusDistanceMm, levelOf, userOptics, shotMapApplies, ShotMapError, AUTO_FOCAL, hyperfocalMm, frameDirection, REDUCED_PLAN } from '../src/shot-map.js';
 import { createPromptAdapter } from '../src/prompt-adapter.js';
 import { renderLook } from '../src/look.js';
 import { loadMemos } from '../src/prompt-adapter.js';
@@ -74,8 +74,7 @@ test('the café: Auto focal by shot, every layer its own level, the lamp a disc 
   assert.ok(wv.lightingResults.some((l) => l.from === 'the pendant lamp' && /behind the subject/.test(l.direction)));
   assert.ok(wv.lightingResults.some((l) => /frame left/.test(l.direction) && !l.from), 'the window out of frame lights from frame left, unnamed');
   assert.doesNotMatch(JSON.stringify(wv), /over the counter|arched window|\d+ ?mm|f\/\d/);
-  assert.equal(wv.references.find((x) => x.tag === '@image2').placeJob, `${PLACE_JOB} Light and time of day come from this shot.`, 'x119: the place picture is a three-dimensional place, never a background or a shot');
-  assert.doesNotMatch(PLACE_JOB, /background/);
+  assert.match(wv.references.find((x) => x.tag === '@image2').asBackground, /^it keeps its layout, materials and colours, but in this shot it is the out-of-focus background\. Do not take its camera viewpoint, composition, depth of field or edge sharpness; re-render it behind the focal plane\. Its light and time of day come from this shot\.$/, '12.44: a soft background seen as the picture is the out-of-focus background');
   assert.equal(r.sceneMap.emitters.find((m) => m.id === 'lamp').anchor, 'over the counter');
 });
 
@@ -137,7 +136,7 @@ test('a broken analysis is refused; a missing plan gives the reduced plan (autho
 
 const goodFor = (r) => {
   const v = r.writerView;
-  return ['Subject: The woman from @image1 wears a light linen shirt.', 'Action: She sips her coffee. {Ещё кофе?}', (v.references.find((x) => x.placeJob) ? `References: @image2 defines the café ${v.references.find((x) => x.placeJob).placeJob}` : 'References: @image2 is the place: it gives the layout and materials, not its people or camera angle.'),
+  return ['Subject: The woman from @image1 wears a light linen shirt.', 'Action: She sips her coffee. {Ещё кофе?}', (v.references.find((x) => x.asBackground) ? `References: @image2 is the place: ${v.references.find((x) => x.asBackground).asBackground}` : 'References: @image2 is the place: it gives the layout and materials, not its people or camera angle.'),
     'Scene: an evening café.', `Framing: ${v.frame.edges} ${v.layers.map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
     `Style: ${v.lightingResults.map((l) => `Light ${l.direction}: ${l.results.join('; ')}.`).join(' ')}`, 'Camera: Locked-off camera, eye-level, straight-on front view.'].join('\n');
 };
@@ -201,13 +200,13 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   assert.ok(!r.check.layerNames.includes('the wall shelves'), 'a wash is not checked by the names of its things');
   const place = r.writerView.references.find((x) => x.tag === '@image2');
   assert.equal(place.contributes, undefined, 'no list of its things');
-  assert.ok(place.placeJob.startsWith(PLACE_JOB));
+  assert.match(place.asBackground, /^it keeps its layout, materials and colours, but in this shot it is the out-of-focus background/);
   // A second place picture and a background piece: each its own background job (Denis 8.12).
   const multi = cafe();
   multi.scene.references.push({ tag: '@image3', role: 'place' }, { tag: '@image4', role: 'background-piece', placement: 'the wall behind her' });
   const refs = run(multi).writerView.references;
-  assert.ok(refs.find((x) => x.tag === "@image3").placeJob.startsWith(PLACE_JOB));
-  assert.equal(refs.find((x) => x.tag === '@image4').placeJob, `${PIECE_JOB} Light and time of day come from this shot.`);
+  assert.ok(refs.find((x) => x.tag === '@image3').asBackground);
+  assert.equal(refs.find((x) => x.tag === '@image4').asBackground, 'it keeps its shape, materials and colours, but in this shot it is out of focus. Do not take its depth of field or edge sharpness; re-render it behind the focal plane. Its light and time of day come from this shot.');
   // Shelves the author asked for stay named, soft, never a wash.
   const req = cafe(); req.shot.entities.find((x) => x.entityId === 'shelves').presence = 'required';
   const sh2 = run(req).writerView.layers.find((l) => l.names.includes('the wall shelves'));
@@ -236,7 +235,9 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   r = run(b);
   assert.equal(r.writerView.frame.turned, true);
   const p2 = r.writerView.references.find((x) => x.tag === '@image2');
-  assert.ok(p2.placeJob.startsWith(PLACE_JOB_TURNED), 'a reverse takes only materials and colours, never the layout or a shot');
+  assert.deepEqual(p2.contributes, ['worn wood', 'cream plaster', 'colours']);
+  assert.ok(p2.excludes.includes('what its own camera sees'));
+  assert.ok(p2.excludes.some((x) => /^its own depth of field and edge sharpness \(this shot's focus decides/.test(x)), 'a reverse never takes the picture\'s depth of field (8.12)');
   // A second place picture taken from this side: not a reverse for the shot; the turned picture is still reduced.
   const c = structuredClone(b);
   c.scene.references.push({ tag: '@image3', role: 'place', viewFrom: { bearing: 'axis-forward', radius: 'far', elevation: 'level' }, viewLookAt: 'axis-back' });
@@ -244,10 +245,10 @@ test('12.40: a person at the lens keeps a body; a washed background is colours; 
   // The author asks for the picture's layout: kept.
   const d = structuredClone(b);
   d.authorFacts.push({ id: 'u9', block: 'scene', original: 'keep the layout of @image2', normalized: 'Keep the layout of @image2.' });
-  assert.equal(run(d).writerView.references.find((x) => x.tag === '@image2').placeJob.startsWith(PLACE_JOB_VIEW), true);
+  assert.ok(run(d).writerView.references.find((x) => x.tag === '@image2').contributes.includes('window-side seating'));
   // The same layout asked for in a normal shot: the background job keeps the view (Codex x114).
   const g = cafe(); g.authorFacts.push({ id: 'u9', block: 'scene', original: 'keep the layout of @image2', normalized: 'Keep the layout of @image2.' });
-  assert.equal(run(g).writerView.references.find((x) => x.tag === '@image2').placeJob.startsWith(PLACE_JOB_VIEW), true);
+  assert.doesNotMatch(run(g).writerView.references.find((x) => x.tag === '@image2').asBackground, /camera viewpoint/);
   // Astra's shotView wins over the coordinates, both ways.
   const e = structuredClone(b);
   e.scene.references[1].shotView = 'same';
@@ -290,7 +291,7 @@ test('x119 (8.12): things of the place picture the author did not name are never
   assert.ok(validateWritten(twice, r, { tags: ['image1', 'image2'] }).some((e) => /place tag @image2 is written 2 times/.test(e)));
   // A whole tag only: @image20 is not the place tag; the tag outside References is an error too (Codex x120).
   assert.ok(!validateWritten(once.replace('Scene: an evening café.', 'Scene: an evening café, like @image20.'), r, { tags: ['image1', 'image2'] }).some((e) => /place tag/.test(e)));
-  const moved = once.replace('References: @image2 defines the café', 'References: The café').replace('Scene: an evening café.', 'Scene: the evening café @image2.');
+  const moved = once.replace('References: @image2 is the place', 'References: The café is the place').replace('Scene: an evening café.', 'Scene: the evening café @image2.');
   assert.ok(validateWritten(moved, r, { tags: ['image1', 'image2'] }).some((e) => /place tag @image2 is not in the References line/.test(e)));
   // A thing from another picture (an object picture) is never quiet.
   const o = structuredClone(a);

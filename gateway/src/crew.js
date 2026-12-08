@@ -348,9 +348,7 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
       v.lightingResults = (v.lightingResults || []).map((l) => (l.from && hidden.has(l.from) ? (({ from, ...rest }) => rest)(l) : l));
       map.check.emitterNames = v.visibleEmitters.map((e) => e.name);
     }
-    map.check.lightPlan = [...(lk.face ? [lk.face] : []), lk.background, ...(lk.guard ? [lk.guard] : []), lk.grade];
-    // Day interior: the face and background sentences are the change itself — without them nothing is tested (Codex x127).
-    if (lk.scheme === 'day-interior') map.check.hardLightPlan = [lk.face, lk.background];
+    map.check.lightPlan = [lk.background, ...(lk.guard ? [lk.guard] : []), lk.grade];
   }
   v.intent = { notice: director.intent.notice || null };
   // Checks: fact terms without the crew word; atmosphere and palette present; negatives and claims.
@@ -377,39 +375,6 @@ const plural = (w, n) => (n === 1 ? w : /(?:s|sh|ch|x)$/.test(w) ? `${w}es` : /[
 const SOURCE_KIND = /^(?:[a-z-]+ ){0,2}(?:lamp|light|bulb|candle|sconce|lantern|chandelier|sign|window|screen|fireplace|fire|lightbox|pendant)$/;
 const NOT_KIND = /\b(?:left|right|behind|above|below|camera|frame|key|fill|rim|back|soft ?box|reflector|bounce|spill|ambient|sky|sun|moon|daylight)\b|\d/;
 const singular = (w) => (/(?:ss|us|is)$/.test(w) ? w : w.replace(/ies$/, 'y').replace(/(?:ches|shes|xes)$/, (m) => m.slice(0, -2)).replace(/s$/, ''));
-// Day interior (spec 8.12, Codex x127): only soft side-window daylight with one known frame side; never frontal light
-// the author asked for (R180), never a bright or flat look the author asked for.
-const TRUSTED_DAYLIGHT = new Set(['user-text', 'task-lock', 'reference-observation', 'reference-role']);
-const DAY_RE = /\b(?:day(?:time|light)?|morning|noon|midday|afternoon)\b/i;
-const FRONTAL_LIGHT_RE = /\b(?:from behind the camera|behind-camera light|frontal light|light from the front|front light)\b/i;
-const WINDOW_DAYLIGHT_RE = /\b(?:window|skylight|daylight|sunlight)\b/i;
-function frameSide(text) {
-  const t = String(text || '');
-  const left = /\b(?:frame|screen)[ -]left\b|\bfrom (?:the )?left\b|\bleft[- ]hand side\b/i.test(t);
-  const right = /\b(?:frame|screen)[ -]right\b|\bfrom (?:the )?right\b|\bright[- ]hand side\b/i.test(t);
-  return left && right ? 'both' : left ? 'left' : right ? 'right' : null;
-}
-// Where the daylight comes from in the frame: the author's words, then the source's anchor, then its geometry (a side,
-// not front or back), then the light department's face results; two sides or none → no plan.
-function daylightSide(v, analysis, emitter, authorText) {
-  const entity = emitter.entityId ? analysis.scene.entities.find((e) => e.id === emitter.entityId) : null;
-  // The author's words decide; light from both sides is no single side (no plan).
-  const explicit = frameSide(authorText);
-  if (explicit) return explicit === 'both' ? null : explicit;
-  const anchored = frameSide(`${emitter.anchor || ''} ${entity?.anchor || ''}`);
-  if (anchored) return anchored === 'both' ? null : anchored;
-  const target = analysis.scene.entities.find((e) => e.name === v.focus?.target);
-  const fd = frameDirection(emitter.sceneCoord, analysis.shot.camera?.coord, { subject: target?.sceneCoord, mode: emitter.coordMode || 'position' });
-  if (fd.rel != null && Math.abs(fd.rel) >= 45 && Math.abs(fd.rel) <= 135) {
-    const geometric = frameSide(fd.words);
-    if (geometric && geometric !== 'both') return geometric;
-  }
-  const c1Sides = new Set((v.lightingResults || [])
-    .filter((l) => /\b(?:face|cheek|eye)\b/i.test((l.results || []).join(' ')) && /\b(?:window|daylight)\b/i.test(`${l.direction || ''} ${(l.results || []).join(' ')}`))
-    .map((l) => frameSide(`${l.direction || ''} ${(l.results || []).join(' ')}`))
-    .filter((x) => x && x !== 'both'));
-  return c1Sides.size === 1 ? [...c1Sides][0] : null;
-}
 // The light plan of a scene (universal method, 8.12): one decision for every shot — how the place behind stands to the
 // face and how the colourist holds the blacks — by the scene's scheme. The author's light words are written anyway and
 // win; a bright look the author asked for switches the plan off. The night interior is the proven low key (12.59: 6/6);
@@ -479,30 +444,9 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } 
       grade: `Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and the ${named} ${many ? 'keep their' : 'keeps its'} colour through a soft highlight roll-off.`,
     };
   }
-  // Day interior (spec 8.12, Codex x127): the face modelled by the window side and the room lighter on the window side,
-  // falling toward shade on the far side (x117 §5: a gradient from an existing source, no new fixture). Not "darker than
-  // her face" (12.61 did nothing; a white wall brighter than the face by day is normal — Denis 8.12). Day exteriors and
-  // frontal daylight the author asked for get no plan.
-  if (!DAY_RE.test(tod) || !inside || FRONTAL_LIGHT_RE.test(authorText)) return null;
-  const c1Text = (v.lightingResults || []).flatMap((l) => [l.direction, ...(l.results || [])]).filter(Boolean).join(' ');
-  const candidates = analysis.scene.emitters.filter((m) => {
-    if (m.state !== 'on' || m.hardness === 'hard' || m.hardness === 'mixed') return false;
-    const e = m.entityId ? analysis.scene.entities.find((x) => x.id === m.entityId) : null;
-    const trusted = TRUSTED_DAYLIGHT.has(m.source) || TRUSTED_DAYLIGHT.has(e?.source) || Boolean(e?.refTag) || Boolean(e?.referenceTags?.length);
-    const daylight = WINDOW_DAYLIGHT_RE.test(`${m.kind || ''} ${e?.name || ''}`);
-    const soft = m.hardness === 'soft' || /\bsoft (?:window )?(?:day)?light\b/i.test(`${authorText} ${c1Text}`);
-    return trusted && daylight && soft;
-  });
-  const sides = new Set(candidates.map((m) => daylightSide(v, analysis, m, authorText)).filter(Boolean));
-  if (sides.size !== 1) return null;
-  const side = [...sides][0];
-  const far = side === 'left' ? 'right' : 'left';
-  return {
-    scheme: 'day-interior', replacesLayer: false,
-    face: `Soft daylight from frame ${side} leaves ${pos} window-side cheek bright while ${pos} far cheek stays in soft shade.`,
-    background: `Behind ${who}, daylight leaves the ${place} lighter on frame ${side} and falls gradually toward shade on frame ${far}.`,
-    grade: 'Clean blacks hold the deepest shadows, the brightest parts roll off softly, and the skin keeps its natural colour.',
-  };
+  // Day: no plan (12.61: "the café sits a little darker than her face" did nothing, and a white wall brighter than the
+  // face by day is normal — Denis 8.12). The night schemes stay.
+  return null;
 }
 
 // Extra checks of the written prompt; hard = never returned to the renderer (spec §1.1, §5).
@@ -530,12 +474,7 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
   // Proven rules (proven-rules.md): the low-key sentences word for word; never "as in the picture" (it rebuilds the
   // place picture sharp, 12.56 C2).
   const flat = (t) => String(t || '').toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
-  const hardPlan = new Set(map.check.hardLightPlan || []);
-  for (const t of map.check.lightPlan || []) {
-    if (flat(text).includes(flat(t))) continue;
-    if (hardPlan.has(t)) hard.push('a required day-interior light-plan sentence is not written word for word');
-    else soft.push('a light-plan sentence is not written word for word');
-  }
+  for (const t of map.check.lightPlan || []) if (!flat(text).includes(flat(t))) soft.push('a light-plan sentence is not written word for word');
   const asPic = /\bas (?:in|on|seen in) the (?:[\p{L}]+ ){0,2}(?:picture|image|reference|photo)(?! (?:frame|booth|album))\b/iu;
   if (asPic.test(prose) && !asPic.test(author)) hard.push('"as in the picture" rebuilds the place picture');
   if (map.check.atmosphereMedium && !(MEDIUM_WORDS[map.check.atmosphereMedium] || [map.check.atmosphereMedium]).some(has)) soft.push(`the ${map.check.atmosphereMedium} is missing`);

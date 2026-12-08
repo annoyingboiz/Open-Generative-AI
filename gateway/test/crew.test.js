@@ -24,7 +24,7 @@ function writeFromView(view) {
     ...v.references.filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => (r.asBackground ? `References: ${r.tag} is the place: ${r.asBackground}` : `References: ${r.tag} is the place: it gives the ${r.contributes.join(' and ')}, not ${r.excludes.join(' or ')}.`)),
     `Scene: an evening café. ${(v.surfaces || []).join('. ')}`,
     `Framing: ${v.frame.edges || ''} ${v.frame.perspective || ''} ${v.layers.filter((l) => !(v.lightPlan?.replacesLayer && l.byColour)).map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${v.lightPlan ? `${v.lightPlan.background} ${v.lightPlan.guard || ''}` : ''} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
-    `Style: ${v.authorLight.join(' ')} ${v.lightPlan?.face || ''} ${v.lightingResults.map((l) => `Light ${l.direction}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour && !v.lightPlan ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.contrast, v.colour.shadows, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''} ${v.exposure || ''} ${v.lightPlan ? v.lightPlan.grade : ''}`,
+    `Style: ${v.authorLight.join(' ')} ${v.lightingResults.map((l) => `Light ${l.direction}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour && !v.lightPlan ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.contrast, v.colour.shadows, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''} ${v.exposure || ''} ${v.lightPlan ? v.lightPlan.grade : ''}`,
     'Camera: Locked-off camera, eye-level, straight-on front view.',
   ];
   return JSON.stringify({ prompt: lines.join('\n'), changes: ['crew'] });
@@ -298,54 +298,12 @@ test('12.58: an evening interior gets the low key — background by its light, t
   assert.match(r4.shotMap.raw.writerView.lightPlan.guard, /no other light source is visible in the frame\.$/);
 });
 
-test('12.61: no light plan by day without a trusted soft side window (a white wall brighter than the face is normal)', async () => {
+test('12.61: no light plan by day (a white wall brighter than the face is normal; the day sentences did nothing)', async () => {
   const day = (d, io) => ({ ...d, scene: { ...d.scene, environment: { ...d.scene.environment, timeOfDay: 'day', insideOutside: io } } });
   for (const io of ['interior', 'exterior']) {
     const r = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': day(DIRECTOR(), io) })) }).adapt({ id: 1 }, BODY({ debug: true }));
     assert.equal(r.shotMap.raw.writerView.lightPlan, undefined);
   }
-});
-
-// Day interior (spec 8.12, Codex x127): soft daylight from one frame side models the face and makes a room gradient.
-const DAYIN = (lightWords, over = {}) => {
-  const d = SEEN(DIRECTOR());
-  d.scene = { ...d.scene, environment: { ...d.scene.environment, timeOfDay: 'day', insideOutside: 'interior' } };
-  if (over.hard) d.scene.emitters = d.scene.emitters.map((m) => (m.id === 'win' ? { ...m, hardness: 'hard' } : m));
-  if (lightWords) d.authorFacts = [...d.authorFacts, { id: 'u8', block: 'light', original: lightWords, normalized: `${lightWords[0].toUpperCase()}${lightWords.slice(1)}.` }];
-  return d;
-};
-const dayRun = (lightWords, over) => createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': DAYIN(lightWords, over) })) })
-  .adapt({ id: 1 }, BODY({ debug: true, prompt: lightWords ? `${PROMPT} ${lightWords[0].toUpperCase()}${lightWords.slice(1)}.` : PROMPT }));
-test('8.12 day interior: soft window light from frame left → face modelled by the window side, room lighter on the window side', async () => {
-  const r = await dayRun('soft window light falls on her from frame left');
-  const v = r.shotMap.raw.writerView;
-  assert.equal(v.lightPlan?.scheme, 'day-interior');
-  assert.equal(v.lightPlan.replacesLayer, false);
-  assert.equal(v.lightPlan.face, 'Soft daylight from frame left leaves her window-side cheek bright while her far cheek stays in soft shade.');
-  assert.equal(v.lightPlan.background, 'Behind the woman, daylight leaves the café lighter on frame left and falls gradually toward shade on frame right.');
-  assert.equal(v.lightPlan.grade, 'Clean blacks hold the deepest shadows, the brightest parts roll off softly, and the skin keeps its natural colour.');
-  assert.equal(v.lightPlan.guard, undefined);
-  assert.ok(r.prompt.includes(v.lightPlan.face) && r.prompt.includes(v.lightPlan.background));
-  assert.ok(!/darker than her face/.test(r.prompt));
-  // The other side swaps.
-  const r2 = await dayRun('soft window light falls on her from frame right');
-  assert.match(r2.shotMap.raw.writerView.lightPlan.background, /lighter on frame right and falls gradually toward shade on frame left\.$/);
-});
-test('8.12 day interior: frontal light the author asked for, a hard window, a bright look or no side → no plan', async () => {
-  assert.equal((await dayRun('the soft window light from behind the camera falls on her face')).shotMap.raw.writerView.lightPlan, undefined);
-  assert.equal((await dayRun('soft window light falls on her from frame left', { hard: true })).shotMap.raw.writerView.lightPlan, undefined);
-  assert.equal((await dayRun('bright high-key light from frame left')).shotMap.raw.writerView.lightPlan, undefined);
-  assert.equal((await dayRun('soft light from frame left and from frame right')).shotMap.raw.writerView.lightPlan, undefined);
-});
-test('8.12 day interior: a missing face or background sentence is hard, a missing grade soft; night checks stay soft', () => {
-  const lk = { face: 'F sentence.', background: 'B sentence.', grade: 'G sentence.' };
-  const map = { check: { allowedWords: [], allFacts: [], negatives: [], sceneNames: [], lightPlan: [lk.face, lk.background, lk.grade], hardLightPlan: [lk.face, lk.background] } };
-  assert.equal(validateCrew('B sentence. G sentence.', map).hard.length, 1);
-  const g = validateCrew('F sentence. B sentence.', map);
-  assert.equal(g.hard.length, 0);
-  assert.equal(g.soft.length, 1);
-  const night = { check: { ...map.check, hardLightPlan: undefined } };
-  assert.equal(validateCrew('nothing here', night).hard.length, 0);
 });
 
 test('Codex x120: a place tag written twice is repaired outside References', () => {

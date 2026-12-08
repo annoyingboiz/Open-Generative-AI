@@ -276,9 +276,13 @@ test('12.58: an evening interior gets the low key — background by its light, t
   assert.ok(v.lowKey, 'evening café → low key');
   assert.match(v.lowKey.background, /^Behind the woman the café falls darker than her face: its light fades from a faint warm patch behind her shoulder into near-black edges\.$/);
   assert.match(v.lowKey.grade, /^Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail/);
-  if (v.lowKey.guard) assert.match(v.lowKey.guard, /^Only the café's own .+ may glow in the frame; no other light source\.$/);
+  if (v.lowKey.guard) assert.match(v.lowKey.guard, /^Only the café's (?:own )?.+ may glow in the frame; no other light source\.$/);
   assert.ok(!v.visibleEmitters.some((e) => e.where === 'behind the focus'), 'no placed source behind the focus');
   assert.equal(v.colour?.shadows, undefined);
   assert.equal(v.exposure, undefined);
   assert.ok(!/as in the [a-z ]*picture/i.test(r.prompt));
+  // The author asks for a bright look: no low key (Codex x118).
+  const llm2 = crewLlm(ANSWERS({ 'crew-director': { ...DIRECTOR(), authorFacts: [...DIRECTOR().authorFacts, { id: 'u7', block: 'light', original: 'bright high-key light', normalized: 'Bright high-key light.' }] } }));
+  const r2 = await createPromptAdapter({ crewSurveys: true, llm: llm2 }).adapt({ id: 1 }, BODY({ debug: true, prompt: `${PROMPT} Bright high-key light.` }));
+  assert.equal(r2.shotMap.raw.writerView.lowKey, undefined);
 });

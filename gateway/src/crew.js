@@ -289,7 +289,7 @@ export function mergeCrew(analysis, director, brief, { atmos = null, colour = nu
 }
 
 // The writer view and the checks gain the crew's results (spec §4.9, §5).
-export function finishMap(map, merged, director, analysis, { exposure = null } = {}) {
+export function finishMap(map, merged, director, analysis, { exposure = null, userText = '' } = {}) {
   const v = map.writerView;
   // A crew line that names a thing out of frame, or a thing of a layer said only by its colours, is not passed on:
   // the first is a hard error in the check, the second breaks the byColour rule (8.12).
@@ -341,10 +341,14 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
       map.check.emitterNames = v.visibleEmitters.map((e) => e.name);
       // The place's fixtures are not named in crew lines either (Codex x123): "beams from the lamp behind her" → "beams
       // from the light behind her". The author's own words are not touched; the check counts names left over.
-      const authorWords = (map.check.allFacts || []).map((f) => `${f.original} ${f.normalized}`).join(' ').toLowerCase();
-      const fixtures = [...new Set(analysis.scene.emitters.filter((m) => m.entityId).map((m) => analysis.scene.entities.find((e) => e.id === m.entityId)).filter((e) => e && e.kind !== 'person').flatMap((e) => [e.name, ...(e.aliases || [])]).map((n) => String(n).toLowerCase().replace(/^(?:the|a|an) /, '')).flatMap((n) => [n, n.split(' ').pop()]))]
+      const authorWords = `${userText} ${(map.check.allFacts || []).map((f) => `${f.original} ${f.normalized}`).join(' ')}`.toLowerCase();
+      // Only lit fixtures of the place (Codex x124): not the subject or the focus target, not a source still written in
+      // the frame (in front of or at the focus), not one that is off; generic tails only for lamp words.
+      const keepNames = new Set([v.frame?.framedSubject, v.focus?.target, ...(v.visibleEmitters || []).map((e) => e.name)].filter(Boolean).map((n) => String(n).toLowerCase().replace(/^(?:the|a|an) /, '')));
+      const LAMP_TAIL = /^(?:lamps?|bulbs?|candles?|sconces?|lanterns?|chandeliers?|pendants?)$/;
+      const fixtures = [...new Set(analysis.scene.emitters.filter((m) => m.entityId && m.state === 'on').map((m) => analysis.scene.entities.find((e) => e.id === m.entityId)).filter((e) => e && e.kind !== 'person').flatMap((e) => [e.name, ...(e.aliases || [])]).map((n) => String(n).toLowerCase().replace(/^(?:the|a|an) /, '')).filter((n) => !keepNames.has(n)).flatMap((n) => [n, ...(LAMP_TAIL.test(n.split(' ').pop()) ? [n.split(' ').pop()] : [])]))]
         // Lamps and the like only: "window light" is how a light is said, not a fixture shown again.
-        .filter((n) => n.length > 2 && /\b(?:lamps?|lights?|bulbs?|candles?|sconces?|lanterns?|chandeliers?|pendants?|signs?|neon)$/.test(n) && !/^lights?$/.test(n) && !hasWord(authorWords, n.split(' ').pop()));
+        .filter((n) => n.length > 2 && /\b(?:lamps?|lights?|bulbs?|candles?|sconces?|lanterns?|chandeliers?|pendants?|signs?|neon)$/.test(n) && !/^(?:lights?|signs?|neon)$/.test(n) && !hasWord(authorWords, n.split(' ').pop()));
       if (fixtures.length) {
         const re = new RegExp(`\\b(?:the |a |an |its |their )?(?:${fixtures.map((n) => esc(n).replace(/(?:es|s)?$/, '')).join('|')})(?:es|s)?\\b`, 'gi');
         const clean = (t) => (typeof t === 'string' ? t.replace(re, (m) => (/s$/i.test(m) && !/ss$/i.test(m) ? 'the lights' : 'the light')) : t);

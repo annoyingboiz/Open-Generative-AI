@@ -363,7 +363,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const map = resolveShot(analysis, plan, { look: body.look, userText: typed, family: memo.id, priorScene: prior, measured });
     if (!plan) { map.writerView.style.parameters = Object.fromEntries(Object.entries(director.styleParameters).map(([k, v]) => [k, v.value])); }
     map.warnings.unshift(...warnings0);
-    finishMap(map, merged, director, analysis, { exposure: c1?.audit?.exposure || null });
+    finishMap(map, merged, director, analysis, { exposure: c1?.audit?.exposure || null, userText: typed });
     mark('D', d0);
 
     // E — writer, F — checks; hard problems are never returned.

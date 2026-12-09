@@ -55,6 +55,8 @@ import { falTool, falBody, falPrice } from './providers/fal-tools.js';
 import { VIDEO_UPSCALE, isVideoUpscaleEndpoint, videoUpscaleBody, providerPayload, videoUpscalePrice, videoInfo, outputSize, restoreAudio, extractAudio, VideoUpscaleError } from './video-upscale.js';
 import { imageSize } from './imagesize.js';
 import sharp from 'sharp';
+import { createTraceStore } from './astra-trace.js';
+import { tracePage } from './astra-trace-page.js';
 
 const PUBLIC_PATHS = new Set(['/login', '/setup', '/healthz', '/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/manifest.webmanifest', '/dz/fonts/inter-latin.woff2', '/dz/fonts/inter-cyrillic.woff2']);
 // The product's icons (package 11): needed on the sign-in page too.
@@ -252,9 +254,10 @@ export async function buildApp(config, { logger = true } = {}) {
   const chatgpt = createChatGpt({ db, masterKey, config, log: app.log });
   const llm = createLlm({ db, providers, generations, config, log: app.log, chatgpt });
   const familyNames = () => new Map(catalog.families().map((f) => [f.key, f.name]));
+  const astraTraces = createTraceStore(db);
   const adapter = createPromptAdapter({ llm, log: app.log, familyName: (key) => familyNames().get(key) || null,
     surveyCache: createSurveyCache({ dir: path.join(config.dataDir, 'crew-surveys') }), crewModels: config.crewModels || {},
-    crewSurveys: config.crewSurveys === true, crewEffort: config.crewEffort || {} });
+    crewSurveys: config.crewSurveys === true, crewEffort: config.crewEffort || {}, traces: astraTraces });
   // Adapting costs a text-model call: at most 2 at once and 20 a minute per person.
   const adaptLoad = new Map(); // userId -> { running, times[] }
   const adaptJobs = new Map(); // job id -> { user, at, status, result, error } (async Adapt, 15 minutes)
@@ -523,6 +526,20 @@ export async function buildApp(config, { logger = true } = {}) {
     if (job.status === 'running') return { status: 'running', ms: Date.now() - job.at };
     if (job.status === 'done') return { status: 'done', result: job.result };
     return reply.code(job.error.status || 424).send({ status: 'error', ...job.error });
+  });
+  // The Astra trace of a run (owner only): every pass, every model call, and for each sentence of the prompt who owns
+  // it, who wrote it and what it was made from; plus the clips made from it.
+  app.get('/dz/api/astra/traces/:id', async (req, reply) => {
+    reply.header('cache-control', 'private, no-store');
+    const t = astraTraces.get(req.user.id, String(req.params.id || '').slice(0, 80));
+    return t || reply.code(404).send({ error: 'No such trace.' });
+  });
+  app.get('/dz/astra/trace/:id', async (req, reply) => reply.type('text/html; charset=utf-8').header('cache-control', 'private, no-store').send(tracePage(String(req.params.id || '').slice(0, 80))));
+  app.get('/dz/api/generations/:id/trace', async (req, reply) => {
+    reply.header('cache-control', 'private, no-store');
+    const tid = astraTraces.ofGeneration(String(req.params.id || '').slice(0, 80));
+    const t = tid ? astraTraces.get(req.user.id, tid) : null;
+    return t || reply.code(404).send({ error: 'This clip has no Auto-direct trace.' });
   });
   app.get('/dz/api/prompt/notes', async (req, reply) => {
     reply.header('cache-control', 'private, no-store');
@@ -1214,6 +1231,9 @@ export async function buildApp(config, { logger = true } = {}) {
       if (req.user.monthly_limit_usd != null && !Number.isFinite(price?.usd)) {
         return reply.code(402).send({ detail: 'This model has no known price, so it is not available with a spending limit.' });
       }
+      // A directed clip names its Astra trace: the trace must exist (a clip is never orphaned from it — Codex x152).
+      const traceId = typeof meta?.directed?.traceId === 'string' ? meta.directed.traceId.slice(0, 80) : null;
+      if (traceId && !astraTraces.exists(req.user.id, traceId)) return reply.code(409).send({ detail: 'The Auto-direct plan for this clip was not found; nothing was generated. Run Auto-direct again.' });
       const { id } = await generations.submit(req.user, {
         providerId,
         modelId,
@@ -1230,6 +1250,7 @@ export async function buildApp(config, { logger = true } = {}) {
         folderId,
       });
       phoneFiles?.keep();
+      if (traceId) { try { astraTraces.link(req.user.id, traceId, id, typedPrompt, body.prompt); } catch (error) { app.log.warn(`astra trace link: ${error.message}`); } }
       return { request_id: id, id, status: 'processing' };
     } catch (error) { return sendGenError(reply, error); }
   });

@@ -527,3 +527,24 @@ test('x149: an ambiguous author naming stops Astra with a question for the autho
   assert.equal(llm.calls.filter((c) => c.purpose === 'crew-portrait').length, 1);
   assert.equal(llm.calls.filter((c) => c.purpose === 'crew-director').length, 0);
 });
+
+test('trace: every run keeps its trace (resolved and failed); the prompt is byte-identical with or without it; each sentence span is exact', async () => {
+  const { openDatabase } = await import('../src/db.js');
+  const { createTraceStore } = await import('../src/astra-trace.js');
+  const db = openDatabase(tmp());
+  db.prepare("INSERT INTO users (id, username, display_name, pw_hash, created_at) VALUES (1, 'u', 'U', 'x', 1)").run();
+  const traces = createTraceStore(db);
+  const a = await createPromptAdapter({ llm: crewLlm(ANSWERS()) }).adapt({ id: 1 }, BODY());
+  const b = await createPromptAdapter({ llm: crewLlm(ANSWERS()), traces }).adapt({ id: 1 }, BODY());
+  assert.equal(b.prompt, a.prompt, 'the trace never changes the prompt');
+  const t = traces.get(1, b.shotMap.traceId);
+  assert.equal(t.status, 'resolved');
+  assert.ok(t.passes.some((p) => p.pass === 'P1:output') && t.passes.some((p) => p.pass === 'E:output') && t.passes.some((p) => p.call === 'crew-light'));
+  for (const s of t.sentences) assert.equal(b.prompt.slice(s.span.start, s.span.end), s.text);
+  assert.ok(t.coverage.linked > 0);
+  // A failed run keeps its trace too.
+  await assert.rejects(createPromptAdapter({ llm: crewLlm(ANSWERS({ 'crew-portrait': 'not json' })), traces }).adapt({ id: 1 }, BODY()), (e) => {
+    const ft = traces.get(1, e.details.shotMap.traceId);
+    return ft && ft.status === 'failed' && ft.passes.some((p) => p.status === 'refused');
+  });
+});

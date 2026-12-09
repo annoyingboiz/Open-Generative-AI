@@ -9,6 +9,7 @@ import { writerPrompt } from './shot-map-prompts.js';
 import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
 import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak } from './scene-portrait.js';
+import { createTrace, addPass, attribute, finishTrace } from './astra-trace.js';
 import { exactAuthorFacts, buildContract, validateContract, newRequestId, authorSentences } from './astra-contract.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -89,7 +90,7 @@ export function loadMemos(dir = DIR) {
   return out;
 }
 
-export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => null, measureDepth = null, surveyCache = null, crewModels = {}, crewSurveys = false, crewEffort = {} }) {
+export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => null, measureDepth = null, surveyCache = null, crewModels = {}, crewSurveys = false, crewEffort = {}, traces = null }) {
   let memos = loadMemos(dir);
   let loadedAt = Date.now();
   // Edited notes are picked up without a restart (checked at most once a minute).
@@ -257,7 +258,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     }
   }
 
-  async function crewAdapt({ user, body, typed, memo, modelName, ctx, ctx0, tags, images, imagesNote, dirOk }) {
+  async function crewAdaptInner({ user, body, typed, memo, modelName, ctx, ctx0, tags, images, imagesNote, dirOk }, trace) {
     const t0 = Date.now();
     const deadline = t0 + 330_000; // step 2 adds the portrait pass (9.12 dry run: up to 261 s)
     const timings = {};
@@ -273,10 +274,16 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // the deadline leaves room (dry runs 9.12: two of ~40 runs lost a whole plan to one cut connection).
     const call = async (node, system, msg, purpose, imgs = [], maxTokens = 8000, temperature = 0.2) => {
       const once = () => llm.chat(user, { model: modelFor(node, body) || resolvedLlm || undefined, system, prompt: msg, purpose, maxTokens, temperature, deadline, ...(effortOf(node) ? { reasoningEffort: effortOf(node) } : {}), ...(imgs.length ? { images: imgs } : {}) }).then((r) => { addCost(node, r); return r; });;
-      try { return await once(); } catch (error) {
+      const c0 = Date.now();
+      const note = (status, error) => trace.passes.push({ pass: node, call: purpose, status, model: modelFor(node, body) || resolvedLlm || null, ms: Date.now() - c0, ...(error ? { error: clean(error.message, 200) } : {}) });
+      try { const r = await once(); note('ok'); return r; } catch (error) {
+        note('error', error);
         if (!/answer was cut off/i.test(String(error?.message || '')) || (deadline && deadline - Date.now() < 60_000)) throw error;
         log?.warn?.(`crew ${node}: connection cut, one more try`);
-        return once();
+        const c1t = Date.now();
+        const r = await once();
+        trace.passes.push({ pass: node, call: purpose, status: 'ok (second try)', ms: Date.now() - c1t });
+        return r;
       }
     };
     // One deliberate retry for a refused answer (schema), with the same pictures; a provider error after sending is
@@ -285,12 +292,13 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       let r = await call(node, system, msg, purpose, imgs, maxTokens, temperature);
       try { return { value: norm(strictJson(r.text)), r }; } catch (error) {
         if (!(error instanceof ShotMapError) && !(error instanceof SyntaxError)) throw error;
+        trace.passes.push({ pass: node, call: purpose, status: 'refused', reason: clean(error.message, 300) });
         r = await call(node, system, `${msg}\n\n(Your previous answer was refused: ${clean(error.message, 160)}. Answer with the full JSON.)`, purpose, imgs, maxTokens, temperature);
         return { value: norm(strictJson(r.text)), r };
       }
     };
     // Every pass has an explicit state from the start (spec step 1): a failure names the pass and carries all states.
-    const requestId = newRequestId();
+    const requestId = trace.requestId;
     const departments = { P1: { state: 'pending' }, B: { state: 'pending' }, C1: { state: 'pending' }, C3: { state: 'pending' }, C4: { state: 'pending' }, D: { state: 'pending' }, E: { state: 'pending' } };
     const fail = (why, extra = {}) => { throw new AdaptError(`Auto-direct could not plan this shot (${clean(why, 160)}). Try again.`, 424, { shotMap: { status: 'failed', reason: clean(why, 200), requestId, departments, timings, ...extra } }); };
     const stateOf = (error) => (/deadline|timed? ?out|abort/i.test(String(error?.message || '')) ? 'timed_out' : error instanceof ShotMapError || error instanceof SyntaxError ? 'invalid' : 'failed');
@@ -321,6 +329,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     }
     departments.P1 = { state: 'ok' };
     mark('P1', p0);
+    addPass(trace, 'P1:output', { inputs: refList.map((r) => r.tag), output: portrait });
     let surveys = [];
     // Surveys only pay off when made before the button (Denis 7.12: no work on upload), so by default the director
     // reads the pictures itself in one pass (crewSurveys=true brings the survey step back).
@@ -439,6 +448,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       departments.D = { state: 'failed', reason: clean(error.message, 160) };
       fail(`placing the light sources in the shot: ${error.message}`);
     }
+    addPass(trace, 'B:output', { output: { facts: analysis.facts, references: analysis.scene.references, entities: analysis.scene.entities.map((e) => ({ id: e.id, name: e.name, kind: e.kind, source: e.source })), shot: analysis.shot, director: { intent: director.intent, styles: director.styles, styleParameters: director.styleParameters, lightingSchool: director.lightingSchool, blocking: director.blocking, colourRelationship: director.colourRelationship } } });
     const brief = productionBrief(analysis, director, { surveys, look: lk, aspect: ctx0.aspect ? clean(ctx0.aspect, 20) : null, portrait, sourceShots: preShots });
 
     // C1, C3, C4 in parallel on the same brief. Each is required: a failed department stops Auto-direct with an explicit
@@ -458,6 +468,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       dept('C4', async () => (await twice('C4', colourPrompt(), briefMsg(['colourLens']), 'crew-colour', normalizeColour, [], 3000)).value),
     ]);
 
+    addPass(trace, 'brief', { output: brief });
+    addPass(trace, 'C1:output', { status: departments.C1.state, output: c1 });
+    addPass(trace, 'C3:output', { status: departments.C3.state, output: c3 });
+    addPass(trace, 'C4:output', { status: departments.C4.state, output: c4 });
     const bad = ['C1', 'C3', 'C4'].map((k) => [k, departments[k]]).filter(([, v]) => v.state !== 'ok');
     if (bad.length) fail(`the ${bad.map(([k]) => ({ C1: 'light', C3: 'atmosphere', C4: 'colour' })[k] || k).join(' and ')} department ${bad.length > 1 ? 'were' : 'was'} not completed: ${bad[0][1].reason || bad[0][1].state}`, { departments });
 
@@ -505,6 +519,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       fail(`resolving the shot: ${error.message}`);
     }
     departments.D = { state: 'ok' };
+    addPass(trace, 'D:output', { output: { c1Final: c1, writerView: map.writerView, retainedContributions: map.retainedContributions, sourceShots: map.sourceShots, warnings: map.warnings, lightScheme: map.lightScheme || null } });
 
     // E — writer, F — checks; hard problems are never returned.
     const view = JSON.stringify({ ...map.writerView, requiredTags: tags.map((t) => `@${t}`) }, null, 2);
@@ -554,6 +569,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       fail(`the writer: ${error.message}`);
     }
     timings.critical = Date.now() - t0;
+    addPass(trace, 'E:output', { status: res.hard.length ? 'invalid' : 'ok', output: { prompt: outW?.prompt || null, hard: res.hard, soft: res.soft, changes: outW?.changes || null } });
     timings.queue = Object.values(nodeQueue).reduce((a, b) => a + b, 0);
     const crewInfo = { ...map.crew, audits: { C1: c1?.audit || null, C3: c3?.audit || null, C4: c4?.audit || null }, intent: director.intent };
     departments.E = { state: res.hard.length ? 'invalid' : 'ok' };
@@ -572,6 +588,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     contract.status.warnings = cv.soft;
     const lostW = tags.filter((t) => !tagsIn(outW.prompt).includes(t));
     const d = map.debug;
+    // Who owns and who wrote each sentence of the final prompt (trace; observes only).
+    const attribution = attribute(outW.prompt.trim(), { writerView: map.writerView, retained: map.retainedContributions || [], contributions: plan?.contributions || [], facts: analysis.facts, styleParameters: director.styleParameters, lightScheme: map.lightScheme || null });
+    finishTrace(trace, { status: 'resolved', departments, prompt: outW.prompt.trim(), attribution });
     return {
       prompt: outW.prompt.trim(), changes: outW.changes, lostTags: lostW.map((t) => `@${t}`), leftOut: outW.leftOut || [],
       missing: Array.isArray(outW.missing) ? outW.missing : null,
@@ -579,11 +598,28 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       imagesSeen: need.length, surveys: surveys.length, ...(imagesNote ? { imagesNote } : {}),
       format: 'text', memo: { id: memo.id, name: memo.name, generic: memo.generic, blocks: memo.blocks },
       optics: { shot_map: 'resolved', shot: d.shot, focal: d.f, aperture: d.n, focus: map.writerView.focus.mode },
-      shotMap: { status: 'resolved', version: 'crew/3.2', requestId, departments, contract, conflicts: map.conflicts, warnings: [...map.warnings], problems: res.soft, scene: map.sceneMap, debug: d, measured: Boolean(measured),
+      shotMap: { status: 'resolved', version: 'crew/3.2', requestId, traceId: trace.runId, departments, contract, conflicts: map.conflicts, warnings: [...map.warnings], problems: res.soft, scene: map.sceneMap, debug: d, measured: Boolean(measured),
         plan: { intent: director.intent, styles: director.styles, styleParameters: director.styleParameters }, crew: crewInfo, timings,
         ...(body.debug === true ? { raw: { portrait, preShots, surveys: surveyJson, analysis, director, brief, c1, c3, c4, merged, writerView: map.writerView } } : {}) },
       llm: rw.model, costUsd: costKnown ? Math.round(cost * 1e6) / 1e6 : null, ms: timings.critical,
     };
+  }
+
+  // Every Auto-direct run keeps its trace — resolved or failed — when a trace store is given (Denis 9.12).
+  async function crewAdapt(args) {
+    const trace = createTrace({ requestId: newRequestId(), userText: args.typed, direction: args.dirOk, model: args.body?.model?.family || null, look: cleanLook(args.body?.look), panelLook: cleanLook(args.body?.panelLook), context: { mode: args.ctx0?.mode || null, tags: (Array.isArray(args.ctx0?.tags) ? args.ctx0.tags : []).map((t) => ({ tag: t?.tag, role: t?.role || null })), imageLabels: args.ctx0?.imageLabels || null } });
+    const save = () => { try { traces?.save(args.user.id, trace); } catch (error) { log?.warn?.(`astra trace: ${error.message}`); } };
+    try {
+      const out = await crewAdaptInner(args, trace);
+      save();
+      return out;
+    } catch (error) {
+      const sm = error?.details?.shotMap;
+      finishTrace(trace, { status: sm?.status || 'failed', departments: sm?.departments || null, failure: { message: clean(error?.message, 400), status: error?.status || null } });
+      save();
+      if (error instanceof AdaptError && sm) sm.traceId = trace.runId;
+      throw error;
+    }
   }
 
   async function adapt(user, body = {}) {

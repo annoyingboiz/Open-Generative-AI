@@ -952,7 +952,7 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
         if (r.ok && complete && typeof j.prompt === "string" && j.prompt.trim() && !(j.lostTags || []).length) {
           sendPrompt = j.prompt;
           sendBody = buildBody(variant, { prompt: composePrompt(withLead(translateTags(j.prompt, tags), framesLead(tags, variant))), values: bodyValues, attached: merged.attached, elements: elementSpec ? activeElements : [] });
-          directed = { from: prompt.slice(0, 8000), llm: j.llm || null, ms: Date.now() - t0, costUsd: j.costUsd ?? null, optics: j.optics || null, missing: Array.isArray(j.missing) ? j.missing.slice(0, 8) : null };
+          directed = { from: prompt.slice(0, 8000), traceId: sm.traceId || sm.requestId || null, llm: j.llm || null, ms: Date.now() - t0, costUsd: j.costUsd ?? null, optics: j.optics || null, missing: Array.isArray(j.missing) ? j.missing.slice(0, 8) : null };
         } else {
           // Auto-direct failed: nothing is generated and nothing is paid; the author decides (try again, or turn
           // Auto-direct off to send the typed prompt). Spec step 1: a failed Astra is never a silent typed-prompt clip.

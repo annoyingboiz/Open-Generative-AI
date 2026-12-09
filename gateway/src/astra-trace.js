@@ -1,0 +1,168 @@
+// Astra trace (astra-trace/1): for every Auto-direct run — resolved or failed — which pass produced what, from which
+// inputs, and for each sentence of the final prompt who owns it, who wrote it and what it was made from. Kept always
+// (not only in debug) and linked to every clip made from it (Denis 9.12; Codex x152 increment 1).
+//
+// Increment 1 observes only: it never changes a prompt (no instruction to any model changes). Reasons are the fields
+// the passes already return (audits, style-parameter authority, contribution roles); a required short "because" per
+// decision comes with the light book (increment 2).
+import { sha256 } from './astra-contract.js';
+
+export const TRACE_SCHEMA = 'astra-trace/1';
+const MAX_JSON = 4_000_000;
+
+const clip = (s, n = 400) => String(s ?? '').slice(0, n);
+const words = (s) => String(s ?? '').toLowerCase().normalize('NFKC').split(/[^\p{L}\p{N}@]+/u).filter((w) => w.length > 1);
+
+export function createTrace({ requestId, userText = '', direction = null, model = null, look = null, panelLook = null, context = null }) {
+  return {
+    schema: TRACE_SCHEMA,
+    runId: requestId,
+    requestId,
+    createdAt: Date.now(),
+    status: 'running',
+    input: { userText: clip(userText, 8000), direction, model, look, panelLook, context },
+    passes: [],
+    departments: null,
+    failure: null,
+    prompt: null,
+    sentences: [],
+    coverage: null,
+  };
+}
+
+// One pass: its input summary (ids, not secrets), its normalized output and its status.
+export function addPass(trace, pass, { status = 'ok', model = null, ms = null, inputs = [], output = null, reasons = [], note = null } = {}) {
+  if (!trace) return;
+  trace.passes.push({ pass, status, model, ms, inputs, reasons, note, output });
+}
+
+// Every leaf string of the writer view, with its path — what the writer was given to say.
+function leaves(view, base = 'writerView', out = []) {
+  if (typeof view === 'string') { if (view.trim().length > 3) out.push({ path: base, text: view }); return out; }
+  if (Array.isArray(view)) { view.forEach((v, i) => leaves(v, `${base}[${i}]`, out)); return out; }
+  if (view && typeof view === 'object') for (const [k, v] of Object.entries(view)) leaves(v, `${base}.${k}`, out);
+  return out;
+}
+
+// Who owns a writer-view field (the fact or intent), by its path. The writer only renders it.
+export function ownerOfPath(path, ctx = {}) {
+  const p = String(path);
+  if (/^writerView\.lightPlan\./.test(p)) return { owner: 'code:light-scheme', rule: `crew.js night scheme (${ctx.lightScheme || 'low key'})` };
+  if (/^writerView\.focus\./.test(p)) return { owner: 'code:focus-resolver', rule: 'shot-map focus sentence (optics + layers)' };
+  if (/^writerView\.frame\./.test(p)) return { owner: 'code:framing', rule: 'look framing (shot size)' };
+  if (/^writerView\.references\[/.test(p)) return { owner: 'code:place-line', rule: 'reference role line (place)' };
+  if (/^writerView\.layers\[/.test(p)) return { owner: 'D:resolver', rule: 'layers from the director’s entities and the shot geometry' };
+  if (/^writerView\.lightingResults\[/.test(p)) return { owner: 'C1', rule: 'light department contribution' };
+  if (/^writerView\.style\.parameters\./.test(p)) return { owner: 'B', rule: 'director style parameter' };
+  if (/^writerView\.style\./.test(p)) return { owner: 'B', rule: 'director style' };
+  if (/^writerView\.colour\./.test(p)) return { owner: 'C4', rule: 'colourist' };
+  if (/^writerView\.atmosphere/.test(p)) return { owner: 'C3', rule: 'atmosphere department' };
+  if (/^writerView\.(subject|action|sceneFacts|authorLight|authorFraming|dialogue)/.test(p)) return { owner: 'author', rule: 'the author’s words (B fact)' };
+  if (/^writerView\.intent\./.test(p)) return { owner: 'B', rule: 'director intent' };
+  return { owner: 'D:resolver', rule: 'writer view' };
+}
+
+// Sentences of the final prompt with exact spans (block labels such as "Style:" stay with their sentence).
+export function splitSentences(prompt) {
+  const text = String(prompt ?? '');
+  const out = [];
+  const re = /[^.!?\n]+(?:[.!?]+["”’)]*|(?=\n)|$)/gu;
+  let m;
+  while ((m = re.exec(text))) {
+    const raw = m[0];
+    if (!raw.trim()) { if (re.lastIndex === m.index) re.lastIndex += 1; continue; }
+    const lead = raw.length - raw.trimStart().length;
+    const start = m.index + lead;
+    const body = raw.trim();
+    const block = /^([A-Z][A-Za-z ]{1,20}):\s/.exec(body)?.[1] || null;
+    out.push({ start, end: start + body.length, text: body, block });
+  }
+  return out;
+}
+
+const jaccard = (a, b) => { const A = new Set(words(a)); const B = new Set(words(b)); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n += 1; return n / (A.size + B.size - n); };
+const containment = (small, big) => { const A = words(small); if (!A.length) return 0; const B = new Set(words(big)); return A.filter((w) => B.has(w)).length / A.length; };
+
+// For each sentence: the writer-view fields it renders (exact copy, close rendering, or loose), their owners and
+// their inputs. A sentence with no matching field is the writer's own words.
+export function attribute(prompt, { writerView = {}, retained = [], contributions = [], facts = [], styleParameters = {}, lightScheme = null } = {}) {
+  const fields = leaves(writerView).filter((l) => !/\.(?:id|entityId|tag|role|where|direction|hardness|colour)$/.test(l.path) || /lightPlan|focus|frame/.test(l.path));
+  const sents = splitSentences(prompt);
+  const byContribution = (path) => {
+    const i = Number((/lightingResults\[(\d+)\]/.exec(path) || [])[1]);
+    if (!Number.isInteger(i)) return null;
+    const r = retained[i]; if (!r) return null;
+    const c = contributions.find((x) => x.id === r.id) || null;
+    return { contributionId: r.id, kind: r.kind, emitterId: r.emitterId, motivationEmitterId: r.motivationEmitterId, role: c?.role || null, hardness: c?.hardness || null, relativeStrength: c?.relativeStrength ?? null, colour: c?.colour || null };
+  };
+  const out = sents.map((s, idx) => {
+    const body = s.block ? s.text.slice(s.block.length + 1).trim() : s.text;
+    const scored = fields.map((f) => {
+      const exact = body === f.text.trim() || body === `${f.text.trim()}.` || s.text.includes(f.text.trim());
+      const score = exact ? 1 : Math.max(jaccard(body, f.text), 0.9 * containment(f.text, body));
+      return { ...f, score, exact };
+    }).filter((f) => f.score >= 0.34).sort((a, b) => b.score - a.score).slice(0, 4);
+    const top = scored[0] || null;
+    const method = !top ? 'writer-own' : top.exact ? 'exact' : top.score >= 0.6 ? 'close' : 'loose';
+    const sources = scored.map((f) => {
+      const own = ownerOfPath(f.path, { lightScheme });
+      const extra = own.owner === 'C1' ? byContribution(f.path) : own.owner === 'B' && /style\.parameters\.(\w+)/.test(f.path) ? (() => { const k = /style\.parameters\.(\w+)/.exec(f.path)[1]; const sp = styleParameters?.[k]; return sp ? { parameter: k, authority: sp.authority || null, sourceStyle: sp.sourceStyle || null } : null; })() : null;
+      return { path: f.path, score: Math.round(f.score * 100) / 100, owner: own.owner, rule: own.rule, ...(extra ? { detail: extra } : {}) };
+    });
+    const authorFacts = facts.filter((f) => (f.spans || []).length && f.original && body.toLowerCase().includes(String(f.original).toLowerCase().slice(0, 60))).map((f) => f.id);
+    return { id: `sentence:${idx + 1}`, block: s.block, span: { start: s.start, end: s.end }, text: s.text, textHash: sha256(s.text), method, renderedBy: method === 'exact' && sources[0] && /^code:/.test(sources[0].owner) ? sources[0].owner : 'E:writer', owners: [...new Set(sources.map((x) => x.owner))], sources, ...(authorFacts.length ? { authorFactIds: authorFacts } : {}) };
+  });
+  const covered = out.filter((s) => s.method !== 'writer-own').length;
+  return { sentences: out, coverage: { sentences: out.length, linked: covered, writerOwn: out.length - covered } };
+}
+
+export function finishTrace(trace, { status, departments, failure = null, prompt = null, attribution = null }) {
+  if (!trace) return trace;
+  trace.status = status;
+  trace.departments = departments || null;
+  trace.failure = failure;
+  if (prompt != null) trace.prompt = { reviewed: String(prompt), reviewedHash: sha256(String(prompt)) };
+  if (attribution) { trace.sentences = attribution.sentences; trace.coverage = attribution.coverage; }
+  trace.finishedAt = Date.now();
+  return trace;
+}
+
+// Sentences the engine added at send time (look phrases, frame hold) — present in the provider prompt, absent from the
+// reviewed prompt.
+export function sendTimeAdditions(reviewed, provider) {
+  const have = new Set(splitSentences(reviewed).map((s) => s.text));
+  return splitSentences(provider).filter((s) => !have.has(s.text)).map((s) => ({ text: s.text, owner: 'code:look-at-send', span: { start: s.start, end: s.end } }));
+}
+
+// Storage (SQLite, migration 22). The trace is the owner's: read only by the user who made it.
+export function createTraceStore(db) {
+  const q = {
+    save: db.prepare(`INSERT INTO astra_traces (id, user_id, status, created_at, updated_at, reviewed_sha256, json) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at, reviewed_sha256 = excluded.reviewed_sha256, json = excluded.json`),
+    get: db.prepare('SELECT * FROM astra_traces WHERE id = ? AND user_id = ?'),
+    link: db.prepare('INSERT OR IGNORE INTO astra_trace_links (trace_id, generation_id, created_at, provider_sha256, send_added_json) VALUES (?, ?, ?, ?, ?)'),
+    links: db.prepare('SELECT generation_id, created_at, provider_sha256, send_added_json FROM astra_trace_links WHERE trace_id = ? ORDER BY created_at'),
+    ofGeneration: db.prepare('SELECT trace_id FROM astra_trace_links WHERE generation_id = ?'),
+  };
+  return {
+    save(userId, trace) {
+      let json = JSON.stringify(trace);
+      if (json.length > MAX_JSON) json = JSON.stringify({ ...trace, passes: trace.passes.map((p) => ({ ...p, output: '(too large; dropped)' })), truncated: true });
+      q.save.run(trace.runId, userId, trace.status, trace.createdAt, Date.now(), trace.prompt?.reviewedHash || null, json);
+    },
+    get(userId, id) {
+      const row = q.get.get(String(id), userId);
+      if (!row) return null;
+      const trace = JSON.parse(row.json);
+      trace.links = q.links.all(row.id).map((l) => ({ generationId: l.generation_id, at: l.created_at, providerHash: l.provider_sha256, sendAdded: JSON.parse(l.send_added_json || '[]') }));
+      return trace;
+    },
+    exists(userId, id) { return Boolean(q.get.get(String(id), userId)); },
+    link(userId, id, generationId, reviewed, provider) {
+      if (!q.get.get(String(id), userId)) return false;
+      q.link.run(String(id), String(generationId), Date.now(), sha256(String(provider ?? '')), JSON.stringify(sendTimeAdditions(reviewed, provider)));
+      return true;
+    },
+    ofGeneration(generationId) { return q.ofGeneration.get(String(generationId))?.trace_id || null; },
+  };
+}

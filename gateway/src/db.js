@@ -295,6 +295,29 @@ const MIGRATIONS = [
   `
   ALTER TABLE users ADD COLUMN deleted_at INTEGER;
   `,
+  // 22: Astra trace (who wrote what, from which input, why) for every Auto-direct run, kept always — not only in
+  // debug — and linked to every clip made from it (Denis 9.12, Codex x152 increment 1).
+  `
+  CREATE TABLE astra_traces (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    status TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    reviewed_sha256 TEXT,
+    json TEXT NOT NULL
+  );
+  CREATE INDEX astra_traces_user ON astra_traces(user_id, created_at DESC);
+  CREATE TABLE astra_trace_links (
+    trace_id TEXT NOT NULL REFERENCES astra_traces(id),
+    generation_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    provider_sha256 TEXT,
+    send_added_json TEXT NOT NULL DEFAULT '[]',
+    PRIMARY KEY (trace_id, generation_id)
+  );
+  CREATE INDEX astra_trace_links_gen ON astra_trace_links(generation_id);
+  `,
 ];
 
 export function openDatabase(dataDir) {

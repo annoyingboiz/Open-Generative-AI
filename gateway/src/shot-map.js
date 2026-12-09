@@ -676,7 +676,8 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     const results = c.targetResults.map((t) => t.effect).filter((r) => { const l = leak(r); if (l) warnings.push({ id: 'leak', note: `A light result named something out of frame (${l}); dropped.` }); return !l; });
     if (!results.length) continue;
     retainedContributions.push({ id: c.id, kind: c.kind, emitterId: c.emitterId || null, motivationEmitterId: c.motivationEmitterId || null });
-    if (c.role === 'key') keyResults.push(results);
+    // The key is a light that gives light (a deeper shadow labelled "key" is not the key light — 9.12 dry run).
+    if (c.role === 'key' && !['subtractive', 'specular'].includes(c.kind)) keyResults.push(results);
     lightingResults.push({ direction: c.frameDirection, hardness: c.hardness || c.src?.hardness || null, colour: c.colour || c.src?.colour || null, ...(x?.state === 'visible' && !quiet(x) ? { from: x.e.name } : {}), results });
   }
   const factsFor = (blocks) => A.facts.filter((x) => blocks.includes(x.block)).map((x) => (x.verbatim ? x.original : x.normalized || x.original));

@@ -146,3 +146,8 @@ test('D14: no kind of place anywhere in the atlas or in the department prompts',
   const hit = all.match(/\b(?:caf[eé]s?|bars?|kitchens?|restaurants?|offices?|bedrooms?|streets?|parks?|churches|clubs?|shops?|hotels?|classrooms?|warehouses?|rooms?)\b/i);
   assert.equal(hit, null, hit && hit[0]);
 });
+
+test('9.12 dry runs: "dim bands register behind her" pushes; a sentence about the lamp lighting the shot does not', () => {
+  assert.ok(pressureOf('Dim brown shelf bands register behind her without distinct book titles.', ['the rear wall shelves']).length);
+  assert.equal(pressureOf('Only the ceiling lamp illuminates the shot.', ['the kitchen']).length, 0);
+});

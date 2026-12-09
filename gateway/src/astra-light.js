@@ -164,7 +164,7 @@ const inBand = (v, [lo, hi]) => v != null && (lo == null || v >= lo) && (hi == n
 // Gate 1 (Codex x153 §4.6), not physics; the limit is what one protected background tolerates.
 export const PRESSURE = [
   { kind: 'detail-legibility', weight: 3, re: /\b(?:legible|readable|readability|discernible|crisp detail|in detail|clearly visible|clear detail)\b/i },
-  { kind: 'faint-visibility', weight: 2, re: /\b(?:visible, (?:though|but|if) (?:faint|dim)|(?:faintly|softly|dimly|still|partly|partially) (?:visible|readable|seen|lit)|remain(?:s)? (?:faintly |softly )?visible|stay(?:s)? visible|keep(?:s)? (?:their |its )?(?:shape|detail|outline)s?|outlines? (?:stay|remain|show)|edges? (?:remain|stay|show|catch))\b/i },
+  { kind: 'faint-visibility', weight: 2, re: /\b(?:register(?:s|ed)?|reads? as|visible, (?:though|but|if) (?:faint|dim)|(?:faintly|softly|dimly|still|partly|partially) (?:visible|readable|seen|lit)|remain(?:s)? (?:faintly |softly )?visible|stay(?:s)? visible|keep(?:s)? (?:their |its )?(?:shape|detail|outline)s?|outlines? (?:stay|remain|show)|edges? (?:remain|stay|show|catch))\b/i },
   { kind: 'lift', weight: 2, re: /\b(?:lift(?:s|ed|ing)?|brighten(?:s|ed|ing)?|illuminat(?:es|ed|ing)|reveal(?:s|ed|ing)?|lit up|washes?|fills? (?:the )?(?:room|background|shelves|wall))\b/i },
   { kind: 'light-material', weight: 1, re: /\b(?:cream|white|pale|ivory|beige|plaster|light[- ](?:wood|wall|walls|stone))\b/i },
   { kind: 'uncontrolled-soft-spill', weight: 1, re: /\b(?:soft (?:key|fill|wash|spill)|even(?:ly)? (?:lit|light)|wrap(?:s|ping)? (?:around )?the (?:room|background))\b/i },
@@ -242,7 +242,8 @@ export function statementsOf({ analysis = null, director = null, c1 = null, c3 =
   const ents = analysis?.scene?.entities || [];
   const F = map?.debug?.F || 0;
   // Things clearly behind the focus (never a person), plus the place itself.
-  const behind = new Set((map?.debug?.items || []).filter((x) => x.z?.[0] > F * 1.15 && ents.find((e) => e.id === x.id)?.kind !== 'person').map((x) => x.id));
+  const fixtures = new Set((analysis?.scene?.emitters || []).map((m) => m.entityId).filter(Boolean));
+  const behind = new Set((map?.debug?.items || []).filter((x) => x.z?.[0] > F * 1.15 && ents.find((e) => e.id === x.id)?.kind !== 'person' && !fixtures.has(x.id) && ents.find((e) => e.id === x.id)?.kind !== 'light-fixture').map((x) => x.id));
   const placeId = analysis?.scene?.environment?.placeObjectId;
   if (placeId) behind.add(placeId);
   const out = [];

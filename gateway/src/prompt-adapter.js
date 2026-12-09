@@ -564,7 +564,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const { statements: proposals, backgroundNames } = statementsOf({ analysis, director, c1, c3, c4, map });
       const ents0 = analysis.scene.entities;
       const F1 = map.debug?.F || 0;
-      const behind = new Set((map.debug?.items || []).filter((x) => x.z?.[0] > F1 * 1.15 && ents0.find((e) => e.id === x.id)?.kind !== 'person').map((x) => x.id));
+      // Not the light sources' own fixtures: their glow is governed by the guard, and a sentence about the lamp lighting
+      // her is not about the background (9.12 dry run: "Only the ceiling lamp illuminates the shot" was refused).
+      const fixtures = new Set(analysis.scene.emitters.map((m) => m.entityId).filter(Boolean));
+      const behind = new Set((map.debug?.items || []).filter((x) => x.z?.[0] > F1 * 1.15 && ents0.find((e) => e.id === x.id)?.kind !== 'person' && !fixtures.has(x.id) && ents0.find((e) => e.id === x.id)?.kind !== 'light-fixture').map((x) => x.id));
       if (analysis.scene.environment.placeObjectId) behind.add(analysis.scene.environment.placeObjectId);
       const subjectWords = (map.writerView.subject || []).join(' ').toLowerCase().match(/\p{L}+/gu) || [];
       const statements = viewStatements(map.writerView, { contributions: c1?.contributions || [], retained: map.retainedContributions || [], behind, subjectWords });

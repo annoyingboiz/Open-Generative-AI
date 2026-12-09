@@ -373,6 +373,60 @@ def calibrate(M2, ref_path, positives, negatives, out_path):
     print(json.dumps({"P05": cal["P05"], "N95": cal["N95"], "ready": cal["ready"], "nPos": len(P), "nNeg": len(N)}))
 
 
+def stray_controls(M2, video, out_path):
+    """Synthetic controls for strayLightAreaPpm (Codex x176): small lights injected into the real background are found
+    and their area grows with their size; lights inside a person are never counted; one large soft lamp marked allowed
+    leaves zero; codec-like one-pixel spikes and a thin bright edge are rejected."""
+    cv2 = M2.cv2
+    samples, _, _ = frames_of(Path(video), 0.5)
+    base = [img for _, img in samples[:5]]
+    persons = [M2.person_mask(img) for img in base]
+    H, W = base[0].shape[:2]
+    rng = np.random.default_rng(7)
+    def inject(img, pts, sigma, ev_gain):
+        v = lin(img)
+        yy, xx = np.mgrid[0:H, 0:W]
+        for (x, y) in pts:
+            g = np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * sigma ** 2))[..., None]
+            v = v + g * min(1.0, 0.02 * 2 ** ev_gain) * np.array([1.0, 0.85, 0.6], np.float32)
+        return enc(v)
+    def run(imgs, allowed):
+        per = [emitters(img, p, cv2)[0] for img, p in zip(imgs, persons)]
+        nbg = [emitters(img, p, cv2)[1] for img, p in zip(imgs, persons)]
+        tr = track(per, len(imgs), shifts(imgs, persons, cv2))
+        pers = sorted([t for t in tr if t["persistent"]], key=lambda t: (-len(t["frames"]), -t["meanArea"]))
+        al = pers[:allowed]
+        area = [sum(t["areas"][t["frames"].index(fi)] for t in pers if t not in al and fi in t["frames"]) * 1e6 / max(1, nbg[fi]) for fi in range(len(imgs))]
+        return {"tracks": len(pers), "unexpected": len(pers) - len(al), "p95": round(float(np.percentile(area, 95)), 1)}
+    bgpts = []
+    while len(bgpts) < 3:
+        x, y = int(rng.integers(W * 0.05, W * 0.95)), int(rng.integers(H * 0.05, H * 0.6))
+        if not any(p[y, x] for p in persons):
+            bgpts.append((x, y))
+    inside = []
+    for _ in range(500):
+        x, y = int(rng.integers(0, W)), int(rng.integers(0, H))
+        if all(p[y, x] for p in persons):
+            inside.append((x, y)); break
+    res = {"baseline": run(base, 0)}
+    for sig in (1.0, 2.0, 4.0):
+        res[f"inject3_sigma{sig}"] = run([inject(i, bgpts, sig, 6) for i in base], 0)
+    if inside:
+        res["insidePerson"] = run([inject(i, inside, 2.0, 6) for i in base], 0)
+    big = [inject(i, [bgpts[0]], max(H, W) * 0.03, 6) for i in base]
+    res["oneLargeAllowed"] = run(big, 1)
+    spk = []
+    for i in base:
+        x = i.copy(); ys, xs = rng.integers(0, H, 30), rng.integers(0, W, 30); x[ys, xs] = 255; spk.append(x)
+    res["onePixelSpikes"] = run(spk, 0)
+    edge = []
+    for i in base:
+        x = i.copy(); x[int(H * 0.2), int(W * 0.1):int(W * 0.6)] = 255; edge.append(x)
+    res["thinEdge"] = run(edge, 0)
+    Path(out_path).write_text(json.dumps(res, indent=1))
+    print(json.dumps(res))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("video")
@@ -385,6 +439,7 @@ def main():
     ap.add_argument("--generation", default=None)
     ap.add_argument("--raw-only", action="store_true", help="calibration: write raw place scores, no mapping")
     ap.add_argument("--calibrate", action="store_true", help="write calibration-v2.json: video = the place picture")
+    ap.add_argument("--stray-controls", action="store_true", help="synthetic controls for the stray-light number on this clip")
     ap.add_argument("--positives", nargs="*", default=[], help="calibration: real re-renders of the same place")
     ap.add_argument("--negatives", nargs="*", default=[], help="calibration: pictures of other places")
     a = ap.parse_args()
@@ -393,6 +448,8 @@ def main():
     M2 = Models2(a.device)
     if a.calibrate:
         return calibrate(M2, a.video, a.positives, a.negatives, a.out)
+    if a.stray_controls:
+        return stray_controls(M2, a.video, a.out)
     if a.video.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):      # a still (calibration controls)
         from PIL import Image
         samples, info, assumed = [(0.0, np.asarray(Image.open(a.video).convert("RGB")))], {}, {}

@@ -548,9 +548,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // Step 6: statements that push the protected background are taken out of the writer view before the writer sees it.
     try {
       const { statements, backgroundNames } = statementsOf({ analysis, director, c1, c3, c4, map });
-      const book = buildLightBook({ portrait, analysis, lightPlan: map.writerView.lightPlan || null, statements, backgroundNames });
+      const book = buildLightBook({ portrait, analysis, lightPlan: map.writerView.lightPlan || null, statements, backgroundNames, intents: director.lightIntents || null, contributions: (c1?.contributions || []).filter((c) => (map.retainedContributions || []).some((r) => r.id === c.id)) });
       book.removed = enforceBackground(map.writerView, book.pressure);
-      if (book.claims.some((c) => c.id === 'claim:bg-below-face')) map.check.protectedBackground = { names: [...backgroundNames, ...(map.sceneMap?.environment?.placeType ? [map.sceneMap.environment.placeType] : [])] };
+      // After the writer: a protected plan refuses a lifting sentence; a director intent alone only notes it.
+      if (book.protection) map.check.protectedBackground = { names: [...backgroundNames, ...(map.sceneMap?.environment?.placeType ? [map.sceneMap.environment.placeType] : [])], soft: !book.protection.protected };
       addPass(trace, 'L:light-book', { output: book });
     } catch (error) {
       addPass(trace, 'L:light-book', { status: 'error', note: clean(error.message, 200) });

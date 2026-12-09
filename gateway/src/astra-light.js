@@ -127,6 +127,38 @@ export function protectedClaims(lightPlan, { backgroundNames = [] } = {}) {
   return claims;
 }
 
+// The director's intents as claims (owner B), with EV bands (internal; never written as numbers). Codex x153 §3.2.
+export const INTENT_EV = {
+  faceOverBackground: { 'much-brighter': [1.5, null], brighter: [0.75, 1.5], similar: [-0.75, 0.75], darker: [null, -0.75], silhouette: [null, -2] },
+  modelling: { flat: [0, 0.5], gentle: [0.5, 1.5], strong: [1.5, 3], severe: [3, null] },
+};
+export function intentClaims(intents, { backgroundNames = [] } = {}) {
+  if (!intents) return [];
+  const out = [];
+  const fb = intents.faceOverBackground;
+  if (fb) out.push({ id: 'claim:intent-face-over-background', kind: 'exposure', target: 'background', relation: fb, evBand: INTENT_EV.faceOverBackground[fb], owner: OWNERS.intent, backgroundNames });
+  if (intents.modelling) out.push({ id: 'claim:intent-modelling', kind: 'modelling', target: 'face', relation: intents.modelling, evBand: INTENT_EV.modelling[intents.modelling], owner: OWNERS.intent });
+  if (intents.backgroundReadability) out.push({ id: 'claim:intent-background-readability', kind: 'readability', target: 'background', relation: intents.backgroundReadability, owner: OWNERS.intent, backgroundNames });
+  return out;
+}
+// Does a background stay below the face by some claim? The protected plan, or a director intent that wants the face
+// brighter or the background unreadable (a silhouette or a similar/darker face wants the opposite: no protection).
+export function backgroundProtection(claims) {
+  const p = claims.find((c) => c.id === 'claim:bg-below-face');
+  if (p) return { claim: p, protected: true };
+  const i = claims.find((c) => c.id === 'claim:intent-face-over-background' && ['brighter', 'much-brighter'].includes(c.relation))
+    || claims.find((c) => c.id === 'claim:intent-background-readability' && c.relation === 'large-shapes-only');
+  return i ? { claim: i, protected: false } : null;
+}
+// Lit side over shadow side of the face from the department's relative strengths: (key + fill) / fill, in EV.
+export function modellingEv(contributions = []) {
+  const sum = (roles) => contributions.filter((c) => roles.includes(c.role) && Number.isFinite(Number(c.relativeStrength))).reduce((a, c) => a + Number(c.relativeStrength), 0);
+  const K = sum(['key']); const F = sum(['fill', 'ambient']);
+  if (!(K > 0)) return null;
+  return F > 0 ? Math.round(Math.log2((K + F) / F) * 100) / 100 : Infinity;
+}
+const inBand = (v, [lo, hi]) => v != null && (lo == null || v >= lo) && (hi == null || v <= hi);
+
 // ── Pressure (accumulation) ──────────────────────────────────────────────────────────────────────────────────────
 // Statements that push a protected background up (brighter or more readable). Weights are renderer-response data from
 // Gate 1 (Codex x153 §4.6), not physics; the limit is what one protected background tolerates.
@@ -172,7 +204,7 @@ export function pressureOf(text, names = [], { target = null } = {}) {
 // Sum the pressure of every statement (by its owner) against the protected background claim. limit 1: one light-material
 // word may stand (a real surface colour), anything that adds legibility, visibility or lift does not.
 export function accumulate(statements, claims, { limit = 1 } = {}) {
-  const bg = claims.find((c) => c.id === 'claim:bg-below-face');
+  const bg = backgroundProtection(claims)?.claim;
   if (!bg) return { target: null, total: 0, limit, pressures: [], verdict: 'no protected background' };
   const pressures = [];
   for (const s of statements) {
@@ -184,13 +216,21 @@ export function accumulate(statements, claims, { limit = 1 } = {}) {
 }
 
 // ── The light book ───────────────────────────────────────────────────────────────────────────────────────────────
-export function buildLightBook({ portrait = null, analysis = null, lightPlan = null, statements = [], backgroundNames = [] } = {}) {
+export function buildLightBook({ portrait = null, analysis = null, lightPlan = null, statements = [], backgroundNames = [], intents = null, contributions = [] } = {}) {
   const subject = analysis?.scene?.entities?.find((e) => e.id === analysis?.shot?.camera?.lookAtEntityId) || analysis?.scene?.entities?.find((e) => e.kind === 'person') || null;
   const sources = (portrait?.sources || []).filter((s) => s.state !== 'off');
   const paths = sources.flatMap((s) => pathsOf(s, { subjectCoord: subject?.sceneCoord || null, portrait }));
-  const claims = protectedClaims(lightPlan, { backgroundNames });
+  const claims = [...protectedClaims(lightPlan, { backgroundNames }), ...intentClaims(intents, { backgroundNames })];
+  // The protected plan wins over a director intent that wants the background brighter (recorded, not silent).
+  const conflicts = [];
+  const fb = claims.find((c) => c.id === 'claim:intent-face-over-background');
+  if (lightPlan && fb && !['brighter', 'much-brighter'].includes(fb.relation)) conflicts.push({ claims: ['claim:bg-below-face', fb.id], resolution: 'protected plan wins' });
   const pressure = accumulate(statements, claims);
-  return { schema: LIGHT_SCHEMA, atlas: ATLAS.version, owners: OWNERS, paths, claims, pressure, backgroundNames };
+  const protection = backgroundProtection(claims);
+  const mi = claims.find((c) => c.id === 'claim:intent-modelling');
+  const mEv = modellingEv(contributions);
+  const checks = { modelling: mi ? { intent: mi.relation, band: mi.evBand, fromStrengths: mEv, verdict: mEv == null ? 'unknown' : inBand(mEv, mi.evBand) ? 'ok' : 'off-band' } : null };
+  return { schema: LIGHT_SCHEMA, atlas: ATLAS.version, owners: OWNERS, paths, claims, conflicts, protection: protection ? { claimId: protection.claim.id, protected: protection.protected } : null, pressure, checks, backgroundNames };
 }
 
 // Every light statement the passes made for this shot, with its owner and, where the record says it, its target:

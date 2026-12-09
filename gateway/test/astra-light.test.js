@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ATLAS, FAMILIES, pathsOf, edgeOf, pressureOf, accumulate, protectedClaims, buildLightBook, contributionEdge, EDGE_WORDS, enforceBackground, headNoun } from '../src/astra-light.js';
+import { ATLAS, FAMILIES, pathsOf, edgeOf, pressureOf, accumulate, protectedClaims, buildLightBook, contributionEdge, EDGE_WORDS, enforceBackground, headNoun, intentClaims, backgroundProtection, modellingEv } from '../src/astra-light.js';
 import { paletteWords } from '../src/crew.js';
 import { portraitPrompt, lightPrompt } from '../src/crew-prompts.js';
 
@@ -106,4 +106,18 @@ test('material cues are enforced within the budget: one stays, the rest go', () 
   const removed = enforceBackground(wv, accumulate(st, claims));
   assert.deepEqual(wv.colour.palette, ['cream', 'brown']);
   assert.equal(removed.length, 1);
+});
+
+test('director intents become claims; the protected plan wins over a brighter-background wish; a silhouette asks for no protection', () => {
+  const ic = intentClaims({ faceOverBackground: 'brighter', modelling: 'gentle', backgroundReadability: 'large-shapes-only' });
+  assert.deepEqual(ic.map((c) => c.id), ['claim:intent-face-over-background', 'claim:intent-modelling', 'claim:intent-background-readability']);
+  assert.deepEqual(ic[0].evBand, [0.75, 1.5]);
+  assert.equal(backgroundProtection(ic).protected, false, 'an intent protects, softly');
+  assert.equal(backgroundProtection(intentClaims({ faceOverBackground: 'silhouette' })), null);
+  const book = buildLightBook({ lightPlan: { background: 'B.', grade: 'G.' }, intents: { faceOverBackground: 'similar' } });
+  assert.equal(book.protection.protected, true);
+  assert.equal(book.conflicts[0].resolution, 'protected plan wins');
+  assert.equal(modellingEv([{ role: 'key', relativeStrength: 1 }, { role: 'fill', relativeStrength: 0.33 }]), 2.01);
+  const b2 = buildLightBook({ intents: { modelling: 'gentle' }, contributions: [{ role: 'key', relativeStrength: 1 }, { role: 'fill', relativeStrength: 0.14 }] });
+  assert.equal(b2.checks.modelling.verdict, 'off-band', 'key 1 / fill 0.14 is about 3 EV: not gentle');
 });

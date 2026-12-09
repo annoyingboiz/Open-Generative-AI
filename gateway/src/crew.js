@@ -154,6 +154,11 @@ export function normalizeDirector(raw, analysis, { surveys = [], crewHits = [] }
   const pr = brief.practicals && typeof brief.practicals === 'object' ? brief.practicals : {};
   return {
     intent: { beat: str(it.beat, 160), notice: str(it.notice, 160), change: str(it.change, 160) },
+    // Stage B: the director's light wishes as typed intents (never prose); the light book turns them into EV claims.
+    lightIntents: (() => { const li = r.lightIntents && typeof r.lightIntents === 'object' ? r.lightIntents : {}; return {
+      faceOverBackground: pick(li.faceOverBackground, ['much-brighter', 'brighter', 'similar', 'darker', 'silhouette'], null),
+      modelling: pick(li.modelling, ['flat', 'gentle', 'strong', 'severe'], null),
+      backgroundReadability: pick(li.backgroundReadability, ['large-shapes-only', 'soft-detail', 'readable'], null) }; })(),
     archetypes: strs(r.archetypes, 3, 50).filter((a) => archIds.has(a)),
     lightingSchool: /documentary|available/i.test(String(r.styles || '')) ? 'motivated' : pick(r.lightingSchool, ['motivated', 'manufactured'], 'motivated'),
     styles: strs(r.styles, 3, 40), styleParameters, colourRelationship: str(r.colourRelationship, 160) || null,
@@ -204,7 +209,7 @@ export function productionBrief(analysis, director, { surveys = [], look = {}, a
     practicals: director.brief.practicals,
     atmosphereIntent: director.brief.atmosphereIntent,
     surfaces: director.brief.surfaces,
-    blocking: director.blocking, intent: director.intent,
+    blocking: director.blocking, intent: director.intent, lightIntents: director.lightIntents || null,
     lightingSchool: director.lightingSchool,
     // Stage B (Codex x158): the director's light prose (key hardness, fill, separation, background) is not passed on —
     // the light department alone owns light results; kinds of places (archetypes) are not passed to the departments (D14).
@@ -512,7 +517,7 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
     for (const m of [...(map.check.lightPlan || []), map.check.focusSentence].filter(Boolean)) rest = rest.split(m).join(' ¦ ');
     const sentences = rest.split(/(?<=[.!?])\s+|\n+|¦/).map((x) => x.trim().replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, '')).filter((x) => /\p{L}{3}/u.test(x));
     const acc = accumulate(sentences.map((t) => ({ owner: 'E', field: 'prompt', text: t })), [{ id: 'claim:bg-below-face', backgroundNames: map.check.protectedBackground.names || [] }]);
-    if (acc.verdict === 'reject') hard.push(`a sentence lifts the protected background (${[...new Set(acc.pressures.flatMap((p) => p.hits.map((h) => h.kind)))].join(', ')}): "${acc.pressures[0].text.slice(0, 120)}"`);
+    if (acc.verdict === 'reject') (map.check.protectedBackground.soft ? soft : hard).push(`a sentence lifts the protected background (${[...new Set(acc.pressures.flatMap((p) => p.hits.map((h) => h.kind)))].join(', ')}): "${acc.pressures[0].text.slice(0, 120)}"`);
   }
   const asPic = /\bas (?:in|on|seen in) the (?:[\p{L}]+ ){0,2}(?:picture|image|reference|photo)(?! (?:frame|booth|album))\b/iu;
   if (asPic.test(prose) && !asPic.test(author)) hard.push('"as in the picture" rebuilds the place picture');

@@ -125,3 +125,12 @@ test('an entity the director calls the author\'s but which is not in the text st
   assert.equal(o.provenance.kind, 'default');
   assert.ok(validateContract(c).soft.some((s) => /object:v1: the director called it the author's/.test(s)));
 });
+
+test('an author claim matches the typed words despite the director\'s article or plural ("the wooden table", "pendant lamp")', () => {
+  const an = ANALYSIS();
+  an.scene.entities.push({ id: 'w1', kind: 'furniture', name: 'the wooden table', source: 'user-text' });
+  an.scene.emitters.push({ id: 'e2', entityId: null, kind: 'pendant lamp', state: 'on', source: 'user-text' });
+  const c = buildContract({ typed: TYPED, analysis: an, director: {}, plan: { contributions: [] }, map: {}, departments: {}, prompt: 'x', look: null });
+  assert.equal(c.stableObjects.find((x) => x.id === 'object:w1').provenance.kind, 'author');
+  assert.equal(c.lightInventory.sources.find((x) => x.id === 'light:e2').provenance.kind, 'author');
+});

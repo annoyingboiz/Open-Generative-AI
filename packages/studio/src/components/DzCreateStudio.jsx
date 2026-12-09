@@ -912,10 +912,11 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
         const llm = (() => { try { return localStorage.getItem(LLM_KEY) || "chatgpt:gpt-6.2-astra"; } catch { return "chatgpt:gpt-6.2-astra"; } })();
         // The server's Astra deadline is 270 s, longer than a proxy's ~100 s limit: the job runs on the server and the
         // studio polls it (a cut connection used to send the typed prompt silently — spec step 1, no silent spending).
-        // direction "cinematic" runs Astra (the crew); without it the server used the old one-pass rewrite (Codex x134).
+        // direction "cinematic-trial" runs Astra (the crew) with the light cards of the tested 12.59 runs; without a direction the
+        // server used the old one-pass rewrite (Codex x134).
         const until = Date.now() + 300_000;
         let r = await fetch("/dz/api/prompt/adapt", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(30_000),
-          body: JSON.stringify({ prompt, model: adaptModel, context: adaptContext, llm, as: "text", look: opticsLook(look) || undefined, direction: "cinematic", async: true }) });
+          body: JSON.stringify({ prompt, model: adaptModel, context: adaptContext, llm, as: "text", look: opticsLook(look) || undefined, direction: "cinematic-trial", async: true }) });
         if (r.status === 202) {
           const { job } = await r.json();
           for (;;) {

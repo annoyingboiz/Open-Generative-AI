@@ -140,7 +140,13 @@ function provenanceOf(rec, { typed, idPrefix, pass = 'B' }) {
   const sourceId = `${idPrefix}:${rec?.id}`;
   const base = { sourceId, sourceRef: null, sourceSpan: null, locked: false, derivedFrom: [], pass };
   if (src === 'user-text' || src === 'task-lock') {
-    for (const n of [rec?.name, ...(rec?.aliases || [])].filter((x) => x && String(x).length >= 3)) {
+    // The director's names add articles ("the wooden table" for "a wooden table") and singulars ("pendant lamp" for
+    // "pendant lamps"): the name without a leading article/possessive, and its plural/singular, are tried as well.
+    const variants = (n) => {
+      const core = String(n).trim().replace(/^(?:the|a|an|her|his|their|its|our|my|your)\s+/i, '');
+      return [String(n), core, `${core}s`, `${core}es`, core.replace(/(?:es|s)$/i, '')];
+    };
+    for (const n of [rec?.name, ...(rec?.aliases || []), rec?.kind].filter((x) => x && String(x).length >= 3).flatMap(variants).filter((x) => x.length >= 3)) {
       const loc = locateSpan(typed, n);
       if (loc) return { ...base, kind: 'author', sourceRef: 'prompt', sourceSpan: { start: loc.start, end: loc.end }, confidence: 1, locked: true };
     }

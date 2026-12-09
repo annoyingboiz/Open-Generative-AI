@@ -613,7 +613,12 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
     return {
       mode, duration: values.duration, aspect: values.aspect_ratio || values.ratio, audio,
       camera: cameraText || undefined,
-      tags: tags.filter((t) => !(t.kind === "file" && t.unused)).map((t) => ({ tag: t.tag, label: `${t.label || t.kind}${t.to ? ` (sent to the model as ${t.to})` : ""}` })),
+      // A People/Elements item carries its role (character, prop → object, place); a plain picture has none and the
+      // director gives it one from the picture and the text (Codex x142).
+      tags: tags.filter((t) => !(t.kind === "file" && t.unused)).map((t) => {
+        const role = t.kind === "element" ? ({ character: "character", object: "object", place: "place" })[t.element?.kind] : undefined;
+        return { tag: t.tag, label: `${t.label || t.kind}${t.to ? ` (sent to the model as ${t.to})` : ""}`, ...(role ? { role } : {}) };
+      }),
       // Up to 2 reference pictures that are not a character (docs/ux/51 §2): Adapt looks at them to name
       // real details of the place or object. Plain picks are untyped; Adapt decides what they show.
       ...(() => { const pics = adaptPictures(tags); return pics.length ? { images: pics.map((t) => t.url), imageLabels: pics.map((t) => `@${t.tag}`) } : {}; })(),
@@ -909,8 +914,9 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
     // object itself — the object made this branch unreachable since 5.12 (Codex x141). Auto-direct cannot direct a JSON
     // prompt or a start frame yet (spec step 1: unsupported → refused, nothing generated, never a silent typed prompt).
     const autoDirected = autoDirect && kind === "video" && /seedance/i.test(String(entry?.family || "")) && !!prompt.trim();
-    if (autoDirected && (jsonPrompt.json || (merged.attached.first || []).length)) {
-      onGenerationError?.(`Auto-direct cannot direct ${jsonPrompt.json ? "a JSON prompt" : "a shot with a start frame"} yet, so nothing was generated. Turn Auto-direct off to send your own prompt.`, { status: 424 });
+    const panelMove = kind === "video" && move && move !== "static" ? move : "";
+    if (autoDirected && (jsonPrompt.json || (merged.attached.first || []).length || panelMove)) {
+      onGenerationError?.(`Auto-direct cannot direct ${jsonPrompt.json ? "a JSON prompt" : panelMove ? "a camera move" : "a shot with a start frame"} yet, so nothing was generated. Turn Auto-direct off to send your own prompt.`, { status: 424 });
       return;
     }
     if (autoDirected) {
@@ -924,7 +930,7 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
         // server used the old one-pass rewrite (Codex x134).
         const until = Date.now() + 360_000;
         let r = await fetch("/dz/api/prompt/adapt", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(30_000),
-          body: JSON.stringify({ prompt, model: adaptModel, context: adaptContext, llm, as: "text", look: opticsLook(look) || undefined, direction: "cinematic-trial", async: true }) });
+          body: JSON.stringify({ prompt, model: adaptModel, context: adaptContext, llm, as: "text", look: opticsLook(look) || undefined, panelLook: look || undefined, move: panelMove || undefined, direction: "cinematic-trial", async: true }) });
         if (r.status === 202) {
           const { job } = await r.json();
           for (;;) {
@@ -937,14 +943,18 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
           }
         }
         const j = await r.json().catch(() => ({}));
-        if (r.ok && typeof j.prompt === "string" && j.prompt.trim() && !(j.lostTags || []).length) {
+        // Only a complete Astra result is used (Codex x142): resolved, the astra-scene contract, every pass ok.
+        const sm = j.shotMap || {};
+        const complete = sm.status === "resolved" && sm.contract?.schema === "astra-scene/5" && sm.requestId && sm.contract.requestId === sm.requestId
+          && sm.departments && ["P1", "B", "C1", "C3", "C4", "D", "E"].every((d) => sm.departments[d]?.state === "ok");
+        if (r.ok && complete && typeof j.prompt === "string" && j.prompt.trim() && !(j.lostTags || []).length) {
           sendPrompt = j.prompt;
           sendBody = buildBody(variant, { prompt: composePrompt(withLead(translateTags(j.prompt, tags), framesLead(tags, variant))), values: bodyValues, attached: merged.attached, elements: elementSpec ? activeElements : [] });
           directed = { from: prompt.slice(0, 8000), llm: j.llm || null, ms: Date.now() - t0, costUsd: j.costUsd ?? null, optics: j.optics || null, missing: Array.isArray(j.missing) ? j.missing.slice(0, 8) : null };
         } else {
           // Auto-direct failed: nothing is generated and nothing is paid; the author decides (try again, or turn
           // Auto-direct off to send the typed prompt). Spec step 1: a failed Astra is never a silent typed-prompt clip.
-          const why = (j.lostTags || []).length ? `it dropped ${j.lostTags.join(", ")}` : String(j.error || j.message || `error ${r.status}`).slice(0, 240);
+          const why = (j.lostTags || []).length ? `it dropped ${j.lostTags.join(", ")}` : r.ok && !complete ? "the shot plan was not complete" : String(j.error || j.message || `error ${r.status}`).slice(0, 240);
           onGenerationError?.(`Auto-direct did not change your prompt and nothing was generated (${why}). Try again, or turn Auto-direct off to send your own prompt.`, { status: r.status });
           return;
         }

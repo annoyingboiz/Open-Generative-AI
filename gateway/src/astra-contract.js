@@ -181,7 +181,7 @@ const refId = (tag) => (tag ? `ref:${String(tag).replace(/^@/, '').toLowerCase()
 // Ids from the portrait already carry their namespace ("object:…", "light:…"); older ids get one.
 const nsId = (id, ns) => (id == null ? null : String(id).includes(':') ? String(id) : `${ns}:${id}`);
 
-export function buildContract({ requestId, typed, labels = [], roles = {}, analysis, director, plan, map, portrait = null, departments, prompt, look, target }) {
+export function buildContract({ requestId, typed, labels = [], roles = {}, analysis, director, plan, map, portrait = null, departments, prompt, look, panelLook, target }) {
   const A = analysis || {};
   const entities = A.scene?.entities || [];
   const entIds = new Set(entities.map((e) => e.id));
@@ -297,7 +297,7 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
       composition: null, depthPlanes: [], focus: { mode: map?.writerView?.focus?.mode || null, targetEntityId: null, targetSurfaceId: null, transitions: [] } }],
     lightInventory: { sources, groups: (portrait?.groups || []).map((g) => ({ id: g.id, memberIds: g.memberIds, renderAsOnePhrase: g.renderAsOnePhrase })), cinematicAdditions, contributions, portraitFingerprint: portrait?.fingerprint || null, authorExclusive: portrait?.exclusive || null },
     atlas: { featureVector: null, candidates: [], selectedTechniqueIds: [], archetypes: director?.archetypes || [], selectionVersion: 'crew/3.2-words' },
-    engine: { registryVersion: null, lookFingerprint, settings: look || null, phrases: [], suppressed: [], note: 'Step 1: engine phrases are still added at send time (look.js); they move before writing in step 4.' },
+    engine: { registryVersion: null, lookFingerprint, panelFingerprint: panelLook ? sha256(JSON.stringify(panelLook)) : null, settings: look || null, phrases: [], suppressed: [], note: 'Step 1: engine phrases are still added at send time (look.js); they move before writing in step 4.' },
     departments: departments || {},
     assembly: { writerDraft: null, reviewedPrompt: reviewed, providerPrompt: null, authorFactCoverage: {}, sourceMentionPlan: {}, enginePhraseCoverage: {}, promptHash: sha256(reviewed), reviewedLookFingerprint: lookFingerprint, providerBytesHash: null },
     status: { state: 'validated', pass: 'F', departmentStates: Object.fromEntries(Object.entries(departments || {}).map(([k, v]) => [k, v?.state || null])), errors: [], warnings: [], userMessage: null },
@@ -356,7 +356,7 @@ export function validateContract(c, { portrait = null } = {}) {
   }
   // Completeness (G22): every author sentence overlaps a fact taken from the prompt itself; a label fact's offsets are
   // in its label and never count (Codex x141).
-  const fromPrompt = (c.author?.facts || []).filter((f) => (f.provenance?.sourceRef || 'prompt') === 'prompt').flatMap((f) => f.spans || []);
+  const fromPrompt = (c.author?.facts || []).filter((f) => f.provenance?.sourceRef === 'prompt').flatMap((f) => f.spans || []);
   for (const sn of authorSentences(text)) if (!fromPrompt.some((sp) => sp && sp.start < sn.end && sp.end > sn.start)) hard.push(`author: a sentence has no author fact (${sn.text.slice(0, 60)})`);
   for (const r of c.references || []) { unique(r.id, 'reference'); prov(r, r.id || 'reference'); if (!/^@/.test(String(r.tag || ''))) hard.push(`${r.id}: reference without a tag`); }
   for (const o of c.stableObjects || []) { unique(o.id, 'object'); prov(o, o.id || 'object'); }
@@ -377,11 +377,12 @@ export function validateContract(c, { portrait = null } = {}) {
     const sh = s.shots?.['shot:1'] || {};
     const lit = (sh.contributionIds || []).length;
     if (s.state === 'off' && lit) hard.push(`${s.id}: a source that is off lights something`);
+    if (step2 && s.state === 'off' && !s.cut && (sh.noReachReason ?? s.noReachReason) !== 'off') hard.push(`${s.id}: a source that is off needs the reason "off"`);
     const pushIf = (cond, msg) => { if (cond) (step2 ? hard : soft).push(msg); };
     pushIf(s.state === 'on' && !lit && !sh.noReachReason && !s.noReachReason, `${s.id}: an active source with no contribution and no reason`);
     // An uncertain source is accounted for after resolution too: its own retained light, a retained added light it
     // motivates, or a specific reason (Codex x141) — a motivation dropped while placing the shot does not count.
-    const motivates = (c.lightInventory?.contributions || []).some((k) => k.retained !== false && k.provenance?.motivation === s.id);
+    const motivates = (c.lightInventory?.contributions || []).some((k) => k.retained === true && k.provenance?.motivation === s.id);
     if (step2 && s.state === 'uncertain' && !lit && !motivates && !sh.noReachReason && !s.noReachReason) hard.push(`${s.id}: an uncertain source with no retained light, no retained added light it motivates and no reason`);
     pushIf(sh.visible == null, `${s.id}: visibility in this shot unknown`);
     if (sh.visible === true && !sh.frameRegion) (step2 ? hard : soft).push(`${s.id}: in the frame without a frame region`);
@@ -415,7 +416,7 @@ export function validateContract(c, { portrait = null } = {}) {
   for (const s of c.lightInventory?.sources || []) for (const k of s.shots?.['shot:1']?.contributionIds || []) {
     const kk = contribById.get(k);
     if (!kk) hard.push(`${s.id}: bound to unknown contribution ${k}`);
-    else if (kk.retained === false) hard.push(`${s.id}: bound to ${k}, which did not survive into the shot`);
+    else if (kk.retained !== true) hard.push(`${s.id}: bound to ${k}, which did not survive into the shot`);
   }
   if (step2) for (const k of c.lightInventory?.contributions || []) for (const r of k.results || []) if (r.targetEntityId && !objIds.has(r.targetEntityId)) hard.push(`${k.id}: target ${r.targetEntityId} is not a thing of the scene`);
   if (portrait) {
@@ -426,6 +427,7 @@ export function validateContract(c, { portrait = null } = {}) {
   for (const s of c.lightInventory?.sources || []) if (step2 && s.entityId && !objIds.has(s.entityId)) hard.push(`${s.id}: its fixture ${s.entityId} is not an object of the scene`);
   for (const k of c.lightInventory?.contributions || []) {
     unique(k.id, 'contribution'); prov(k, k.id || 'contribution');
+    if (typeof k.retained !== 'boolean') hard.push(`${k.id}: retained is not recorded`);
     if (k.sourceId && !sourceIds.has(k.sourceId) && !additions.has(k.sourceId)) hard.push(`${k.id}: source ${k.sourceId} is not in the inventory`);
     if (!k.sourceId) soft.push(`${k.id}: a light result without a source (hard from step 5)`);
   }

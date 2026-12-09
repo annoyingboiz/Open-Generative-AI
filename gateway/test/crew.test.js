@@ -452,3 +452,24 @@ test('x141: the contract refuses a sentence covered only by a label fact, an unc
   c.lightInventory.contributions.at(-1).retained = true;
   assert.ok(!validateContract(c, { portrait: p2 }).hard.some((h) => /uncertain source with no retained light/.test(h)));
 });
+
+test('x142: a panel camera move is refused before any model call; the author\'s tag spelling is kept; a picture role is never a silent default', async () => {
+  let llm = crewLlm(ANSWERS());
+  await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, BODY({ move: 'dolly-in' })), (e) => e instanceof AdaptError && e.status === 424 && /camera moves/.test(e.message));
+  assert.equal(llm.calls.length, 0);
+  // @Image2 as typed stays @Image2 in the written prompt.
+  llm = crewLlm(ANSWERS());
+  const r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY({ prompt: PROMPT.replace('@image2', '@Image2') }));
+  assert.match(r.prompt, /@Image2\b/);
+  assert.doesNotMatch(r.prompt, /@image2\b/);
+  // No role in the app and none valid from the director: asked again, then the director pass fails.
+  const noRole = () => { const d = DIRECTOR(); d.scene.references = d.scene.references.map((x) => (x.tag === '@image2' ? { ...x, role: 'scenery' } : x)); return d; };
+  const plain = BODY(); plain.context.tags = plain.context.tags.map((t) => ({ tag: t.tag, label: t.label }));
+  llm = crewLlm(ANSWERS({ 'crew-director': noRole() }));
+  await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, plain), (e) => e instanceof AdaptError && e.details.shotMap.departments.B.state === 'invalid');
+  assert.match(llm.calls.filter((c) => c.purpose === 'crew-director')[1].prompt, /needs one role/);
+  // A role set in the app wins over the director's.
+  llm = crewLlm(ANSWERS({ 'crew-director': noRole() }));
+  const r2 = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY({ debug: true }));
+  assert.equal(r2.shotMap.raw.analysis.scene.references.find((x) => x.tag === '@image2').role, 'place');
+});

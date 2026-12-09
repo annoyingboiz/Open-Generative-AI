@@ -344,6 +344,18 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         const spot = j?.blocking?.subjectSpotEntityId;
         if (spot && !sceneIds.has(String(spot))) unknownIds.push(String(spot));
         if (unknownIds.length) throw new ShotMapError(`these ids are not in the scene (use the SCENE PORTRAIT ids unchanged): ${unknownIds.slice(0, 4).join(', ')}`);
+        // Every attached picture has one role, never a silent default: a role set in the studio is the panel's and is
+        // kept as set; otherwise the director's role must be one of the known roles (Codex x142; full reference
+        // authority is step 3).
+        if (!Array.isArray(j.scene.references)) j.scene.references = [];
+        for (const r of refList) {
+          if (!REF_ROLES.includes(r.role)) continue;
+          const rec = j.scene.references.find((x) => String(x?.tag || '').toLowerCase() === r.tag);
+          if (rec) rec.role = r.role;
+        }
+        const bRole = new Map(j.scene.references.map((r) => [String(r?.tag || '').toLowerCase(), r?.role]));
+        const badRole = refList.filter((r) => r.attachedPicture && !REF_ROLES.includes(r.role) && !ROLES.includes(bRole.get(r.tag)));
+        if (badRole.length) throw new ShotMapError(`scene.references needs one role (${ROLES.join(' | ')}) for every attached picture: ${badRole.slice(0, 4).map((r) => r.tag).join(', ')}`);
         const an = normalizeAnalysis(j);
         // Every author fact must be an exact span of what the author typed (the prompt, or the label of the reference the
         // fact tags). A paraphrase is refused (the director is asked once more by `twice`, then the pass fails) — never
@@ -525,10 +537,15 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const crewInfo = { ...map.crew, audits: { C1: c1?.audit || null, C3: c3?.audit || null, C4: c4?.audit || null }, intent: director.intent };
     departments.E = { state: res.hard.length ? 'invalid' : 'ok' };
     if (res.hard.length) fail(`the written prompt broke a hard rule: ${res.hard[0]}`, { problems: res.hard, crew: crewInfo });
+    // Every @tag is written as the author spelled it (@Image2 stays @Image2; Codex x142): the first spelling in the
+    // typed text wins; comparisons stay case-insensitive.
+    const spelled = new Map();
+    for (const m of String(typed).matchAll(TAG_RE)) if (!spelled.has(m[2].toLowerCase())) spelled.set(m[2].toLowerCase(), m[2]);
+    if (spelled.size) outW = { ...outW, prompt: outW.prompt.replace(TAG_RE, (all, pre, t) => `${pre}@${spelled.get(t.toLowerCase()) || t}`) };
     // The astra-scene/5 contract (spec step 1): provenance of every fact, department states, prompt hash. A broken
     // contract is our bug, never sent as a success.
     const roleMap = Object.fromEntries(Object.entries(setRoles).map(([k, v]) => [k.toLowerCase(), v]));
-    const contract = buildContract({ requestId, typed, labels: (Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => ({ tag: String(t?.tag || ''), label: String(t?.label || '') })), roles: roleMap, analysis, director, plan, map, portrait, departments, prompt: outW.prompt.trim(), look: cleanLook(body.look) || null, target: { model: String(body.model?.family || '').slice(0, 120) || null, provider: null, mode: ctx0.mode ? clean(ctx0.mode, 60) : null, duration: Number(ctx0.duration) || null, aspect: ctx0.aspect || null } });
+    const contract = buildContract({ requestId, typed, labels: (Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => ({ tag: String(t?.tag || ''), label: String(t?.label || '') })), roles: roleMap, analysis, director, plan, map, portrait, departments, prompt: outW.prompt.trim(), look: cleanLook(body.look) || null, panelLook: body.panelLook && typeof body.panelLook === 'object' ? body.panelLook : null, target: { model: String(body.model?.family || '').slice(0, 120) || null, provider: null, mode: ctx0.mode ? clean(ctx0.mode, 60) : null, duration: Number(ctx0.duration) || null, aspect: ctx0.aspect || null } });
     const cv = validateContract(contract, { portrait });
     if (cv.hard.length) fail(`the scene contract is broken: ${cv.hard[0]}`, { problems: cv.hard });
     contract.status.warnings = cv.soft;
@@ -614,6 +631,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // Astra cannot do yet (camera moves, focus pulls, several shots, JSON, other modes) is a clear refusal, never the
     // old one-pass rewrite in its place (spec step 1, Codex x140).
     if (dirOk && memo.id === 'seedance' && kind === 'video') {
+      // A camera move chosen in the studio panel counts like one in the text (Codex x142): it would be added at
+      // generation after Astra planned a still shot.
+      const panelMove = String(body.move || body.panelLook?.move || '').trim();
+      if (panelMove && panelMove !== 'static') throw new AdaptError('Auto-direct does not support camera moves yet. Nothing was generated; turn Auto-direct off or set the camera to static.', 424, { shotMap: { status: 'failed', reason: 'unsupported by Astra yet (camera move from the panel)' } });
       if (!shotMapApplies({ family: memo.id, kind, direction: dirOk, json, mode: ctx0.mode, text: typed })) {
         throw new AdaptError('Auto-direct does not support camera moves, focus pulls, several shots or this mode yet. Nothing was generated; turn Auto-direct off to send your own prompt.', 424, { shotMap: { status: 'failed', reason: 'unsupported by Astra yet (camera move, focus pull, several shots, JSON or mode)' } });
       }

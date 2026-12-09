@@ -394,6 +394,7 @@ export function checkCoverage(rawPlan, plan, portrait) {
     // Every source has its own coverage row from the light department, author cuts and off sources too (Codex x140).
     if (!cov.has(s.id)) { problems.push(`sourceCoverage is missing ${s.id} (${s.kind})`); continue; }
     if (s.excludedByAuthor) { if (used.has(s.id)) problems.push(`${s.id} (${s.kind}) is kept out of this shot's light by the author`); cov.set(s.id, s.noReachReason); continue; }
+    if (s.state === 'off' && String(cov.get(s.id) || '').trim().toLowerCase() === 'off') cov.set(s.id, 'off');
     if (s.state === 'off' && String(cov.get(s.id) || '').trim().toLowerCase() !== 'off') problems.push(`${s.id} (${s.kind}) is off: its noReachReason is exactly "off"`);
     if (s.state === 'uncertain' && !used.has(s.id) && !cov.get(s.id) && !(rawPlan?.contributions || []).some((c) => String(c?.motivationEmitterId || '') === s.id)) problems.push(`${s.id} (${s.kind}) is uncertain: use it, let it motivate an added light, or give a reason`);
     if (s.state === 'off' && used.has(s.id)) problems.push(`${s.id} (${s.kind}) is off but lights something`);

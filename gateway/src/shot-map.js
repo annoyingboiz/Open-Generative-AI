@@ -539,7 +539,11 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     // A quiet thing at the focus is not listed; behind the focus it is part of the place said by its colours.
     if (quiet(x) && x.z[0] <= F) continue;
     const where = front ? 'in front of the focus, between it and the camera' : x.z[0] > F ? 'behind the focus' : 'at the focus';
-    const named = !front && !quiet(x) && x.s?.presence === 'required' && LEVEL_RANK[x.request] >= 3;
+    // The place itself is the background wash, never a named thing (1f9585a): its being required (it is never out of
+    // frame) must not turn it into a readable layer that the night plan cannot replace (Gate 1b E: the kitchen came back
+    // as "unreadable shapes of its own colours" in all four clips and the background rose by 2-4 EV).
+    const placeItself = Boolean(A.scene.environment.placeObjectId) && x.e.id === A.scene.environment.placeObjectId;
+    const named = !front && !quiet(x) && !placeItself && x.s?.presence === 'required' && LEVEL_RANK[x.request] >= 3;
     // With one focus plane only the focus target is called sharp; other things at the focus read clearly (12.44:
     // "the shirt and the cup are sharp" went with a sharper background).
     // A second target the author wants sharp (extraTargetIds, critical) keeps its word (Codex x112).

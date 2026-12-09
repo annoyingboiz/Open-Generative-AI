@@ -311,3 +311,10 @@ test('x119 (8.12): things of the place picture the author did not name are never
   d.scene.emitters.find((m) => m.id === 'sun').sceneCoord.bearing = 'axis-back';
   assert.equal(run(d).writerView.place.sunFrom, 'front');
 });
+
+test('Gate 1b E: the place itself stays a wash even when it is required (never out of frame), so the night plan can replace it', () => {
+  const req = cafe(); req.shot.entities.find((x) => x.entityId === 'shelves').presence = 'required';
+  req.scene.environment.placeObjectId = 'shelves';
+  const sh = run(req).writerView.layers.find((l) => l.names.includes('the wall shelves'));
+  assert.equal(sh.byColour, true);
+});

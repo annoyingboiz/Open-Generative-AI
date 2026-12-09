@@ -317,4 +317,10 @@ test('Gate 1b E: the place itself stays a wash even when it is required (never o
   req.scene.environment.placeObjectId = 'shelves';
   const sh = run(req).writerView.layers.find((l) => l.names.includes('the wall shelves'));
   assert.equal(sh.byColour, true);
+  // Codex x167: also when its depth anchor lands at the focus or its blur is weak.
+  const r2 = cafe(); const e = r2.shot.entities.find((x) => x.entityId === 'shelves'); e.presence = 'required'; e.depthLayer = 'focus';
+  r2.scene.environment.placeObjectId = 'shelves';
+  const l2 = run(r2).writerView.layers.find((l) => l.names.includes('the wall shelves'));
+  assert.ok(l2, 'the place is a layer');
+  assert.equal(l2.byColour, true);
 });

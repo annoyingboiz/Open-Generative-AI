@@ -351,8 +351,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         const { missing } = exactAuthorFacts(an, typed, Array.isArray(ctx0.tags) ? ctx0.tags : []);
         if (missing.length) throw new ShotMapError(`authorFacts "original" must be copied exactly from the user's text (same language, same words, a contiguous piece); not found: ${missing.slice(0, 4).map((f) => JSON.stringify(clean(f.original, 80))).join(', ')}`);
         if (!an.facts.some((x) => ['subject', 'action'].includes(x.block))) throw new ShotMapError('the subject and action are not the author\'s words');
-        // Nothing the author wrote is left out: every sentence (two words or more) overlaps an author fact (Codex x140).
-        const uncovered = authorSentences(typed).filter((sn) => !an.facts.some((f) => (f.spans || [f.span]).some((sp) => sp && sp.start < sn.end && sp.end > sn.start)));
+        // Nothing the author wrote is left out: every sentence (two words or more) overlaps an author fact taken from the
+        // prompt itself — a fact from a reference label has offsets in that label, not in the prompt (Codex x140, x141).
+        const uncovered = authorSentences(typed).filter((sn) => !an.facts.some((f) => f.sourceRef === 'prompt' && (f.spans || [f.span]).some((sp) => sp && sp.start < sn.end && sp.end > sn.start)));
         if (uncovered.length) throw new ShotMapError(`authorFacts leave out the author's words: ${uncovered.slice(0, 3).map((sn) => JSON.stringify(clean(sn.text, 70))).join(', ')} — every sentence of the user's text needs a fact`);
         raw = j;
         return an;
@@ -447,8 +448,11 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // A source that is on lost every result while the shot was placed (unknown target, invalid path, a result naming
     // something out of frame) and the light plan gave no reason: the light department is asked once more with the
     // reasons, then the shot is placed again; still lost → the light plan is invalid (Codex x137 blocker 3).
-    const lostSources = (pl, mp) => portrait.sources.filter((p) => (p.state === 'on' || (p.state === 'uncertain' && p.sourceClass === 'sky')) && !p.excludedByAuthor
-      && (pl?.contributions || []).some((c) => c.emitterId === p.id) && !(mp?.retainedContributions || []).some((r) => r.emitterId === p.id));
+    // Checked after the shot is placed, for every source the plan gave no reason (on, and uncertain ones too): its own
+    // retained light, or a retained added light it motivates — a motivation dropped while placing the shot is lost
+    // (Codex x141 blocker 3).
+    const lostSources = (pl, mp) => portrait.sources.filter((p) => (p.state === 'on' || p.state === 'uncertain') && !p.excludedByAuthor && !pl?.sourceCoverage?.[p.id]
+      && !(mp?.retainedContributions || []).some((r) => r.emitterId === p.id || r.motivationEmitterId === p.id));
     try {
       ({ merged, plan, map } = await runD());
       departments.D = { state: 'ok' };
@@ -456,7 +460,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       if (lost.length) {
         const r0 = Date.now();
         const why = (map.warnings || []).map((w) => w.note).slice(0, 4).join(' ');
-        const again = await c1Once(`\n\nYOUR PREVIOUS PLAN LOST ALL RESULTS OF: ${lost.map((p) => `${p.id} (${p.kind})`).join(', ')}. Why: ${why || 'its targets or paths are not in this shot'}. Give each of them a contribution whose targets and path are things of this shot, or a specific noReachReason.`).catch((error) => { departments.C1 = { state: stateOf(error), reason: clean(error.message, 160) }; fail(`the light department: ${error.message}`); });
+        const again = await c1Once(`\n\nYOUR PREVIOUS PLAN LOST ALL LIGHT (ITS OWN, OR AN ADDED LIGHT IT MOTIVATES) OF: ${lost.map((p) => `${p.id} (${p.kind})`).join(', ')}. Why: ${why || 'its targets or paths are not in this shot'}. Give each of them a contribution whose targets and path are things of this shot (an uncertain source that is not the sky only motivates an added light), or a specific noReachReason.`).catch((error) => { departments.C1 = { state: stateOf(error), reason: clean(error.message, 160) }; fail(`the light department: ${error.message}`); });
         c1 = again.value;
         timings.C1retry = { start: r0 - t0, end: Date.now() - t0 };
         ({ merged, plan, map } = await runD());

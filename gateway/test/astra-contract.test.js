@@ -56,7 +56,7 @@ test('exactAuthorFacts: exact spans from the prompt or the label of the fact\'s 
 });
 
 const ANALYSIS = () => {
-  const an = { facts: [{ id: 'u1', block: 'subject', original: 'a wooden table', required: true }], droppedFacts: [],
+  const an = { facts: [{ id: 'u1', block: 'subject', original: 'a wooden table', required: true }, { id: 'u2', block: 'light', original: 'Soft warm light from the pendant lamps.', required: true }], droppedFacts: [],
     scene: { environment: { insideOutside: 'interior', scale: 'medium', timeOfDay: 'evening' },
       entities: [{ id: 'p1', kind: 'person', name: 'woman', source: 'user-text', refTag: '@image1' }, { id: 't1', kind: 'furniture', name: 'wooden table', source: 'user-text' }, { id: 'l1', kind: 'fixture', name: 'pendant lamp', source: 'reference-observation', refTag: '@image2' }],
       emitters: [{ id: 'e1', entityId: 'l1', kind: 'pendant', state: 'on', hardness: 'soft', source: 'reference-observation' }],

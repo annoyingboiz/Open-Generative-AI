@@ -905,7 +905,15 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
     let directed = null;
     // With or without a camera look: without one Adapt still writes the scene by the model's structure from the
     // references; with one it adds the optics.
-    if (autoDirect && kind === "video" && /seedance/i.test(String(entry?.family || "")) && prompt.trim() && !jsonPrompt && !(merged.attached.first || []).length) {
+    // parseJsonPrompt always returns an object ({ json:false } for plain text): the JSON test is .json, never the
+    // object itself — the object made this branch unreachable since 5.12 (Codex x141). Auto-direct cannot direct a JSON
+    // prompt or a start frame yet (spec step 1: unsupported → refused, nothing generated, never a silent typed prompt).
+    const autoDirected = autoDirect && kind === "video" && /seedance/i.test(String(entry?.family || "")) && !!prompt.trim();
+    if (autoDirected && (jsonPrompt.json || (merged.attached.first || []).length)) {
+      onGenerationError?.(`Auto-direct cannot direct ${jsonPrompt.json ? "a JSON prompt" : "a shot with a start frame"} yet, so nothing was generated. Turn Auto-direct off to send your own prompt.`, { status: 424 });
+      return;
+    }
+    if (autoDirected) {
       const t0 = Date.now();
       try {
         // GPT-6.2 Astra by default (5.12: the best at reading the reference pictures); the one chosen in Adapt wins.

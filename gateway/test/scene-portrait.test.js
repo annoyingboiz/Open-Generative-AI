@@ -160,3 +160,15 @@ test('x138: the "only light" quote must say so and name the kept sources; a plur
   assert.equal(p.sources.filter((x) => x.excludedByAuthor).length, 1);
   assert.deepEqual([...new Set(p.sources.filter((x) => x.sourceClass === 'fixture').map((x) => x.displayKind))], ['pendant lamp']);
 });
+
+test('x141: an off source says exactly "off"; "the only light in <place words> is …" is the author\'s only-light grammar', async () => {
+  const off = PORTRAIT(); off.sources[0].state = 'off'; off.sources[0].seenIn[0].observedState = 'off';
+  const po = norm(off);
+  const [a, b] = po.sources.map((s) => s.id);
+  const rows = (why) => [{ emitterId: a, noReachReason: why }, { emitterId: b, noReachReason: 'outside this shot, behind the camera' }];
+  assert.throws(() => checkCoverage({ contributions: [], sourceCoverage: rows('switched off for the evening') }, { contributions: [] }, po), /exactly "off"/);
+  assert.doesNotThrow(() => checkCoverage({ contributions: [], sourceCoverage: rows('off') }, { contributions: [] }, po));
+  const { EXCLUSIVE } = await import('../src/scene-portrait.js');
+  for (const t of ['The only light in the room is the ceiling lamp.', 'The only light in the old dark hall comes from the candles.', 'The pendant lamps are the only light.']) assert.ok(EXCLUSIVE.test(t), t);
+  assert.ok(!EXCLUSIVE.test('The light in the room is warm. The only problem is the noise.'));
+});

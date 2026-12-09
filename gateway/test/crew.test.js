@@ -9,6 +9,7 @@ import { normalizeAnalysis } from '../src/shot-map.js';
 import { crewTermsIn, forbiddenIn, mergeCrew, normalizeDirector, productionBrief, validateCrew, negativesOf, normalizeAtmos, normalizeColour, AUDIT_ITEMS } from '../src/crew.js';
 import { cafe, planOf, LOOK, PORTRAIT, remapIds } from './crew-fixtures.js';
 import { normalizePortrait } from '../src/scene-portrait.js';
+import { validateContract } from '../src/astra-contract.js';
 
 const audit = (dept) => Object.fromEntries(AUDIT_ITEMS[dept].map((k) => [k, { status: 'use', result: 'ok' }]));
 const C1 = () => ({ ...planOf(), audit: audit('C1'), sourceCoverage: [{ emitterId: 'lamp', noReachReason: null }, { emitterId: 'win', noReachReason: 'its daylight only motivates the added key from that side' }] });
@@ -403,7 +404,7 @@ test('x137: a source whose every result is dropped when the shot is placed sends
   assert.equal(r.shotMap.status, 'resolved');
   const lc = llm.calls.filter((c) => c.purpose === 'crew-light');
   assert.equal(lc.length, 2);
-  assert.match(lc[1].prompt, /LOST ALL RESULTS OF/);
+  assert.match(lc[1].prompt, /LOST ALL LIGHT \(ITS OWN, OR AN ADDED LIGHT IT MOTIVATES\) OF/);
   llm = crewLlm(ANSWERS({ 'crew-light': lost() }));
   await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, BODY()), (e) => e instanceof AdaptError && e.details.shotMap.departments.C1.state === 'invalid');
 });
@@ -422,4 +423,32 @@ test('x140: a director answer that leaves a sentence of the author out is refuse
   const llm = crewLlm(ANSWERS({ 'crew-director': drop() }));
   await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, BODY()), (e) => e instanceof AdaptError && e.details.shotMap.departments.B.state === 'invalid');
   assert.match(llm.calls.filter((c) => c.purpose === 'crew-director')[1].prompt, /leave out the author's words/);
+});
+
+test('x141: the contract refuses a sentence covered only by a label fact, an uncertain source whose added light was dropped, and a changed coordinate mode', async () => {
+  const llm = crewLlm(ANSWERS());
+  const r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY({ debug: true }));
+  const portrait = r.shotMap.raw.portrait;
+  const base = r.shotMap.contract;
+  assert.deepEqual(validateContract(base, { portrait }).hard, []);
+  const copy = () => JSON.parse(JSON.stringify(base));
+  // A fact whose offsets belong to a reference label never covers a prompt sentence.
+  let c = copy();
+  for (const f of c.author.facts) f.provenance.sourceRef = 'label:@image2';
+  assert.ok(validateContract(c, { portrait }).hard.some((h) => /a sentence has no author fact/.test(h)));
+  // The physical core includes the coordinate mode.
+  c = copy();
+  c.lightInventory.sources[0].placePosition.coordMode = c.lightInventory.sources[0].placePosition.coordMode === 'position' ? 'incoming-direction' : 'position';
+  assert.ok(validateContract(c, { portrait }).hard.some((h) => /physical sources differ/.test(h)));
+  // An uncertain source whose only use (an added light it motivates) did not survive into the shot.
+  c = copy();
+  const s = c.lightInventory.sources[0];
+  const p2 = JSON.parse(JSON.stringify(portrait));
+  for (const x of [s, p2.sources.find((y) => y.id === s.id)]) { x.state = 'uncertain'; x.renderPolicy = 'result-only'; x.entityId = null; x.objectId = null; }
+  s.shots['shot:1'].visible = false; s.shots['shot:1'].contributionIds = []; s.shots['shot:1'].noReachReason = null; s.noReachReason = null;
+  for (const k of c.lightInventory.contributions) if (k.provenance?.motivation === s.id || k.sourceId === s.id) k.retained = false;
+  c.lightInventory.contributions.push({ id: 'contribution:z9', sourceId: 'addition:z9', shotId: 'shot:1', kind: 'creative-unseen', results: [], retained: false, provenance: { kind: 'cinematic_addition', sourceId: 'contribution:z9', sourceRef: 'C1', sourceSpan: null, confidence: 0.7, locked: false, derivedFrom: [s.id], pass: 'C1', motivation: s.id } });
+  assert.ok(validateContract(c, { portrait: p2 }).hard.some((h) => /uncertain source with no retained light/.test(h)));
+  c.lightInventory.contributions.at(-1).retained = true;
+  assert.ok(!validateContract(c, { portrait: p2 }).hard.some((h) => /uncertain source with no retained light/.test(h)));
 });

@@ -69,6 +69,8 @@ function authorSpan(typed, quote, where) {
 export const EXCLUSIVE = new RegExp([
   String.raw`\b(?:is|are) the only (?:light|lights|light sources?|sources? of light|lighting)\b`,
   String.raw`\bthe only (?:light|light source|source of light) (?:is|comes|in the (?:scene|shot|frame))\b`,
+  // "the only light in <any place words> is / comes from …" — the place is any noun phrase, never a named type (Codex x141).
+  String.raw`\bthe only (?:light|lights|light sources?|sources? of light) (?:in|of|inside|at|on) (?:[^\s.!?,;]+ ){1,5}?(?:is|are|comes|come)\b`,
   String.raw`\b(?:alone|only) (?:light|lights|illuminate|illuminates) (?:the|her|him|them|it|this)\b`,
   String.raw`\bonly (?:the )?[a-z-]+(?: [a-z-]+)? (?:light|lights|illuminate|illuminates) (?:the|her|him|them|it|this)\b`,
   String.raw`\blit only by\b`, String.raw`\bonly (?:lit|illuminated) by\b`,
@@ -392,7 +394,7 @@ export function checkCoverage(rawPlan, plan, portrait) {
     // Every source has its own coverage row from the light department, author cuts and off sources too (Codex x140).
     if (!cov.has(s.id)) { problems.push(`sourceCoverage is missing ${s.id} (${s.kind})`); continue; }
     if (s.excludedByAuthor) { if (used.has(s.id)) problems.push(`${s.id} (${s.kind}) is kept out of this shot's light by the author`); cov.set(s.id, s.noReachReason); continue; }
-    if (s.state === 'off' && !cov.get(s.id)) problems.push(`${s.id} (${s.kind}) is off: its noReachReason is "off"`);
+    if (s.state === 'off' && String(cov.get(s.id) || '').trim().toLowerCase() !== 'off') problems.push(`${s.id} (${s.kind}) is off: its noReachReason is exactly "off"`);
     if (s.state === 'uncertain' && !used.has(s.id) && !cov.get(s.id) && !(rawPlan?.contributions || []).some((c) => String(c?.motivationEmitterId || '') === s.id)) problems.push(`${s.id} (${s.kind}) is uncertain: use it, let it motivate an added light, or give a reason`);
     if (s.state === 'off' && used.has(s.id)) problems.push(`${s.id} (${s.kind}) is off but lights something`);
     if (s.state === 'on' && !used.has(s.id) && !cov.get(s.id)) problems.push(`${s.id} (${s.kind}) is on: give it a contribution or a specific noReachReason`);

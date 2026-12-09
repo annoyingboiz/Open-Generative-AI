@@ -354,6 +354,10 @@ export function validateContract(c, { portrait = null } = {}) {
     if (base == null || spans.some((s) => s.end > base.length)) { hard.push(`${where}: span outside the author's text`); continue; }
     if (spans.map((s) => base.slice(s.start, s.end)).join(' … ') !== f.original) hard.push(`${where}: original is not byte-identical to the author's text at its spans`);
   }
+  // Completeness (G22): every author sentence overlaps a fact taken from the prompt itself; a label fact's offsets are
+  // in its label and never count (Codex x141).
+  const fromPrompt = (c.author?.facts || []).filter((f) => (f.provenance?.sourceRef || 'prompt') === 'prompt').flatMap((f) => f.spans || []);
+  for (const sn of authorSentences(text)) if (!fromPrompt.some((sp) => sp && sp.start < sn.end && sp.end > sn.start)) hard.push(`author: a sentence has no author fact (${sn.text.slice(0, 60)})`);
   for (const r of c.references || []) { unique(r.id, 'reference'); prov(r, r.id || 'reference'); if (!/^@/.test(String(r.tag || ''))) hard.push(`${r.id}: reference without a tag`); }
   for (const o of c.stableObjects || []) { unique(o.id, 'object'); prov(o, o.id || 'object'); }
   for (const s of c.subjects || []) { unique(s.id, 'subject'); prov(s, s.id || 'subject'); }
@@ -375,6 +379,10 @@ export function validateContract(c, { portrait = null } = {}) {
     if (s.state === 'off' && lit) hard.push(`${s.id}: a source that is off lights something`);
     const pushIf = (cond, msg) => { if (cond) (step2 ? hard : soft).push(msg); };
     pushIf(s.state === 'on' && !lit && !sh.noReachReason && !s.noReachReason, `${s.id}: an active source with no contribution and no reason`);
+    // An uncertain source is accounted for after resolution too: its own retained light, a retained added light it
+    // motivates, or a specific reason (Codex x141) — a motivation dropped while placing the shot does not count.
+    const motivates = (c.lightInventory?.contributions || []).some((k) => k.retained !== false && k.provenance?.motivation === s.id);
+    if (step2 && s.state === 'uncertain' && !lit && !motivates && !sh.noReachReason && !s.noReachReason) hard.push(`${s.id}: an uncertain source with no retained light, no retained added light it motivates and no reason`);
     pushIf(sh.visible == null, `${s.id}: visibility in this shot unknown`);
     if (sh.visible === true && !sh.frameRegion) (step2 ? hard : soft).push(`${s.id}: in the frame without a frame region`);
     if (step2 && s.provenance?.kind === 'reference_observation' && (!s.provenance.sourceRef || !s.provenance.observationId)) hard.push(`${s.id}: a reference observation without its tag and observation id`);
@@ -411,7 +419,7 @@ export function validateContract(c, { portrait = null } = {}) {
   }
   if (step2) for (const k of c.lightInventory?.contributions || []) for (const r of k.results || []) if (r.targetEntityId && !objIds.has(r.targetEntityId)) hard.push(`${k.id}: target ${r.targetEntityId} is not a thing of the scene`);
   if (portrait) {
-    const full = (x) => JSON.stringify([x.id, x.placePosition?.coord ?? x.sceneCoord ?? null, x.physical ? [x.physical.colour, x.physical.hardness, x.physical.size] : [x.colour ?? null, x.hardness ?? null, x.size ?? null], x.renderPolicy, (x.visibleInReference || x.seenIn || []).map((v) => [v.tag, v.refBox, v.observedState])]);
+    const full = (x) => JSON.stringify([x.id, x.placePosition?.coord ?? x.sceneCoord ?? null, x.placePosition?.coordMode ?? x.coordMode ?? null, x.physical ? [x.physical.colour, x.physical.hardness, x.physical.size] : [x.colour ?? null, x.hardness ?? null, x.size ?? null], x.renderPolicy, (x.visibleInReference || x.seenIn || []).map((v) => [v.tag, v.refBox, v.observedState])]);
     const a = portrait.sources.map(full).sort(); const b = (c.lightInventory?.sources || []).map(full).sort();
     if (JSON.stringify(a) !== JSON.stringify(b)) hard.push('lightInventory: the physical sources differ from the scene portrait');
   }

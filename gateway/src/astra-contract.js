@@ -318,7 +318,7 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
 // Returns { hard: [], soft: [] } with record ids in every message. Soft findings name what a later step enforces.
 // The light book's identity: everything it decided (paths, claims, conflicts, protection, pressure, removals, checks).
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
-export const lightBookFingerprint = (b) => sha256(JSON.stringify(canon({ schema: b.schema, atlas: b.atlas, owners: b.owners || null, paths: b.paths, claims: b.claims, conflicts: b.conflicts || [], protection: b.protection || null, pressure: b.pressure || null, proposals: b.proposals || null, removed: b.removed || [], checks: b.checks || null })));
+export const lightBookFingerprint = (b) => sha256(JSON.stringify(canon({ schema: b.schema, atlas: b.atlas, owners: b.owners || null, paths: b.paths, claims: b.claims, conflicts: b.conflicts || [], protection: b.protection || null, pressure: b.pressure || null, proposals: b.proposals || null, acceptedC1: b.acceptedC1 || null, removed: b.removed || [], checks: b.checks || null })));
 
 export function validateContract(c, { portrait = null, lightBook = undefined } = {}) {
   const hard = [];

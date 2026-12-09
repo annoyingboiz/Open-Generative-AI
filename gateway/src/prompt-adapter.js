@@ -573,6 +573,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const statements = viewStatements(map.writerView, { contributions: c1?.contributions || [], retained: map.retainedContributions || [], behind, subjectWords });
       const book = buildLightBook({ portrait, analysis, lightPlan: map.writerView.lightPlan || null, statements, backgroundNames, intents: director.lightIntents || null, intentConflicts, contributions: (c1?.contributions || []).filter((c) => (map.retainedContributions || []).some((r) => r.id === c.id)) });
       book.proposals = accumulate(proposals, book.claims);
+      // The accepted light plan is part of the book's identity (Codex x163): its contributions with their code edges.
+      book.acceptedC1 = { contributions: (c1?.contributions || []).map((c) => ({ id: c.id, kind: c.kind, role: c.role || null, emitterId: c.emitterId || null, motivationEmitterId: c.motivationEmitterId || null, edge: c.edge || null, relativeStrength: c.relativeStrength ?? null, results: (c.targetResults || []).map((t) => t.effect) })), retained: (map.retainedContributions || []).map((r) => r.id) };
       book.removed = enforceByPath(map.writerView, book.pressure);
       // After the writer: a protected plan refuses a lifting sentence; a director intent alone only notes it.
       if (book.protection) map.check.protectedBackground = { names: [...backgroundNames, ...(map.sceneMap?.environment?.placeType ? [map.sceneMap.environment.placeType] : [])], soft: !book.protection.protected };

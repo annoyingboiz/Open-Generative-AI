@@ -398,5 +398,8 @@ test('Codex x174: a person with no side stands where the placed thing they are a
     w2.sceneCoord = { bearing: null, radius: null, elevation: 'level' };
     w2.anchor = { relation: 'at', objectLocalId: win.localId, words: 'at the window' };
     assert.equal(norm(r2).objects.find((o) => o.kind === 'person').sceneCoord.bearing, 'axis-left');
+    // Opposite the window is somewhere else: she stays unplaced (Codex x177).
+    w2.anchor = { relation: 'opposite', objectLocalId: win.localId, words: 'opposite the window' };
+    assert.equal(norm(r2).objects.find((o) => o.kind === 'person').sceneCoord.bearing, null);
   }
 });

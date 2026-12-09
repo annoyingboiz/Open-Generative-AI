@@ -251,7 +251,10 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     if (o.kind !== 'person' || o.sceneCoord?.bearing || !o.anchor?.objectId) continue;
     const a = objects.find((x) => x.id === o.anchor.objectId);
     const evidenced = a && a.localId !== placeLocal && (a.refBox || sidedBy(a.authorQuote, a.anchor?.words));
-    if (evidenced && a.sceneCoord?.bearing && (a.sceneCoord.bearing === 'centre' || a.sceneCoord.radius)) o.sceneCoord = { bearing: a.sceneCoord.bearing, radius: a.sceneCoord.radius, elevation: o.sceneCoord?.elevation || 'level' };
+    // Only where she is with the thing (at, on, by, beside, near, in, against): "opposite the window" or "facing the
+    // door" is somewhere else (Codex x177).
+    const together = /^(?:at|on|by|beside|next to|near|in|inside|against|over|under|above|below|seated at|sitting at|standing at)$/i.test(String(o.anchor.relation || '').trim()) && !/\b(?:opposite|across|facing|behind|in front of|away from)\b/i.test(String(o.anchor.words || ''));
+    if (together && evidenced && a.sceneCoord?.bearing && (a.sceneCoord.bearing === 'centre' || a.sceneCoord.radius)) o.sceneCoord = { bearing: a.sceneCoord.bearing, radius: a.sceneCoord.radius, elevation: o.sceneCoord?.elevation || 'level' };
   }
   // Sources.
   const sources = sourcesRaw.map((s) => {

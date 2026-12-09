@@ -281,7 +281,7 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
     shots: [{ id: 'shot:1', time: { start: 0, end: target?.duration ?? null },
       camera: { placePosition: null, lookAtSubjectId: subjects[0]?.id || null, shotSize: d.shot || null, height: null, angle: null, behaviour: null, movement: null, viewRelationToReference: null, focalMm: d.f ?? null, aperture: d.n ?? null },
       composition: null, depthPlanes: [], focus: { mode: map?.writerView?.focus?.mode || null, targetEntityId: null, targetSurfaceId: null, transitions: [] } }],
-    lightInventory: { sources, groups: (portrait?.groups || []).map((g) => ({ id: g.id, memberIds: g.memberIds, renderAsOnePhrase: g.renderAsOnePhrase })), cinematicAdditions, contributions, portraitFingerprint: portrait?.fingerprint || null },
+    lightInventory: { sources, groups: (portrait?.groups || []).map((g) => ({ id: g.id, memberIds: g.memberIds, renderAsOnePhrase: g.renderAsOnePhrase })), cinematicAdditions, contributions, portraitFingerprint: portrait?.fingerprint || null, authorExclusive: portrait?.exclusive || null },
     atlas: { featureVector: null, candidates: [], selectedTechniqueIds: [], archetypes: director?.archetypes || [], selectionVersion: 'crew/3.2-words' },
     engine: { registryVersion: null, lookFingerprint, settings: look || null, phrases: [], suppressed: [], note: 'Step 1: engine phrases are still added at send time (look.js); they move before writing in step 4.' },
     departments: departments || {},
@@ -367,6 +367,17 @@ export function validateContract(c, { portrait = null } = {}) {
     if (s.groupId && !(groups.get(s.groupId)?.memberIds || []).includes(s.id)) hard.push(`${s.id}: its group ${s.groupId} does not list it`);
   }
   for (const g of groups.values()) for (const m of g.memberIds || []) if (!sourceIds.has(m)) hard.push(`${g.id}: member ${m} is not a source`);
+  // "Only light": the quote is the author's exact text; every other known source carries the author's no-reach reason.
+  const ex = c.lightInventory?.authorExclusive;
+  if (ex) {
+    if (!ex.span || String(c.author?.originalText ?? '').slice(ex.span.start, ex.span.end) !== ex.quote) hard.push('lightInventory: the "only light" quote is not the author\'s exact text');
+    for (const s of c.lightInventory?.sources || []) {
+      if ((ex.sourceIds || []).includes(s.id)) continue;
+      if (s.state === 'on' && !(s.shots?.['shot:1']?.noReachReason || '').includes(ex.quote)) hard.push(`${s.id}: kept out by the author but without the author's reason`);
+      if ((s.shots?.['shot:1']?.contributionIds || []).length) hard.push(`${s.id}: kept out by the author but lights something`);
+    }
+    for (const id of ex.sourceIds || []) if (!sourceIds.has(id)) hard.push(`lightInventory: the "only light" source ${id} is not in the inventory`);
+  }
   // The inventory is the portrait's, unchanged (ids, fixtures, groups, states, authority, anchors).
   if (portrait) {
     const core = (x) => JSON.stringify({ id: x.id, obj: x.objectId ?? x.entityId ?? null, g: x.groupId ?? null, st: x.state, au: x.stateAuthority, an: x.anchor ? [x.anchor.relation ?? null, x.anchor.objectId ?? null, x.anchor.words ?? null] : null });

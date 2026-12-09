@@ -30,11 +30,13 @@ const kindKey = (k) => String(k || '').toLowerCase().replace(/^(?:the|a|an)\s+/,
 const DETERMINER = /^(?:the|a|an|her|his|their|its|this|that|these|those|my|our|your)\s/i;
 // A capitalised first word is a proper name only when the author wrote it capitalised inside a sentence ("Anna");
 // "Woman" or "Ceiling Lamp" are common nouns and get lower case and "the" (Codex x137).
+const COMMON_PEOPLE = /^(?:woman|man|girl|boy|person|lady|gentleman|guy|child|kid|baby|teenager|waiter|waitress|barista|chef|cook|mother|father|friend|stranger|customer|driver|officer|doctor|nurse)$/i;
 function withArticle(n, typed = '') {
   if (DETERMINER.test(n)) return n.replace(DETERMINER, (m) => m.toLowerCase());
   const first = n.split(/\s+/)[0];
   if (/^\d/.test(n)) return n;
-  if (/^\p{Lu}/u.test(first) && new RegExp(`[\\p{L}\\p{N},;:] ${first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'u').test(typed)) return n;
+  // A proper name: capitalised, not a common word for a person or thing, and written capitalised by the author.
+  if (/^\p{Lu}/u.test(first) && !COMMON_PEOPLE.test(first) && n.split(/\s+/).length <= 3 && new RegExp(`(?<![\\p{L}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'u').test(typed) && !/\b(?:lamp|light|table|chair|window|wall|door|shelf|counter|street|room)\b/i.test(n)) return n;
   return `the ${n.replace(/\b(\p{Lu})(\p{Ll}+)\b/gu, (m, a, b) => a.toLowerCase() + b)}`;
 }
 
@@ -62,6 +64,34 @@ function authorSpan(typed, quote, where) {
   return { start: loc.start, end: loc.end };
 }
 
+// "X is the only light" in English or Russian — only phrasings about light, never "only light rain" or "the only
+// source of income" (Codex x138).
+export const EXCLUSIVE = new RegExp([
+  String.raw`\b(?:is|are) the only (?:light|lights|light sources?|sources? of light|lighting)\b`,
+  String.raw`\bthe only (?:light|light source|source of light) (?:is|comes|in the (?:room|scene|shot))\b`,
+  String.raw`\b(?:alone|only) (?:light|lights|illuminate|illuminates) (?:the|her|him|them|it|this)\b`,
+  String.raw`\bonly (?:the )?[a-z-]+(?: [a-z-]+)? (?:light|lights|illuminate|illuminates) (?:the|her|him|them|it|this)\b`,
+  String.raw`\blit only by\b`, String.raw`\bonly (?:lit|illuminated) by\b`,
+  String.raw`\bno other (?:light|lights|light sources?|sources? of light|lighting)\b`,
+  String.raw`\bsole (?:light|light sources?|sources? of light)\b`,
+  String.raw`единственн\S*\s+(?:свет|источник\S*\s+свет)`,
+  String.raw`(?:светят|светит|освещают|освещает|горят|горит)\s+только(?=[\s.,!?]|$)`, String.raw`только\s+\S+(?:\s+\S+)?\s+(?:светят|светит|освещают|освещает)`,
+  String.raw`кроме\s+\S+(?:\s+\S+)?\s+(?:свет\S*|источник\S*)\s+нет`, String.raw`другого\s+света\s+нет`,
+].join('|'), 'i');
+
+// One controlled noun per kind of source (Codex x138): the 12.59 light plan says "two pendant lamps", "the ceiling
+// lamp"; free variants map here, in priority order.
+const CANON = [
+  ['pendant lamp', /pendant|hanging (?:lamp|light)|dome (?:lamp|light)/], ['ceiling lamp', /ceiling|overhead|recessed|downlight|flush/],
+  ['street lamp', /street|lamp ?post|pole|sodium|road ?lamp/], ['wall lamp', /sconce|wall (?:lamp|light)/], ['floor lamp', /floor lamp|standing lamp/],
+  ['table lamp', /table lamp|desk lamp|bedside/], ['chandelier', /chandelier/], ['string light', /string|fairy|garland/], ['lantern', /lantern/],
+  ['candle', /candle/], ['fireplace', /fireplace|hearth/], ['fire', /\bfire\b|bonfire|flame/], ['sign', /sign|neon|billboard/], ['screen', /screen|monitor|tv\b|television|laptop|phone/],
+  ['window', /window|glazing|skylight/], ['bulb', /bulb/], ['lightbox', /lightbox|display case|vitrine|display/],
+];
+export const canonicalKind = (kind, cls) => { const k = String(kind || '').toLowerCase().replace(/^(?:the|a|an) /, '').trim(); if (['sky', 'sun'].includes(cls)) return cls; const hit = CANON.find(([, re]) => re.test(k)); return hit ? hit[0] : ({ fixture: 'lamp', opening: 'window', screen: 'screen', flame: 'candle' })[cls] || k || 'light'; };
+// Words a quote may use for a source: its canonical noun, its head word, and its own kind words.
+const nounsOf = (x) => { const c = canonicalKind(x.kind, x.cls || x.sourceClass); const own = String(x.kind || '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3 && !/^(?:light|lamp)$/.test(w)); return [...new Set([c, c.split(' ').pop(), ...own, ...(c === 'pendant lamp' ? ['pendant'] : []), ...(/lamp$/.test(c) ? ['lamp'] : []), 'light'].filter(Boolean))].filter((n) => n !== 'light' || /light/.test(c)); };
+
 // --- Normalize + durable ids ------------------------------------------------------------------------------------------
 export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ShotMapError('portrait: not an object');
@@ -82,6 +112,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     const refTag = tagOk(o?.refTag);
     if (evidence === 'reference' && !refTag) throw new ShotMapError(`portrait: object ${localId} is a reference observation without a valid reference tag`);
     if (o?.refBox != null && !box(o.refBox)) throw new ShotMapError(`portrait: object ${localId} has an invalid refBox`);
+    if (evidence === 'reference' && !box(o?.refBox)) throw new ShotMapError(`portrait: object ${localId} is seen in ${refTag} but has no refBox`);
     const rec = { localId, kind: pick(o?.kind, OBJECT_KINDS, 'prop'), name: withArticle(str(o?.name, 60) || localId, typed), aliases: (Array.isArray(o?.aliases) ? o.aliases : []).map((a) => str(a, 60)).filter(Boolean).slice(0, 4),
       sceneCoord: coord(o?.sceneCoord), anchor: o?.anchor && typeof o.anchor === 'object' ? { relation: str(o.anchor.relation, 30) || null, objectLocalId: str(o.anchor.objectLocalId, 40) || null, words: str(o.anchor.words, 80) || null } : null,
       evidence, refTag, refBox: box(o?.refBox), authorQuote: str(o?.authorQuote, 200) || null, surfaces: (Array.isArray(o?.surfaces) ? o.surfaces : []).map((s) => str(s, 30)).filter(Boolean).slice(0, 8) };
@@ -119,7 +150,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     }).filter((v) => v.tag).sort((a, b) => a.tag.localeCompare(b.tag) || centre(a.refBox)[0] - centre(b.refBox)[0]);
     const rec = { localId, kind: str(s?.kind, 40) || 'light', objectId, objectLocalId, coordMode: s?.coordMode === 'incoming-direction' ? 'incoming-direction' : 'position', sceneCoord: coord(s?.sceneCoord),
       anchor: s?.anchor && typeof s.anchor === 'object' ? { relation: str(s.anchor.relation, 30) || null, objectLocalId: str(s.anchor.objectLocalId, 40) || null, words: str(s.anchor.words, 80) || null } : null,
-      seenIn, colour: str(s?.colour, 40) || null, hardness: pick(s?.hardness, ['hard', 'soft', 'mixed'], null), size: pick(s?.size, SIZES, 'small'), groupLocalId: str(s?.groupLocalId, 40) || null, authorQuote: str(s?.authorQuote, 200) || null };
+      seenIn, colour: str(s?.colour, 40) || null, hardness: pick(s?.hardness, ['hard', 'soft', 'mixed'], null), size: pick(s?.size, SIZES, 'small'), authorQuote: str(s?.authorQuote, 200) || null };
     if (rec.anchor?.objectLocalId) { rec.anchor.objectId = objId.get(rec.anchor.objectLocalId) || null; if (!rec.anchor.objectId) throw new ShotMapError(`portrait: source ${localId} is anchored to an unknown object`); }
     // One rule for uncertainty: an inferred source, or any source whose state is uncertain, is result-only — never a
     // fixture and never seen in a picture (Codex x136).
@@ -151,6 +182,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     if (y) {
       // Only a compatible repeat is merged (same state and authority); a conflicting one is refused (Codex x137).
       if (y.state !== x.state || y.stateAuthority !== x.stateAuthority) throw new ShotMapError(`portrait: ${x.localId} and ${y.localId} describe one source with different states`);
+      if (['colour', 'hardness', 'size', 'renderPolicy'].some((f) => (y[f] || null) !== (x[f] || null))) throw new ShotMapError(`portrait: ${x.localId} and ${y.localId} describe one source differently`);
       for (const v of x.seenIn || []) if (!y.seenIn.some((w) => w.tag === v.tag && JSON.stringify(w.refBox) === JSON.stringify(v.refBox))) y.seenIn.push(v);
       dupNotes.push(`${x.localId} (${x.kind}) repeats another source; kept once`); dupOf.set(x.localId, y); sources.splice(i, 1);
     }
@@ -183,15 +215,22 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
   }
   // "X is the only light" (Codex x137 blocker 1; Denis 9.12): the named sources light this shot; every other known
   // source keeps its physical state (a street lamp outside still burns) but its light does not reach this shot.
-  const EXCLUSIVE_WORDS = /\b(?:the )?only (?:light|light source|source of light|lighting)\b|\bsole (?:light|source)\b|\blit only by\b|\bno other light\b|единственн\S* (?:свет|источник)|только\s+\S+(?:\s+\S+)?\s+(?:светят|свет)/i;
   const ex = raw.authorExclusive && typeof raw.authorExclusive === 'object' ? raw.authorExclusive : null;
-  if (EXCLUSIVE_WORDS.test(String(typed)) && !ex) throw new ShotMapError('the author says which light is the only light: give "authorExclusive" with the exact quote and the localIds of those sources');
+  const said = EXCLUSIVE.test(String(typed));
+  if (said && !ex) throw new ShotMapError('the author says which light is the only light: give "authorExclusive": {"quote": the exact words, "sourceLocalIds": [the localIds of the sources the author keeps]}');
   let exclusive = null;
   if (ex) {
     const span = authorSpan(typed, str(ex.quote, 200), 'authorExclusive');
+    const quote = String(typed).slice(span.start, span.end);
+    if (!EXCLUSIVE.test(quote)) throw new ShotMapError(`authorExclusive: "${str(quote, 80)}" does not say that some light is the only light — give null unless the author says so`);
     const named = new Set((Array.isArray(ex.sourceLocalIds) ? ex.sourceLocalIds : []).map((x) => srcId.get(str(x, 40))));
     if (!named.size || named.has(undefined)) throw new ShotMapError('authorExclusive must list the localIds of the sources the author keeps');
-    exclusive = { quote: String(typed).slice(span.start, span.end), span, sourceIds: [...named].sort() };
+    // Each kept source must be what the quote names; a plural noun keeps every source of that kind.
+    const q = quote.toLowerCase();
+    const keptNow = sources.filter((x) => named.has(x.id));
+    for (const x of keptNow) if (!nounsOf(x).some((n) => q.includes(n))) throw new ShotMapError(`authorExclusive: "${str(quote, 80)}" does not name ${x.localId} (${x.kind})`);
+    for (const x of sources) if (!named.has(x.id) && x.state !== 'uncertain' && keptNow.some((k) => k.cls === x.cls && canonicalKind(k.kind, k.cls) === canonicalKind(x.kind, x.cls)) && nounsOf(x).some((n) => new RegExp(`${n}s\\b|${n}es\\b`).test(q))) throw new ShotMapError(`authorExclusive: the quote uses a plural — keep ${x.localId} (${x.kind}) as well`);
+    exclusive = { quote, span, sourceIds: [...named].sort() };
     for (const x of sources) if (!named.has(x.id)) { x.excludedByAuthor = true; x.noReachReason = `the author keeps only ${[...named].length > 1 ? 'other sources' : 'another source'} as this shot's light ("${exclusive.quote}")`; }
   }
   const portrait = {
@@ -218,24 +257,15 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
 
 // The words the 12.59 light plan says a source with ("two pendant lamps"): one controlled noun per group or per
 // fixture pair, so a free variant ("ceiling pendant") never splits or drops the protected sentences (Codex x137 b2).
-const HEAD = /(lamp|light|bulb|candle|sconce|lantern|chandelier|sign|window|screen|fireplace|fire|lightbox|pendant)s?$/;
-const CLASS_HEAD = { fixture: 'lamp', opening: 'window', screen: 'screen', flame: 'candle' };
-function displayKindOf(kind, cls) {
-  const k = String(kind || '').toLowerCase().replace(/^(?:the|a|an) /, '').replace(/[^a-z -]+/g, ' ').trim().replace(/\s+/g, ' ');
-  const words = k.split(' ').filter(Boolean);
-  const singularW = (w) => (/(?:ss|us|is)$/.test(w) ? w : w.replace(/ies$/, 'y').replace(/s$/, ''));
-  const last = singularW(words[words.length - 1] || '');
-  if (HEAD.test(last)) return [...words.slice(-3, -1).filter((w) => /^[a-z-]+$/.test(w) && !/\b(?:left|right|near|far|rear|front|back|other|second|first)\b/.test(w)), last].slice(-2).join(' ');
-  return CLASS_HEAD[cls] || k || 'light';
-}
 function assignDisplayKinds(p) {
-  for (const s of p.sources) s.displayKind = displayKindOf(s.kind, s.sourceClass);
-  const byGroup = new Map();
-  for (const s of p.sources) if (s.groupId) { if (!byGroup.has(s.groupId)) byGroup.set(s.groupId, s.displayKind); s.displayKind = byGroup.get(s.groupId); }
-  // Same class on fixtures of the same object kind without a group: one noun too.
-  const kindOfObj = new Map((p.objects || []).map((o) => [o.id, o.kind]));
-  const seen = new Map();
-  for (const s of p.sources) if (!s.groupId && s.objectId) { const k = `${s.sourceClass}|${kindOfObj.get(s.objectId)}`; if (!seen.has(k)) seen.set(k, s.displayKind); else s.displayKind = seen.get(k); }
+  for (const s of p.sources) s.displayKind = canonicalKind(s.kind, s.sourceClass);
+  // Group members share the noun of the highest canonical priority (never the input order).
+  const order = (k) => { const i = CANON.findIndex(([n]) => n === k); return i < 0 ? 99 : i; };
+  for (const g of p.groups || []) {
+    const members = p.sources.filter((s) => s.groupId === g.id);
+    const best = members.map((s) => s.displayKind).sort((a, b) => order(a) - order(b))[0];
+    for (const s of members) s.displayKind = best;
+  }
 }
 
 // The part of a source no later pass may change.
@@ -315,11 +345,15 @@ export function checkCoverage(rawPlan, plan, portrait) {
     cov.set(id, str(e?.noReachReason, 160) || null);
   }
   const used = new Set((plan?.contributions || []).map((c) => c.emitterId).filter(Boolean));
+  for (const [id, why] of cov) if (why && used.has(id)) problems.push(`${id}: give it either contributions or a noReachReason, not both`);
   // An uncertain natural source (sky, sun) may give a weak result — it is never named as a fixture (Denis 9.12: an
   // evening street has its sky); any other uncertain source may only motivate an added light.
-  const uncertain = new Set(portrait.sources.filter((s) => s.state === 'uncertain' && !['sky', 'sun'].includes(s.sourceClass)).map((s) => s.id));
+  const sky = new Set(portrait.sources.filter((s) => s.state === 'uncertain' && s.sourceClass === 'sky').map((s) => s.id));
+  const uncertain = new Set(portrait.sources.filter((s) => s.state === 'uncertain' && s.sourceClass !== 'sky').map((s) => s.id));
   for (const c of Array.isArray(rawPlan?.contributions) ? rawPlan.contributions : []) {
     if (c?.emitterId && uncertain.has(String(c.emitterId))) problems.push(`${c.emitterId} is uncertain (result-only): it may only motivate an added light (motivationEmitterId of a creative-unseen contribution), never be its emitter`);
+    // An inferred sky gives only weak light: soft, never the key (Denis 9.12, Codex x138).
+    if (c?.emitterId && sky.has(String(c.emitterId)) && (c.hardness === 'hard' || c.role === 'key')) problems.push(`${c.emitterId} is an inferred sky: only weak, soft light (never hard, never the key)`);
   }
   for (const s of portrait.sources) {
     if (s.excludedByAuthor) { if (used.has(s.id)) problems.push(`${s.id} (${s.kind}) is kept out of this shot's light by the author`); cov.set(s.id, s.noReachReason); continue; }

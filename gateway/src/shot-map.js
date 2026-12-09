@@ -487,6 +487,11 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     if (c.kind === 'creative-unseen' && mot && !c.colour) c.colour = mot.colour;
     // A rim or edge needs light from behind; a front light cannot make one (R180, Codex x105).
     c.targetResults = c.targetResults.filter((t) => {
+      // A reflection or glint needs its surface in the frame (Denis 9.12: reflections in glass only when the glass is seen).
+      if (c.kind === 'specular' || /\b(?:reflect\w*|glint\w*|gleam\w*|sheen|specular)\b/i.test(t.effect)) {
+        const tx = byItem.get(t.entityId);
+        if (!tx || tx.state !== 'visible') { warnings.push({ id: `spec-${c.id}`, note: `"${t.effect}" is on something this shot does not show: dropped.` }); return false; }
+      }
       const rim = /\b(?:rim|halo|backlit|back-lit|backlight)\b|\b(?:thin|bright|glowing|warm|cool|golden) (?:edge|outline|line)\b|\bedge (?:of|along|around) (?:her|his|their|the) (?:hair|head|shoulders?)\b/i.test(t.effect);
       const ok = !rim || fd.rel == null || Math.abs(fd.rel) < 100;
       if (!ok) warnings.push({ id: `rim-${c.id}`, note: `"${t.effect}" needs light from behind; this light comes ${fd.words}: dropped.` });
@@ -661,11 +666,13 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const lightingResults = [];
   // The contributions that survive into the shot (with their source ids) — what the contract binds (Codex x136).
   const retainedContributions = [];
+  const keyResults = [];
   for (const c of contributions) {
     const x = c.src?.entityId ? byItem.get(c.src.entityId) : null;
     const results = c.targetResults.map((t) => t.effect).filter((r) => { const l = leak(r); if (l) warnings.push({ id: 'leak', note: `A light result named something out of frame (${l}); dropped.` }); return !l; });
     if (!results.length) continue;
     retainedContributions.push({ id: c.id, kind: c.kind, emitterId: c.emitterId || null, motivationEmitterId: c.motivationEmitterId || null });
+    if (c.role === 'key') keyResults.push(results);
     lightingResults.push({ direction: c.frameDirection, hardness: c.hardness || c.src?.hardness || null, colour: c.colour || c.src?.colour || null, ...(x?.state === 'visible' && !quiet(x) ? { from: x.e.name } : {}), results });
   }
   const factsFor = (blocks) => A.facts.filter((x) => blocks.includes(x.block)).map((x) => (x.verbatim ? x.original : x.normalized || x.original));
@@ -705,7 +712,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     sourceShots, retainedContributions,
     status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: P.lightScheme,
     check: { facts: A.facts.filter((x) => x.required), allFacts: A.facts, offNames, anchors, focusSentence, ...(perspective ? { perspective } : {}),
-      layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.asBackgroundJob).map((x) => x.asBackgroundJob), placeTags: references.filter((x) => x.role === 'place' || x.role === 'background-piece').map((x) => x.tag), emitterNames: visibleEmitters.map((e) => e.name), quietNames, lightResults: lightingResults.flatMap((l) => l.results) },
+      layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.asBackgroundJob).map((x) => x.asBackgroundJob), placeTags: references.filter((x) => x.role === 'place' || x.role === 'background-piece').map((x) => x.tag), emitterNames: visibleEmitters.map((e) => e.name), quietNames, lightResults: lightingResults.flatMap((l) => l.results), keyResults },
     debug: { f, n, crop, shot, framed: framedId, target: targetId, F: Math.round(F), D: Math.round(D), scale, mode, hfov: Math.round(hfov),
       items: items.map((x) => ({ id: x.e.id, z: x.z.map(Math.round), zSource: x.zSource, state: x.state, level: x.level, request: x.request, mixed: x.mixed })),
       contributions: contributions.map((c) => ({ id: c.id, kind: c.kind, dir: c.frameDirection })) },
@@ -752,6 +759,8 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   if (resolved.check.perspective && !norm(text).includes(norm(resolved.check.perspective))) errors.push('the perspective sentence is not written word for word');
   const lr = resolved.check.lightResults;
   if (lr.length && !lr.some(has)) errors.push('no light result is written'); // hard (Codex x137: one A prompt had none)
+  // Every retained key light keeps at least one of its results (hard, Codex x138).
+  for (const g of resolved.check.keyResults || []) if (g.length && !g.some(has)) { errors.push('the key light result is missing'); break; }
   else if (lr.length && lr.filter(has).length < Math.ceil(lr.length / 2)) errors.push('the light results are mostly missing');
   if (/\b\d+(?:[.,]\d+)?\s?(?:[:–-]\s?\d+(?:[.,]\d+)?\s?)?:\s?1\b/.test(text)) errors.push('a contrast ratio number');
   for (const f of resolved.check.facts) {

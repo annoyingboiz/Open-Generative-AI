@@ -110,7 +110,10 @@ test('x136: a free rename keeps ids; a picture state must match a sighting; an u
   assert.equal(sky.stateAuthority, 'inferred-uncertain');
   const cov = p.sources.map((s) => ({ emitterId: s.id, noReachReason: 'r' }));
   // Denis 9.12: an uncertain sky may light weakly (never a fixture); an assumed lamp may only motivate.
-  assert.doesNotThrow(() => checkCoverage({ contributions: [{ emitterId: sky.id }], sourceCoverage: cov }, { contributions: [{ emitterId: sky.id }] }, p));
+  const cov2 = cov.map((x) => (x.emitterId === sky.id ? { emitterId: sky.id, noReachReason: null } : x));
+  assert.doesNotThrow(() => checkCoverage({ contributions: [{ emitterId: sky.id, hardness: 'soft', role: 'fill' }], sourceCoverage: cov2 }, { contributions: [{ emitterId: sky.id }] }, p));
+  assert.throws(() => checkCoverage({ contributions: [{ emitterId: sky.id, hardness: 'hard', role: 'key' }], sourceCoverage: cov2 }, { contributions: [{ emitterId: sky.id }] }, p), /only weak, soft light/);
+  assert.throws(() => checkCoverage({ contributions: [{ emitterId: sky.id }], sourceCoverage: cov }, { contributions: [{ emitterId: sky.id }] }, p), /not both/);
   const lampInf = PORTRAIT(); lampInf.sources.push({ localId: 'l9', kind: 'desk lamp', coordMode: 'position', sceneCoord: { bearing: 'axis-right', radius: 'near', elevation: 'level' }, state: 'on', stateEvidence: 'inferred' });
   const pl = norm(lampInf); const l9 = pl.sources.find((x) => x.kind === 'desk lamp');
   assert.throws(() => checkCoverage({ contributions: [{ emitterId: l9.id }], sourceCoverage: pl.sources.map((x) => ({ emitterId: x.id, noReachReason: 'r' })) }, { contributions: [{ emitterId: l9.id }] }, pl), /may only motivate/);
@@ -142,4 +145,18 @@ test('x137: "only light" keeps the named sources and keeps the others physically
   // A repeat with another state is refused, a compatible one merged.
   const bad = PORTRAIT(); bad.sources.push({ ...bad.sources[0], localId: 'lampx', state: 'off', seenIn: [{ ...bad.sources[0].seenIn[0], observedState: 'off' }] });
   assert.throws(() => norm(bad), /different states/);
+});
+
+test('x138: the "only light" quote must say so and name the kept sources; a plural keeps every source of that kind', () => {
+  const typed = 'Evening café from @image2: the woman from @image1 sips her coffee. The pendant lamps are the only light.';
+  const two = PORTRAIT();
+  two.objects.push({ localId: 'pendant2', kind: 'light-fixture', name: 'the pendant lamp', evidence: 'reference', refTag: '@image2', refBox: [0.85, 0.05, 0.95, 0.2] });
+  two.sources.push({ ...two.sources[0], localId: 'lamp2', objectLocalId: 'pendant2', seenIn: [{ tag: '@image2', refBox: [0.85, 0.05, 0.95, 0.2], observedState: 'on' }] });
+  const n = (raw) => normalizePortrait(raw, { typed, tags: TAGS });
+  assert.throws(() => n({ ...two, authorExclusive: { quote: 'The pendant lamps are the only light.', sourceLocalIds: ['lamp'] } }), /plural/);
+  assert.throws(() => n({ ...two, authorExclusive: { quote: 'The pendant lamps are the only light.', sourceLocalIds: ['win'] } }), /does not name/);
+  assert.throws(() => n({ ...two, authorExclusive: { quote: 'the woman', sourceLocalIds: ['lamp', 'lamp2'] } }), /does not say/);
+  const p = n({ ...two, authorExclusive: { quote: 'The pendant lamps are the only light.', sourceLocalIds: ['lamp', 'lamp2'] } });
+  assert.equal(p.sources.filter((x) => x.excludedByAuthor).length, 1);
+  assert.deepEqual([...new Set(p.sources.filter((x) => x.sourceClass === 'fixture').map((x) => x.displayKind))], ['pendant lamp']);
 });

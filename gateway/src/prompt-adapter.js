@@ -442,15 +442,18 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // A source that is on lost every result while the shot was placed (unknown target, invalid path, a result naming
     // something out of frame) and the light plan gave no reason: the light department is asked once more with the
     // reasons, then the shot is placed again; still lost → the light plan is invalid (Codex x137 blocker 3).
-    const lostSources = (pl, mp) => portrait.sources.filter((p) => p.state === 'on' && !p.excludedByAuthor && !pl?.sourceCoverage?.[p.id]
+    const lostSources = (pl, mp) => portrait.sources.filter((p) => (p.state === 'on' || (p.state === 'uncertain' && p.sourceClass === 'sky')) && !p.excludedByAuthor
       && (pl?.contributions || []).some((c) => c.emitterId === p.id) && !(mp?.retainedContributions || []).some((r) => r.emitterId === p.id));
     try {
       ({ merged, plan, map } = await runD());
+      departments.D = { state: 'ok' };
       const lost = lostSources(c1, map);
       if (lost.length) {
+        const r0 = Date.now();
         const why = (map.warnings || []).map((w) => w.note).slice(0, 4).join(' ');
         const again = await c1Run(`\n\nYOUR PREVIOUS PLAN LOST ALL RESULTS OF: ${lost.map((p) => `${p.id} (${p.kind})`).join(', ')}. Why: ${why || 'its targets or paths are not in this shot'}. Give each of them a contribution whose targets and path are things of this shot, or a specific noReachReason.`).catch((error) => { departments.C1 = { state: stateOf(error), reason: clean(error.message, 160) }; fail(`the light department: ${error.message}`); });
         c1 = again.value;
+        timings.C1retry = { start: r0 - t0, end: Date.now() - t0 };
         ({ merged, plan, map } = await runD());
         if (lostSources(c1, map).length) { departments.C1 = { state: 'invalid', reason: 'a source lost all its results when the shot was placed' }; fail(`the light plan lost every result of ${lostSources(c1, map).map((p) => p.kind).join(', ')} when the shot was placed`); }
       }

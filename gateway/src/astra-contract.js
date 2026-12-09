@@ -213,6 +213,12 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
     placePosition: { supportObjectId: A.shot?.supportEntityId ? nsId(A.shot.supportEntityId, 'object') : null, relativeTo: [] },
     pose: null, gaze: null, actionBeats: [], provenance: provenanceOf(e, { typed, idPrefix: 'subject' }),
   }));
+  // The camera looks at the person the shot is about and focuses on the shot's target — never simply the first person
+  // (Codex x158: several people gave a valid but false contract).
+  const idOf = (eid) => { const e = entities.find((x) => x.id === eid); return e ? nsId(e.id, e.kind === 'person' ? 'subject' : 'object') : null; };
+  const lookEnt = entities.find((e) => e.id === A.shot?.camera?.lookAtEntityId && e.kind === 'person');
+  const lookAt = lookEnt ? nsId(lookEnt.id, 'subject') : subjects.length === 1 ? subjects[0].id : null;
+  const focusTarget = map?.debug?.target ? idOf(map.debug.target) : null;
   // Sources: from the portrait (spec step 2) with their place in this shot from the resolver; without a portrait (older
   // callers) from the analysis, visibility by name.
   const shotOf = map?.sourceShots || {};
@@ -294,8 +300,8 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
     subjects,
     stableObjects,
     shots: [{ id: 'shot:1', time: { start: 0, end: target?.duration ?? null },
-      camera: { placePosition: null, lookAtSubjectId: subjects[0]?.id || null, shotSize: d.shot || null, height: null, angle: null, behaviour: null, movement: null, viewRelationToReference: null, focalMm: d.f ?? null, aperture: d.n ?? null },
-      composition: null, depthPlanes: [], focus: { mode: map?.writerView?.focus?.mode || null, targetEntityId: null, targetSurfaceId: null, transitions: [] } }],
+      camera: { placePosition: null, lookAtSubjectId: lookAt, shotSize: d.shot || null, height: null, angle: null, behaviour: null, movement: null, viewRelationToReference: null, focalMm: d.f ?? null, aperture: d.n ?? null },
+      composition: null, depthPlanes: [], focus: { mode: map?.writerView?.focus?.mode || null, targetEntityId: focusTarget, targetSurfaceId: null, transitions: [] } }],
     lightInventory: { sources, groups: (portrait?.groups || []).map((g) => ({ id: g.id, memberIds: g.memberIds, renderAsOnePhrase: g.renderAsOnePhrase })), cinematicAdditions, contributions, portraitFingerprint: portrait?.fingerprint || null, authorExclusive: portrait?.exclusive || null },
     atlas: { featureVector: null, candidates: [], selectedTechniqueIds: [], archetypes: director?.archetypes || [], selectionVersion: 'crew/3.2-words' },
     engine: { registryVersion: null, lookFingerprint, panelFingerprint: panelLook ? sha256(JSON.stringify(panelLook)) : null, panelSettings: panelLook || null, settings: look || null, phrases: [], suppressed: [], note: 'Step 1: engine phrases are still added at send time (look.js); they move before writing in step 4.' },

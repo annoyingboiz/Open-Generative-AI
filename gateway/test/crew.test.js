@@ -186,6 +186,10 @@ test('crew words become looks; the words never reach the prompt; negatives only 
   assert.deepEqual(negativesOf({ original: 'no smoke, a dry road' }).words.sort(), ['puddle', 'rain', 'smoke', 'wet']);
   const map = { check: { allFacts: [{ original: 'no smoke', normalized: 'No smoke.' }], negatives: [{ original: 'no smoke', neg: { words: ['smoke'] } }], sceneNames: ['the woman'], dressingNames: [], palette: [] } };
   assert.deepEqual(validateCrew('Clean air, no smoke at all.', map).hard, []);
+  // The protected light-plan sentences are checked byte for byte: case, quotes and spacing count (Codex x158).
+  const lp = { ...map, check: { ...map.check, lightPlan: ["Only the café's own two pendant lamps may glow in the frame; no other light source is visible in the frame."] } };
+  assert.ok(!validateCrew("Clean air. Only the café's own two pendant lamps may glow in the frame; no other light source is visible in the frame.", lp).hard.some((p) => /light-plan/.test(p)));
+  for (const bad of ["Only the café’s own two pendant lamps may glow in the frame; no other light source is visible in the frame.", "Only the café's own two pendant lamps may glow in the frame;  no other light source is visible in the frame.", "only the café's own two pendant lamps may glow in the frame; no other light source is visible in the frame."]) assert.ok(validateCrew(bad, lp).hard.some((p) => /light-plan/.test(p)), bad);
   assert.ok(validateCrew('Smoke drifts behind her.', map).hard.some((p) => /author said/.test(p)));
   assert.ok(validateCrew('A framed photograph of her son sits on the table.', map).hard.some((p) => /photograph/.test(p)));
   assert.deepEqual(validateCrew('Broken reflections cross the wet street at screen left.', map).hard, []);

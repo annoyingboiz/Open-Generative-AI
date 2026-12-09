@@ -527,6 +527,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         c1 = again.value;
         timings.C1retry = { start: r0 - t0, end: Date.now() - t0 };
         ({ merged, plan, map } = await runD());
+        // The trace keeps the plan that was accepted, not only the first one (Codex x158).
+        addPass(trace, 'C1:output', { status: 'ok (after the lost-source correction)', output: c1, note: 'replaces the first C1 output' });
         if (lostSources(c1, map).length) { departments.C1 = { state: 'invalid', reason: 'a source lost all its results when the shot was placed' }; fail(`the light plan lost every result of ${lostSources(c1, map).map((p) => p.kind).join(', ')} when the shot was placed`); }
       }
     } catch (error) {

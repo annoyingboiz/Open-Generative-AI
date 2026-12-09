@@ -485,10 +485,10 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
   const has = (w) => lower.includes(String(w).toLowerCase());
   // Proven rules (proven-rules.md): the low-key sentences word for word; never "as in the picture" (it rebuilds the
   // place picture sharp, 12.56 C2).
-  const flat = (t) => String(t || '').toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
   // Hard since step 2 (Codex x137): the protected 12.59 sentences are the tested low key; a paraphrase is rewritten once,
   // then refused.
-  for (const t of map.check.lightPlan || []) if (!flat(text).includes(flat(t))) { hard.push('a light-plan sentence is not written word for word'); break; }
+  // Byte for byte (Codex x158): case, quotes and spacing count.
+  for (const t of map.check.lightPlan || []) if (!text.includes(t)) { hard.push('a light-plan sentence is not written word for word'); break; }
   const asPic = /\bas (?:in|on|seen in) the (?:[\p{L}]+ ){0,2}(?:picture|image|reference|photo)(?! (?:frame|booth|album))\b/iu;
   if (asPic.test(prose) && !asPic.test(author)) hard.push('"as in the picture" rebuilds the place picture');
   if (map.check.atmosphereMedium && !(MEDIUM_WORDS[map.check.atmosphereMedium] || [map.check.atmosphereMedium]).some(has)) soft.push(`the ${map.check.atmosphereMedium} is missing`);

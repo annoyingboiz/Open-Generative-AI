@@ -134,3 +134,16 @@ test('an author claim matches the typed words despite the director\'s article or
   assert.equal(c.stableObjects.find((x) => x.id === 'object:w1').provenance.kind, 'author');
   assert.equal(c.lightInventory.sources.find((x) => x.id === 'light:e2').provenance.kind, 'author');
 });
+
+test('contract: the camera looks at the person the shot is about and focuses on its target, not the first person (Codex x158)', () => {
+  const an = ANALYSIS();
+  an.scene.entities.push({ id: 'p2', kind: 'person', name: 'man', source: 'user-text' });
+  an.shot.camera = { lookAtEntityId: 'p2' };
+  const c = buildContract({ typed: TYPED, analysis: an, director: { archetypes: [] }, plan: { contributions: [] },
+    map: { writerView: { focus: { mode: 'fixed' } }, debug: { shot: 'waist', f: 50, n: 1.4, target: 'p2' } }, departments: {}, prompt: 'x', look: null });
+  const p2 = c.subjects.find((s) => s.name === 'man').id;
+  assert.equal(c.shots[0].camera.lookAtSubjectId, p2);
+  assert.equal(c.shots[0].focus.targetEntityId, p2);
+  const one = CONTRACT();
+  assert.equal(one.shots[0].camera.lookAtSubjectId, one.subjects[0].id, 'one person: that person');
+});

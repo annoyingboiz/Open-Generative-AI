@@ -273,9 +273,8 @@ def track(per_frame, n_frames, moves=None):
     tracks = []
     for fi, ems in enumerate(per_frame):
         mv = moves[fi] if moves else (0.0, 0.0)
-        for t in tracks:
-            if t["last"] == fi - 1:
-                t["c"] = [t["c"][0] + mv[0], t["c"][1] + mv[1]]
+        for t in tracks:        # every track follows the background, also across a missed sample (Codex x180)
+            t["c"] = [t["c"][0] + mv[0], t["c"][1] + mv[1]]
         for e in ems:
             best = None
             for t in tracks:

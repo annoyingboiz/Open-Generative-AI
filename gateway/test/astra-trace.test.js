@@ -186,3 +186,10 @@ test('A-211: a long result is said when the sentence keeps its target and says i
   const v = 'Warm white from high behind at frame right warms the dim shelves.';
   assert.ok(checkWriterMap(`Subject: x.\nStyle: ${v}`, [{ sentence: v, ids: ['L2', 'L2-1'] }], reg).hard.some((h) => /does not say/.test(h)), 'only the backdrop shared: refused (Codex x179)');
 });
+
+test('Codex x180: the backdrop phrase is short — "behind her" alone, or a short noun phrase that ends the clause', async () => {
+  const { claimRegistry, checkWriterMap } = await import('../src/astra-trace.js');
+  const reg = claimRegistry({ lightingResults: [{ direction: 'from behind the subject', results: ['The practicals behind her form warm bokeh.'] }] });
+  const t = 'Warm bokeh dots the background.';
+  assert.deepEqual(checkWriterMap(`Subject: x.\nStyle: ${t}`, [{ sentence: t, ids: ['L1-1'] }], reg).hard, []);
+});

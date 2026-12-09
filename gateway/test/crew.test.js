@@ -192,7 +192,7 @@ test('crew words become looks; the words never reach the prompt; negatives only 
 
 const DAY = (d) => ({ ...d, scene: { ...d.scene, environment: { ...d.scene.environment, timeOfDay: 'day' } } });
 test('writer view: a crew word of the author arrives as its look', async () => {
-  const llm = crewLlm(ANSWERS({ 'crew-director': DAY(DIRECTOR()) }));
+  const llm = crewLlm(ANSWERS({ 'crew-director': () => { const d = DAY(DIRECTOR()); d.authorFacts.push({ id: 'u9s', block: 'light', original: 'A softbox from the left.', normalized: 'A softbox from the left.' }); return d; } }));
   const r = await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY({ prompt: `${PROMPT} A softbox from the left.`, debug: true }));
   const view = r.shotMap.raw.writerView;
   assert.ok(view.authorLight.some((l) => /^It looks like this:/.test(l)));
@@ -406,4 +406,20 @@ test('x137: a source whose every result is dropped when the shot is placed sends
   assert.match(lc[1].prompt, /LOST ALL RESULTS OF/);
   llm = crewLlm(ANSWERS({ 'crew-light': lost() }));
   await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, BODY()), (e) => e instanceof AdaptError && e.details.shotMap.departments.C1.state === 'invalid');
+});
+
+test('x140: Auto-direct always runs Astra (also without a look); what Astra cannot do yet is refused, never the one-pass rewrite', async () => {
+  const llm = crewLlm(ANSWERS());
+  const r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY({ look: undefined }));
+  assert.equal(r.shotMap.version, 'crew/3.2');
+  const llm2 = crewLlm(ANSWERS());
+  await assert.rejects(createPromptAdapter({ llm: llm2 }).adapt({ id: 1 }, BODY({ prompt: `${PROMPT} The camera pans to the window.` })), (e) => e instanceof AdaptError && e.status === 424 && /does not support camera moves/.test(e.message));
+  assert.equal(llm2.calls.length, 0, 'nothing is sent to any model');
+});
+
+test('x140: a director answer that leaves a sentence of the author out is refused (asked again, then failed B)', async () => {
+  const drop = () => { const d = DIRECTOR(); d.authorFacts = d.authorFacts.filter((f) => !/Ещё/.test(f.original)); return d; };
+  const llm = crewLlm(ANSWERS({ 'crew-director': drop() }));
+  await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, BODY()), (e) => e instanceof AdaptError && e.details.shotMap.departments.B.state === 'invalid');
+  assert.match(llm.calls.filter((c) => c.purpose === 'crew-director')[1].prompt, /leave out the author's words/);
 });

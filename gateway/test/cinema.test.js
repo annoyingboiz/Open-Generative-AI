@@ -44,7 +44,7 @@ test('Adapt: the director layer goes in only when asked, built from the atlas', 
   const seen = [];
   const llm = { async chat(user, body) { seen.push(body.system); return { text: JSON.stringify({ prompt: 'A woman sips coffee by the window.', changes: [], missing: [] }), model: 'local:test', costUsd: 0, ms: 1 }; } };
   const a = createPromptAdapter({ llm });
-  const base = { prompt: 'A woman sips coffee.', model: { family: 'seedance-2.5', name: 'Seedance 2.5', kind: 'video' }, llm: 'local:test', as: 'text', context: { mode: 'text-to-video', duration: 5, aspect: '16:9' } };
+  const base = { prompt: 'A woman sips coffee.', model: { family: 'kling-3', name: 'Kling 3', kind: 'video' }, llm: 'local:test', as: 'text', context: { mode: 'text-to-video', duration: 5, aspect: '16:9' } };
   await a.adapt({ id: 1 }, base);
   await a.adapt({ id: 1 }, { ...base, direction: 'cinematic' });
   await a.adapt({ id: 1 }, { ...base, direction: 'cinematic-trial' });
@@ -63,7 +63,7 @@ test('Adapt: the director layer goes in only when asked, built from the atlas', 
 test('Adapt returns the scene brief and the light scheme when the model gives them', async () => {
   const llm = { async chat() { return { text: JSON.stringify({ prompt: 'A woman reads a letter by a bedside lamp.', changes: [], missing: [], scene: 'Night bedroom interior; a small lamp to her left.', light_scheme: 'L02' }), model: 'local:test', costUsd: 0, ms: 1 }; } };
   const a = createPromptAdapter({ llm });
-  const r = await a.adapt({ id: 1 }, { prompt: 'A woman reads a letter at night; the only light is a bedside lamp.', model: { family: 'seedance-2.5', name: 'Seedance 2.5', kind: 'video' }, llm: 'local:test', as: 'text', direction: 'cinematic', context: { mode: 'text-to-video', duration: 5, aspect: '16:9' } });
+  const r = await a.adapt({ id: 1 }, { prompt: 'A woman reads a letter at night; the only light is a bedside lamp.', model: { family: 'kling-3', name: 'Kling 3', kind: 'video' }, llm: 'local:test', as: 'text', direction: 'cinematic', context: { mode: 'text-to-video', duration: 5, aspect: '16:9' } });
   assert.equal(r.scene, 'Night bedroom interior; a small lamp to her left.');
   assert.equal(r.lightScheme, 'L02');
 });
@@ -169,7 +169,7 @@ test('Adapt: the director layer lists only the schemes that fit the prompt and t
   const seen = [];
   const llm = { async chat(user, body) { seen.push(body.system); return { text: JSON.stringify({ prompt: 'x', changes: [], missing: [] }), model: 'local:test', costUsd: 0, ms: 1 }; } };
   const a = createPromptAdapter({ llm });
-  const base = { model: { family: 'seedance-2.5', name: 'Seedance 2.5', kind: 'video' }, llm: 'local:test', as: 'text', direction: 'cinematic-trial', context: { mode: 'reference', duration: 5, aspect: '16:9' } };
+  const base = { model: { family: 'kling-3', name: 'Kling 3', kind: 'video' }, llm: 'local:test', as: 'text', direction: 'cinematic-trial', context: { mode: 'reference', duration: 5, aspect: '16:9' } };
   await a.adapt({ id: 1 }, { ...base, prompt: 'She pours a cocktail behind the bar at night.' });
   await a.adapt({ id: 1 }, { ...base, prompt: 'She reads in @img2.', context: { ...base.context, tags: [{ tag: 'img2', label: 'the metro carriage', role: 'place' }] } });
   assert.match(seen[0], /- L01,/); assert.doesNotMatch(seen[0], /- L13,/);

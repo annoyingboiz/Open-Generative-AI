@@ -36,7 +36,7 @@ function withArticle(n, typed = '') {
   const first = n.split(/\s+/)[0];
   if (/^\d/.test(n)) return n;
   // A proper name: capitalised, not a common word for a person or thing, and written capitalised by the author.
-  if (/^\p{Lu}/u.test(first) && !COMMON_PEOPLE.test(first) && n.split(/\s+/).length <= 3 && new RegExp(`(?<![\\p{L}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'u').test(typed) && !/\b(?:lamp|light|table|chair|window|wall|door|shelf|counter|street|room)\b/i.test(n)) return n;
+  if (/^\p{Lu}/u.test(first) && !COMMON_PEOPLE.test(first) && n.split(/\s+/).length <= 3 && new RegExp(`(?<![\\p{L}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'u').test(typed) && !/\b(?:lamp|light|table|chair|window|wall|door|shelf)\b/i.test(n)) return n;
   return `the ${n.replace(/\b(\p{Lu})(\p{Ll}+)\b/gu, (m, a, b) => a.toLowerCase() + b)}`;
 }
 
@@ -68,7 +68,7 @@ function authorSpan(typed, quote, where) {
 // source of income" (Codex x138).
 export const EXCLUSIVE = new RegExp([
   String.raw`\b(?:is|are) the only (?:light|lights|light sources?|sources? of light|lighting)\b`,
-  String.raw`\bthe only (?:light|light source|source of light) (?:is|comes|in the (?:room|scene|shot))\b`,
+  String.raw`\bthe only (?:light|light source|source of light) (?:is|comes|in the (?:scene|shot|frame))\b`,
   String.raw`\b(?:alone|only) (?:light|lights|illuminate|illuminates) (?:the|her|him|them|it|this)\b`,
   String.raw`\bonly (?:the )?[a-z-]+(?: [a-z-]+)? (?:light|lights|illuminate|illuminates) (?:the|her|him|them|it|this)\b`,
   String.raw`\blit only by\b`, String.raw`\bonly (?:lit|illuminated) by\b`,
@@ -249,6 +249,15 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     const plural = /\b[a-z]+(?:s|es)\b\s+(?:are|alone|light)\b|\bthe\s+\w+\s+\w*s\b|\S+ы\b|\S+и\b/i.test(q) && !/\bis the only\b/i.test(q);
     if (plural) for (const x of sources) if (!named.has(x.id) && x.state !== 'uncertain' && keptNow.some((k) => k.cls === x.cls && canonicalKind(k.kind, k.cls) === canonicalKind(x.kind, x.cls))) throw new ShotMapError(`authorExclusive: the quote uses a plural — keep ${x.localId} (${x.kind}) as well`);
     exclusive = { quote, span, sourceIds: [...named].sort() };
+    // A plural set the author keeps ("the pendant lamps") is one group, so it is said as one phrase (Codex x140).
+    const sameKind = keptNow.filter((k) => !k.groupLocalId).length > 1 && new Set(keptNow.map((k) => canonicalKind(k.kind, k.cls))).size === 1;
+    if (sameKind && !groups.some((g) => keptNow.every((k) => g.memberIds.includes(k.id)))) {
+      for (const g of groups) { g.memberIds = g.memberIds.filter((m) => !named.has(m)); g.id = stableId('light-group', g.memberIds); }
+      for (let i = groups.length - 1; i >= 0; i -= 1) if (groups[i].memberIds.length < 2) groups.splice(i, 1);
+      const ids2 = [...named].sort();
+      groups.push({ localId: null, id: stableId('light-group', ids2), memberIds: ids2, renderAsOnePhrase: true });
+      for (const x of sources) x.groupId = named.has(x.id) ? groups[groups.length - 1].id : (groups.find((g) => g.memberIds.includes(x.id) && g.memberIds.length > 1)?.id || null);
+    }
     // A deliberate cut, not physics: the source may well reach the shot; the author chose to keep its light out (like a
     // flagged window on set). Recorded as a cut, never as "does not reach" (Denis 9.12).
     for (const x of sources) if (!named.has(x.id)) { x.excludedByAuthor = true; x.cut = 'author'; x.noReachReason = `cut on purpose by the author ("${exclusive.quote}") — not a physical no-reach`; }
@@ -380,8 +389,11 @@ export function checkCoverage(rawPlan, plan, portrait) {
     const why = cov.get(s.id);
     if (why && !s.excludedByAuthor && s.state !== 'off' && (why.length < 12 || /^(?:n\/?a|none|off|no|null|-|not applicable)$/i.test(why))) problems.push(`${s.id} (${s.kind}): "${why}" is not a specific reason`);
     if (kept.has(s.id) && why) problems.push(`${s.id} (${s.kind}) is the author's only light: it must light something in this shot`);
-    if (s.excludedByAuthor) { if (used.has(s.id)) problems.push(`${s.id} (${s.kind}) is kept out of this shot's light by the author`); cov.set(s.id, s.noReachReason); continue; }
+    // Every source has its own coverage row from the light department, author cuts and off sources too (Codex x140).
     if (!cov.has(s.id)) { problems.push(`sourceCoverage is missing ${s.id} (${s.kind})`); continue; }
+    if (s.excludedByAuthor) { if (used.has(s.id)) problems.push(`${s.id} (${s.kind}) is kept out of this shot's light by the author`); cov.set(s.id, s.noReachReason); continue; }
+    if (s.state === 'off' && !cov.get(s.id)) problems.push(`${s.id} (${s.kind}) is off: its noReachReason is "off"`);
+    if (s.state === 'uncertain' && !used.has(s.id) && !cov.get(s.id) && !(rawPlan?.contributions || []).some((c) => String(c?.motivationEmitterId || '') === s.id)) problems.push(`${s.id} (${s.kind}) is uncertain: use it, let it motivate an added light, or give a reason`);
     if (s.state === 'off' && used.has(s.id)) problems.push(`${s.id} (${s.kind}) is off but lights something`);
     if (s.state === 'on' && !used.has(s.id) && !cov.get(s.id)) problems.push(`${s.id} (${s.kind}) is on: give it a contribution or a specific noReachReason`);
   }

@@ -9,7 +9,7 @@ import { writerPrompt } from './shot-map-prompts.js';
 import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
 import { normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak } from './scene-portrait.js';
-import { exactAuthorFacts, buildContract, validateContract, newRequestId } from './astra-contract.js';
+import { exactAuthorFacts, buildContract, validateContract, newRequestId, authorSentences } from './astra-contract.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -351,6 +351,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         const { missing } = exactAuthorFacts(an, typed, Array.isArray(ctx0.tags) ? ctx0.tags : []);
         if (missing.length) throw new ShotMapError(`authorFacts "original" must be copied exactly from the user's text (same language, same words, a contiguous piece); not found: ${missing.slice(0, 4).map((f) => JSON.stringify(clean(f.original, 80))).join(', ')}`);
         if (!an.facts.some((x) => ['subject', 'action'].includes(x.block))) throw new ShotMapError('the subject and action are not the author\'s words');
+        // Nothing the author wrote is left out: every sentence (two words or more) overlaps an author fact (Codex x140).
+        const uncovered = authorSentences(typed).filter((sn) => !an.facts.some((f) => (f.spans || [f.span]).some((sp) => sp && sp.start < sn.end && sp.end > sn.start)));
+        if (uncovered.length) throw new ShotMapError(`authorFacts leave out the author's words: ${uncovered.slice(0, 3).map((sn) => JSON.stringify(clean(sn.text, 70))).join(', ')} — every sentence of the user's text needs a fact`);
         raw = j;
         return an;
       };
@@ -413,6 +416,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // Light, air and colour only (Denis 7.12: no set dressing — nothing is added to the author's scene).
     const c1Norm = (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); pl.sourceCoverage = checkCoverage(j, pl, portrait); pl.contributions = pl.contributions.slice(0, 16); return { ...pl, audit }; };
     const c1Run = (extra = '') => twice('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', c1Norm, [], 6000);
+    // The corrective light plan is one call (the single repair), not another two-call cycle (Codex x140).
+    const c1Once = async (extra) => { const r = await call('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', [], 6000); return { value: c1Norm(strictJson(r.text)) }; };
     let [c1, c3, c4] = await Promise.all([
       dept('C1', async () => (await c1Run()).value),
       dept('C3', async () => (await twice('C3', atmosPrompt(), briefMsg(['grammar']), 'crew-atmosphere', normalizeAtmos, [], 3000)).value),
@@ -451,7 +456,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       if (lost.length) {
         const r0 = Date.now();
         const why = (map.warnings || []).map((w) => w.note).slice(0, 4).join(' ');
-        const again = await c1Run(`\n\nYOUR PREVIOUS PLAN LOST ALL RESULTS OF: ${lost.map((p) => `${p.id} (${p.kind})`).join(', ')}. Why: ${why || 'its targets or paths are not in this shot'}. Give each of them a contribution whose targets and path are things of this shot, or a specific noReachReason.`).catch((error) => { departments.C1 = { state: stateOf(error), reason: clean(error.message, 160) }; fail(`the light department: ${error.message}`); });
+        const again = await c1Once(`\n\nYOUR PREVIOUS PLAN LOST ALL RESULTS OF: ${lost.map((p) => `${p.id} (${p.kind})`).join(', ')}. Why: ${why || 'its targets or paths are not in this shot'}. Give each of them a contribution whose targets and path are things of this shot, or a specific noReachReason.`).catch((error) => { departments.C1 = { state: stateOf(error), reason: clean(error.message, 160) }; fail(`the light department: ${error.message}`); });
         c1 = again.value;
         timings.C1retry = { start: r0 - t0, end: Date.now() - t0 };
         ({ merged, plan, map } = await runD());
@@ -601,8 +606,13 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     let costKnown = true;
     let shotMapFallback = null;
     const addCost = (res) => { if (res?.costUsd == null) costKnown = false; else preCost += res.costUsd; preMs += res?.ms ?? 0; };
-    if (body.look && shotMapApplies({ family: memo.id, kind, direction: dirOk, json, mode: ctx0.mode, text: typed })) {
-      // Crew v3.1 (crew-spec-v3.md): no legacy fallback — a crew failure is a clear error, never an unchecked prompt.
+    // Auto-direct (a cinematic direction on a Seedance video) always runs Astra — with or without a camera look. What
+    // Astra cannot do yet (camera moves, focus pulls, several shots, JSON, other modes) is a clear refusal, never the
+    // old one-pass rewrite in its place (spec step 1, Codex x140).
+    if (dirOk && memo.id === 'seedance' && kind === 'video') {
+      if (!shotMapApplies({ family: memo.id, kind, direction: dirOk, json, mode: ctx0.mode, text: typed })) {
+        throw new AdaptError('Auto-direct does not support camera moves, focus pulls, several shots or this mode yet. Nothing was generated; turn Auto-direct off to send your own prompt.', 424, { shotMap: { status: 'failed', reason: 'unsupported by Astra yet (camera move, focus pull, several shots, JSON or mode)' } });
+      }
       return crewAdapt({ user, body, typed, memo, modelName, ctx, ctx0, tags, images, imagesNote, dirOk });
     }
     let r = await ask();

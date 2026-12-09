@@ -96,6 +96,20 @@ export function locateSpan(text, fact) {
   }
   return { spans, start: spans[0].start, end: spans[spans.length - 1].end, ambiguous };
 }
+// The author's sentences with their offsets (two words or more): every one must be covered by an author fact.
+export function authorSentences(text) {
+  const t = String(text ?? '');
+  const out = [];
+  const re = /[^.!?…\n]+[.!?…]*/gu;
+  let m;
+  while ((m = re.exec(t))) {
+    const raw = m[0];
+    const lead = raw.length - raw.trimStart().length;
+    const body = raw.trim();
+    if ((body.match(/[\p{L}\p{N}]+/gu) || []).length >= 2) out.push({ start: m.index + lead, end: m.index + lead + body.length, text: body });
+  }
+  return out;
+}
 export const spanText = (text, loc) => loc.spans.map((s) => String(text).slice(s.start, s.end)).join(' … ');
 
 // A typed label of a reference, without the studio's "(sent to the model as …)" note.
@@ -387,6 +401,20 @@ export function validateContract(c, { portrait = null } = {}) {
     if (c.lightInventory?.portraitFingerprint !== portrait.fingerprint) hard.push('lightInventory: portrait fingerprint mismatch');
   }
   const objIds = new Set([...(c.stableObjects || []), ...(c.subjects || [])].map((o) => o.id));
+  // Foreign keys of the light graph (Codex x140): every bound contribution exists and survived into the shot; every
+  // target is a thing of the scene; the full physical core equals the portrait's.
+  const contribById = new Map((c.lightInventory?.contributions || []).map((k) => [k.id, k]));
+  for (const s of c.lightInventory?.sources || []) for (const k of s.shots?.['shot:1']?.contributionIds || []) {
+    const kk = contribById.get(k);
+    if (!kk) hard.push(`${s.id}: bound to unknown contribution ${k}`);
+    else if (kk.retained === false) hard.push(`${s.id}: bound to ${k}, which did not survive into the shot`);
+  }
+  if (step2) for (const k of c.lightInventory?.contributions || []) for (const r of k.results || []) if (r.targetEntityId && !objIds.has(r.targetEntityId)) hard.push(`${k.id}: target ${r.targetEntityId} is not a thing of the scene`);
+  if (portrait) {
+    const full = (x) => JSON.stringify([x.id, x.placePosition?.coord ?? x.sceneCoord ?? null, x.physical ? [x.physical.colour, x.physical.hardness, x.physical.size] : [x.colour ?? null, x.hardness ?? null, x.size ?? null], x.renderPolicy, (x.visibleInReference || x.seenIn || []).map((v) => [v.tag, v.refBox, v.observedState])]);
+    const a = portrait.sources.map(full).sort(); const b = (c.lightInventory?.sources || []).map(full).sort();
+    if (JSON.stringify(a) !== JSON.stringify(b)) hard.push('lightInventory: the physical sources differ from the scene portrait');
+  }
   for (const s of c.lightInventory?.sources || []) if (step2 && s.entityId && !objIds.has(s.entityId)) hard.push(`${s.id}: its fixture ${s.entityId} is not an object of the scene`);
   for (const k of c.lightInventory?.contributions || []) {
     unique(k.id, 'contribution'); prov(k, k.id || 'contribution');

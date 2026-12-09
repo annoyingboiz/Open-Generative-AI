@@ -133,7 +133,7 @@ test('x137: "only light" keeps the named sources and keeps the others physically
   assert.equal(win.state, 'on', 'the window keeps its physical state');
   assert.ok(win.excludedByAuthor && /only light/.test(win.noReachReason));
   assert.equal(portraitScene(p).emitters.find((e) => e.id === win.id).state, 'off', 'but it does not light this shot');
-  assert.throws(() => checkCoverage({ contributions: [{ emitterId: win.id }], sourceCoverage: [] }, { contributions: [{ emitterId: win.id }] }, p), /kept out of this shot/);
+  assert.throws(() => checkCoverage({ contributions: [{ emitterId: win.id }], sourceCoverage: p.sources.map((x) => ({ emitterId: x.id, noReachReason: null })) }, { contributions: [{ emitterId: win.id }] }, p), /kept out of this shot/);
   // Display nouns.
   const two = PORTRAIT();
   two.objects.push({ localId: 'pendant2', kind: 'light-fixture', name: 'Ceiling Pendant', evidence: 'reference', refTag: '@image2', refBox: [0.85, 0.05, 0.95, 0.2] });

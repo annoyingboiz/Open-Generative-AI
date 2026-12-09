@@ -68,6 +68,10 @@ class Models2:
         H, W = img.shape[:2]
         m = np.zeros((H, W), bool)
         for _, bx in self.people(pil):
+            # A "person" box over most of the frame is a detector error on a dark or empty picture, never a person to
+            # mask (calibration: whole controls were masked away).
+            if (bx[2] - bx[0]) * (bx[3] - bx[1]) > 0.7 * W * H:
+                continue
             m |= self.mask(pil, bx)
         return m
 

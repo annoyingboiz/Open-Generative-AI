@@ -295,9 +295,9 @@ def controls(ref, rng, cv2):
         x = ref.astype(np.float32)
         q = 0.04
         src = np.float32([[0, 0], [W, 0], [W, H], [0, H]])
-        dst = src + rng.uniform(-q, q, (4, 2)).astype(np.float32) * [W, H]
+        dst = (src + rng.uniform(-q, q, (4, 2)) * [W, H]).astype(np.float32)
         x = cv2.warpPerspective(x, cv2.getPerspectiveTransform(src, dst), (W, H), borderMode=cv2.BORDER_REFLECT)
-        z = rng.uniform(0.90, 1.12); tx, ty = rng.uniform(-0.08, 0.08, 2) * [W, H]
+        z = float(rng.uniform(0.90, 1.12)); tx, ty = (rng.uniform(-0.08, 0.08, 2) * [W, H]).tolist()
         A = cv2.getRotationMatrix2D((W / 2, H / 2), 0, z); A[:, 2] += [tx, ty]
         x = cv2.warpAffine(x, A, (W, H), borderMode=cv2.BORDER_REFLECT)
         if k % 3 == 0:   # mild quadrant parallax

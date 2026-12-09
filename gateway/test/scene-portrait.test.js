@@ -316,3 +316,31 @@ test('x151: an author-named fixture with an uncertain source still counts for am
     assert.throws(() => norm(bad, `${TYPED} ${q}.`), /say/, q);
   }
 });
+
+test('Codex x171: a source position needs evidence — a guessed side is dropped to its height; a sighting or side words keep it', () => {
+  const typed = 'A kitchen at night: the woman from @image1 talks. The ceiling lamp is the only light.';
+  const raw = (lamp = {}) => ({
+    version: PORTRAIT().version,
+    place: { objectLocalId: 'o1', insideOutside: 'interior', scale: 'medium room' },
+    objects: [
+      { localId: 'o1', kind: 'architecture', name: 'the kitchen', evidence: 'author', authorQuote: 'kitchen', sceneCoord: { bearing: 'centre', radius: 'contact', elevation: 'level' } },
+      { localId: 'o2', kind: 'person', name: 'the woman', evidence: 'author', authorQuote: 'the woman', refTag: '@image1' },
+      { localId: 'o3', kind: 'light-fixture', name: 'the ceiling lamp', evidence: 'author', authorQuote: 'The ceiling lamp', anchor: { relation: 'on', objectLocalId: 'o1', words: 'on the kitchen ceiling' }, sceneCoord: { bearing: 'axis-forward', radius: 'mid', elevation: 'overhead' }, ...(lamp.obj || {}) },
+    ],
+    sources: [{ localId: 's1', kind: 'ceiling lamp', objectLocalId: 'o3', state: 'on', stateEvidence: 'author', authorQuote: 'The ceiling lamp is the only light', sceneCoord: { bearing: 'axis-forward', radius: 'mid', elevation: 'overhead' }, family: 'unknown', ...(lamp.src || {}) }],
+    authorExclusive: { quote: lamp.excl || 'The ceiling lamp is the only light', sourceLocalIds: ['s1'] },
+  });
+  const n = (r, t = typed) => normalizePortrait(r, { typed: t, tags: [{ tag: 'image1' }] });
+  const a = n(raw());
+  assert.deepEqual(a.sources[0].sceneCoord, { bearing: null, radius: null, elevation: 'overhead' });
+  assert.equal(a.sources[0].positionEvidence, 'height-only');
+  assert.equal(a.objects.find((o) => o.name === 'the ceiling lamp').sceneCoord.bearing, null, 'its fixture too');
+  // Every guessed side gives the same portrait.
+  const b = n(raw({ src: { sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'overhead' } }, obj: { sceneCoord: { bearing: 'back-right', radius: 'far', elevation: 'overhead' } } }));
+  assert.equal(a.fingerprint, b.fingerprint);
+  // The author's side words keep it.
+  const t2 = 'A kitchen at night: the woman from @image1 talks. The ceiling lamp behind her is the only light.';
+  const c = n(raw({ src: { authorQuote: 'The ceiling lamp behind her is the only light' }, excl: 'The ceiling lamp behind her is the only light' }), t2);
+  assert.equal(c.sources[0].sceneCoord.bearing, 'axis-forward');
+  assert.equal(c.sources[0].positionEvidence, 'side');
+});

@@ -121,6 +121,14 @@ const nounsOf = (x) => { const c = canonicalKind(x.kind, x.cls || x.sourceClass)
 // for objects that language check belongs to step 3 (reference and author authority).
 // A usable place: a position needs a bearing and a distance; an incoming direction needs a bearing.
 const placed = (c, mode) => Boolean(c && c.bearing && (mode === 'incoming-direction' || c.radius));
+// A horizontal position (bearing, distance) is a fact only with evidence (Gate 1c E, Codex x171): a sighting on a
+// picture, or words of the author (or of an anchor) that say a side or a direction. "On the ceiling" says a height only.
+// Without it only the height stays and the light is said by its height ("from above") — never a guessed side.
+const SIDE_WORDS = /\b(?:left|right|behind|front|beside|next to|opposite|across|facing|in the corner|far end|back of|side of)\b|слева|справа|сзади|позади|за (?:ней|ним|спиной)|перед|напротив|рядом|в углу/i;
+// "Near / by / at the window" places it only as well as that other thing is placed (Codex x171).
+const NEAR_WORDS = /\b(?:near|by the|at the|over the|above the|under the)\b|возле|у окна|у двери|над столом/i;
+const sidedBy = (...texts) => texts.some((t) => SIDE_WORDS.test(String(t || '')));
+const heightOnly = (c) => (c ? { bearing: null, radius: null, elevation: c.elevation || null } : null);
 const SKYWORDS = { sky: (q) => /\bsk(?:y|ies)\b/i.test(q) || tokens(q).some((w) => /^неб(?:о|а|е|у|ом|еса)$/.test(w)), sun: (q) => /\bsun(?:light|shine|ny|lit)?\b/i.test(q) || tokens(q).some((w) => /^солн(?:ц|ечн)/.test(w)) };
 // Words, Unicode-aware. Generic nouns (a lamp, a light — any language listed) never name one thing by themselves:
 // they are kept out of name matching and checked for ambiguity instead (Codex x144, x145).
@@ -245,7 +253,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
       if (v?.refBox != null && !box(v.refBox)) throw new ShotMapError(`portrait: source ${localId} has an invalid sighting box`);
       return { tag: tagOk(v?.tag), refBox: box(v?.refBox), observedState: pick(v?.observedState, ['on', 'off'], null) };
     }).filter((v) => v.tag).sort((a, b) => a.tag.localeCompare(b.tag) || centre(a.refBox)[0] - centre(b.refBox)[0]);
-    const rec = { localId, kind: str(s?.kind, 40) || 'light', objectId, objectLocalId, coordMode: s?.coordMode === 'incoming-direction' ? 'incoming-direction' : 'position', sceneCoord: coord(s?.sceneCoord),
+    const rec = { localId, kind: str(s?.kind, 40) || 'light', objectId, objectLocalId, coordMode: s?.coordMode === 'incoming-direction' ? 'incoming-direction' : 'position', sceneCoord: s?.sceneCoord && typeof s.sceneCoord === 'object' ? { ...coord(s.sceneCoord), elevation: pick(s.sceneCoord.elevation, ELEVATIONS, null) } : null,
       anchor: s?.anchor && typeof s.anchor === 'object' ? { relation: str(s.anchor.relation, 30) || null, objectLocalId: str(s.anchor.objectLocalId, 40) || null, words: str(s.anchor.words, 80) || null } : null,
       seenIn, colour: str(s?.colour, 40) || null, hardness: null, family: pick(s?.family, FAMILY_KEYS, 'unknown'), apertureSize: pick(s?.apertureSize, SIZES, null), size: pick(s?.size, SIZES, 'small'), authorQuote: str(s?.authorQuote, 200) || null };
     if (rec.anchor?.objectLocalId) { rec.anchor.objectId = objId.get(rec.anchor.objectLocalId) || null; if (!rec.anchor.objectId) throw new ShotMapError(`portrait: source ${localId} is anchored to an unknown object`); }
@@ -254,14 +262,28 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     if (evidence === 'inferred' || state === 'uncertain') { evidence = 'inferred'; state = 'uncertain'; rec.seenIn = []; rec.objectId = null; rec.anchor = rec.anchor ? { ...rec.anchor } : null; }
     if (evidence === 'author') rec.stateSpan = authorSpan(typed, rec.authorQuote, `source ${localId}`);
     if (evidence === 'author' && !quoteNamesSource(rec.authorQuote, { kind: rec.kind, sourceClass: sourceClass(rec.kind) }, objects.find((o) => o.localId === objectLocalId))) rec.genericClaim = true;
+    // A horizontal position needs evidence (Codex x171): the source's own sighting or side words, or those of its fixture
+    // object. The sun and the sky keep their incoming direction (their own rules decide it).
+    const fixture = objects.find((o) => o.localId === objectLocalId);
+    const placedObj = (id) => { const o = objects.find((x) => x.id === id); return Boolean(o && o.kind !== 'architecture' && (o.refBox || sidedBy(o.authorQuote, o.anchor?.words))); };
+    const nearPlaced = (a, ...t) => Boolean(a?.objectId && placedObj(a.objectId) && t.some((x) => NEAR_WORDS.test(String(x || ''))));
+    const sided = rec.seenIn.some((v) => v.refBox) || sidedBy(rec.authorQuote, rec.anchor?.words) || nearPlaced(rec.anchor, rec.anchor?.words, rec.authorQuote)
+      || Boolean(fixture && (fixture.refBox || sidedBy(fixture.authorQuote, fixture.anchor?.words) || nearPlaced(fixture.anchor, fixture.anchor?.words, fixture.authorQuote)));
+    rec.positionEvidence = rec.coordMode === 'incoming-direction' ? 'direction' : sided ? 'side' : 'height-only';
+    if (rec.positionEvidence === 'height-only') {
+      rec.sceneCoord = heightOnly(rec.sceneCoord);
+      if (fixture && fixture.kind === 'light-fixture' && !fixture.refBox && !sidedBy(fixture.authorQuote, fixture.anchor?.words)) { fixture.sceneCoord = heightOnly(fixture.sceneCoord); fixture.positionEvidence = 'height-only'; }
+    }
     // A known source is placed (Codex x143): every sighting has its box, and the source has a place coordinate, an
-    // anchor, or a fixture that has one — else it is not known enough to be the picture's or the author's.
+    // anchor, or a fixture that has one — else it is not known enough to be the picture's or the author's. A known
+    // height with no side is a place too (Codex x171): asking for more made the portrait guess a side.
     if (evidence !== 'inferred') {
       if (rec.seenIn.some((v) => !v.refBox)) throw new ShotMapError(`portrait: source ${localId} has a sighting without its refBox`);
-      const obj = objects.find((o) => o.localId === objectLocalId);
-      const at = (o) => Boolean(o && (placed(o.sceneCoord, 'position') || o.refBox));
+      const obj = fixture;
+      const at = (o) => Boolean(o && (placed(o.sceneCoord, 'position') || o.refBox || o.positionEvidence === 'height-only'));
       const anchored = (a) => Boolean(a?.relation && a.objectId && at(objects.find((x) => x.id === a.objectId)));
-      if (!placed(rec.sceneCoord, rec.coordMode) && !anchored(rec.anchor) && !(obj && (at(obj) || anchored(obj.anchor)))) throw new ShotMapError(`portrait: source ${localId} (${rec.kind}) has no place: give its sceneCoord, an anchor, or its fixture object with a place`);
+      const knownHeight = rec.positionEvidence === 'height-only' && Boolean(rec.sceneCoord?.elevation || rec.anchor?.relation);
+      if (!placed(rec.sceneCoord, rec.coordMode) && !knownHeight && !anchored(rec.anchor) && !(obj && (at(obj) || anchored(obj.anchor)))) throw new ShotMapError(`portrait: source ${localId} (${rec.kind}) has no place: give its sceneCoord, an anchor, or its fixture object with a place`);
     }
     if (evidence === 'reference') {
       if (!rec.seenIn.some((v) => v.observedState)) throw new ShotMapError(`portrait: source ${localId} has a reference-observed state but no reference sighting with that state`);

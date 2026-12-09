@@ -83,7 +83,7 @@ test('R180: the camera turned around — the window moves to frame right, out of
   const a = cafe();
   a.shot.camera.coord = { bearing: 'axis-forward', radius: 'mid', elevation: 'level' };
   const r = run(a);
-  assert.match(frameDirection({ bearing: 'axis-left', elevation: 'level' }, a.shot.camera.coord).words, /frame right/);
+  assert.match(frameDirection({ bearing: 'axis-left', radius: 'mid', elevation: 'level' }, a.shot.camera.coord).words, /frame right/);
   assert.equal(item(r, 'pendant').state, 'offFrame', 'outside the field of view by geometry');
   assert.ok(r.warnings.some((w) => w.id === 'rim-c1'), 'a rim from a front light is dropped');
 });
@@ -336,4 +336,15 @@ test('Gate 1b E: the place itself stays a wash even when it is required (never o
   placeAsWash(v3, c3, r2);
   assert.deepEqual(v3.layers.map((l) => [l.names, !!l.byColour]), [[['the exit sign'], false], [['the wall shelves'], true]]);
   assert.deepEqual(c3.layerNames, ['the exit sign'], 'the sign is now checked by its own name');
+});
+
+test('Codex x171: a position without its distance says the height only; a direct light keeps its own source direction', () => {
+  const cam = { bearing: 'axis-back', radius: 'near', elevation: 'level' };
+  assert.equal(frameDirection({ bearing: 'axis-forward', radius: null, elevation: 'overhead' }, cam).words, 'from above');
+  assert.match(frameDirection({ bearing: 'axis-forward', radius: 'mid', elevation: 'overhead' }, cam).words, /behind/);
+  assert.match(frameDirection({ bearing: 'axis-forward', radius: null, elevation: 'high' }, cam, { mode: 'incoming-direction' }).words, /behind/, 'the sun keeps its incoming direction');
+  // A department's own direction does not move a real source.
+  const r = run(cafe(), planOf({ contributions: [{ id: 'k', kind: 'direct', role: 'key', emitterId: 'lamp', sceneDirection: { bearing: 'axis-back', radius: 'near', elevation: 'level' }, targetResults: [{ entityId: 'woman', surfaceId: 'face', effect: 'Warm light on her cheek.' }] }] }));
+  const k = r.writerView.lightingResults.find((l) => l.results.some((x) => /cheek/.test(x)));
+  assert.ok(k && !/front/.test(k.direction), k?.direction);
 });

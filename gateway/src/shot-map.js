@@ -251,7 +251,9 @@ const viewOf = (camCoord, subjPos) => { const c = camPos(camCoord); const v = [s
 // Where the light comes from on the subject, in frame words: the angle between the view and subject → source.
 export function frameDirection(sourceCoord, camCoord, { subject = null, mode = 'position' } = {}) {
   const sp = subject ? scenePos(subject) : [0, 0];
-  if (!sourceCoord?.bearing || sourceCoord.bearing === 'centre') return { words: ['overhead', 'sky', 'high'].includes(sourceCoord?.elevation) ? 'from above' : null, rel: null };
+  // A position without its distance is not a position (Codex x171: a null radius became "mid" and a guessed side): the
+  // light is said by its height only.
+  if (!sourceCoord?.bearing || sourceCoord.bearing === 'centre' || (mode !== 'incoming-direction' && !sourceCoord.radius)) return { words: ['overhead', 'sky', 'high'].includes(sourceCoord?.elevation) ? 'from above' : null, rel: null };
   const L = (() => { const q = scenePos(sourceCoord, mode); return [q[0] - sp[0], q[1] - sp[1]]; })();
   if (Math.hypot(...L) < 1e-6) return { words: null, rel: null };
   const r = wrap(angleOf(L) - angleOf(viewOf(camCoord, sp)));
@@ -482,7 +484,9 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     if (c.kind === 'subtractive' && onlyLight && !c.targetResults.length) { drop('nothing to darken'); continue; }
     const src = em || mot;
     // An added light repeats its source: its direction and colour (Codex x105).
-    const dirCoord = c.kind === 'creative-unseen' && mot ? mot.sceneCoord : (c.sceneDirection || src?.sceneCoord || null);
+    // A direct light or a reflection comes from its own source: the department's own direction never moves a real
+    // source (Codex x171).
+    const dirCoord = c.kind === 'creative-unseen' && mot ? mot.sceneCoord : ['direct', 'specular'].includes(c.kind) && em ? em.sceneCoord : (c.sceneDirection || src?.sceneCoord || null);
     const fd = frameDirection(dirCoord, camCoord, { subject: framed.sceneCoord, mode: src?.coordMode || 'position' });
     if (c.kind === 'creative-unseen' && mot && !c.colour) c.colour = mot.colour;
     // A rim or edge needs light from behind; a front light cannot make one (R180, Codex x105).

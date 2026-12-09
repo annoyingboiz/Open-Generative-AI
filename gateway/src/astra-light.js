@@ -34,9 +34,12 @@ const ELEV_M = { below: -0.6, low: -0.2, level: 0, high: 1.0, overhead: 1.4, sky
 // Where a source is: its own coordinate, else its fixture object's, else the object it is anchored to (P1 allows all
 // three — Codex x160). Unknown → null (never a guessed distance).
 export function sourceCoordOf(source, portrait = null) {
-  if (source?.sceneCoord?.bearing) return source.sceneCoord;
+  // Only a complete position counts (Codex x171): a bearing without a distance is unknown, never "mid".
+  const full = (c) => Boolean(c?.bearing && (source?.coordMode === 'incoming-direction' || c.radius));
+  if (source?.positionEvidence === 'height-only') return null;
+  if (full(source?.sceneCoord)) return source.sceneCoord;
   const obj = (id) => (portrait?.objects || []).find((o) => o.id === id);
-  return obj(source?.objectId)?.sceneCoord?.bearing ? obj(source.objectId).sceneCoord : obj(source?.anchor?.objectId)?.sceneCoord?.bearing ? obj(source.anchor.objectId).sceneCoord : null;
+  return full(obj(source?.objectId)?.sceneCoord) ? obj(source.objectId).sceneCoord : full(obj(source?.anchor?.objectId)?.sceneCoord) ? obj(source.anchor.objectId).sceneCoord : null;
 }
 // Distance (metres) from a source to the subject: the central estimate d and its ±50 % band; null when unknown.
 export function distanceToSubject(source, subjectCoord, coord = source?.sceneCoord) {

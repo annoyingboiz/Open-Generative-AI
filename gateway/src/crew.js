@@ -321,6 +321,12 @@ export function mergeCrew(analysis, director, brief, { atmos = null, colour = nu
 // The writer view and the checks gain the crew's results (spec §4.9, §5).
 export function finishMap(map, merged, director, analysis, { exposure = null } = {}) {
   const v = map.writerView;
+  // A night plan that replaces the place's layer is known before the crew lines are filtered, so the place said only by
+  // its light is a hidden name for them too (Codex x169). lightPlan is pure; it is computed again below with the result.
+  const F0 = map.debug?.F || 0;
+  const lightsBehind0 = (map.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F0 && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
+  const authorLight0 = (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ');
+  if (lightPlan(v, analysis, { lightsBehind: lightsBehind0, authorText: authorLight0 })?.replacesLayer) placeAsWash(v, map.check, analysis);
   // A crew line that names a thing out of frame, or a thing of a layer said only by its colours, is not passed on:
   // the first is a hard error in the check, the second breaks the byColour rule (8.12).
   // Whole words only ("door" is not in "outdoor"); no atmosphere word unless the atmosphere was kept (Codex x116).
@@ -421,10 +427,18 @@ export function placeAsWash(v, check, analysis) {
   const name = ent?.name || ent?.names?.[0] || null;
   if (!name) return false;
   let changed = false;
+  const out = []; const keep = [];
   for (const l of v.layers || []) {
-    if (!l.byColour && (l.names || []).includes(name)) { l.byColour = true; l.part = name; changed = true; }
+    if (l.byColour || !(l.names || []).includes(name)) { out.push(l); continue; }
+    changed = true;
+    // A layer merged with other things keeps them (Codex x169: a required sign at the same depth is not lost); the place
+    // goes to a wash layer of its own.
+    const rest = l.names.filter((n) => n !== name);
+    if (rest.length) { out.push({ ...l, names: rest }); if (l.names[0] === name) keep.push(rest[0]); }
+    out.push({ names: [name], where: 'behind the focus', looks: l.looks, byColour: true, part: name });
   }
-  if (changed && check?.layerNames) check.layerNames = check.layerNames.filter((n) => n !== name);
+  if (changed) v.layers = out;
+  if (changed && check?.layerNames) check.layerNames = [...check.layerNames.filter((n) => n !== name), ...keep.filter((n) => !check.layerNames.includes(n))];
   return changed;
 }
 export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } = {}) {

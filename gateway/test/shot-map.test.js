@@ -327,6 +327,13 @@ test('Gate 1b E: the place itself stays a wash even when it is required (never o
   assert.ok(l2 && !l2.byColour, 'left readable by the shot map');
   assert.ok(m2.check.layerNames.includes('the wall shelves'));
   assert.equal(placeAsWash(m2.writerView, m2.check, r2), true);
-  assert.equal(l2.byColour, true);
+  const w2 = m2.writerView.layers.find((l) => l.names.includes('the wall shelves'));
+  assert.deepEqual([w2.byColour, w2.names], [true, ['the wall shelves']]);
   assert.ok(!m2.check.layerNames.includes('the wall shelves'), 'no longer required by name');
+  // Merged with another required thing: that thing keeps its own layer (Codex x169).
+  const v3 = { layers: [{ names: ['the wall shelves', 'the exit sign'], where: 'at the focus', looks: 'clearly readable' }] };
+  const c3 = { layerNames: ['the wall shelves'] };
+  placeAsWash(v3, c3, r2);
+  assert.deepEqual(v3.layers.map((l) => [l.names, !!l.byColour]), [[['the exit sign'], false], [['the wall shelves'], true]]);
+  assert.deepEqual(c3.layerNames, ['the exit sign'], 'the sign is now checked by its own name');
 });

@@ -38,7 +38,7 @@ details summary{cursor:pointer;color:var(--muted)}pre{white-space:pre-wrap;word-
 <div class="card"><h2>Clips</h2><div id="clips" class="muted">None yet.</div></div>
 </div></div>
 <script>
-const id = ${JSON.stringify(String(id))};
+const id = ${JSON.stringify(String(id)).replace(/</g, '\\u003c')};
 const e = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cls = (o) => /^code:/.test(o) ? 'o-code' : o === 'author' ? 'o-author' : /^(B|C1|C3|C4)$/.test(o) ? 'o-' + o : /^D/.test(o) ? 'o-D' : 'o-own';
 const pass = (t, name) => (t.passes || []).find((p) => p.pass === name)?.output || null;
@@ -47,7 +47,7 @@ fetch('/dz/api/astra/traces/' + encodeURIComponent(id), { credentials: 'same-ori
   document.getElementById('meta').innerHTML = e(t.runId) + ' · <b class="' + (t.status === 'resolved' ? 'ok' : 'bad') + '">' + e(t.status) + '</b> · ' + new Date(t.createdAt).toLocaleString() +
     '<br>' + Object.entries(d).map(([k, v]) => k + ': <span class="' + (v.state === 'ok' ? 'ok' : 'bad') + '">' + e(v.state) + '</span>').join(' · ') +
     (t.failure ? '<br><span class="bad">' + e(t.failure.message) + '</span>' : '') +
-    (t.coverage ? '<br>' + t.coverage.linked + ' of ' + t.coverage.sentences + ' sentences traced to a field; ' + t.coverage.writerOwn + ' are the writer\\'s own words' : '');
+    (t.coverage ? '<br>' + t.coverage.linked + ' of ' + t.coverage.sentences + ' sentences traced to a field (' + (t.coverage.firm ?? t.coverage.linked) + ' firm, ' + (t.coverage.candidates ?? 0) + ' only candidates); ' + t.coverage.writerOwn + ' are the writer\\'s own words. Found by matching words, not yet the writer\\'s own map.' : '');
   const text = t.prompt?.reviewed || '';
   const portrait = pass(t, 'P1:output'); const c1 = pass(t, 'D:output')?.c1Final || pass(t, 'C1:output'); const B = pass(t, 'B:output'); const C4 = pass(t, 'C4:output'); const D = pass(t, 'D:output');
   const srcById = new Map((portrait?.sources || []).map((s) => [s.id, s]));
@@ -60,7 +60,7 @@ fetch('/dz/api/astra/traces/' + encodeURIComponent(id), { credentials: 'same-ori
     const el = ev.target.closest('.s'); if (!el) return;
     document.querySelectorAll('.s.on').forEach((x) => x.classList.remove('on')); el.classList.add('on');
     const s = t.sentences[Number(el.dataset.i)];
-    let h = '<div class="mono">' + e(s.id) + ' · ' + e(s.method) + ' · rendered by ' + e(s.renderedBy) + '</div><p>' + e(s.text) + '</p>';
+    let h = '<div class="mono">' + e(s.id) + ' · ' + e(s.method) + (s.authoritative === false && s.method !== 'writer-own' ? ' (candidate only)' : '') + ' · rendered by ' + e(s.renderedBy) + '</div><p>' + e(s.text) + '</p>';
     if (!s.sources.length) h += '<p class="bad">No field of the writer view matches: these are the writer\\'s own words.</p>';
     for (const src of s.sources) {
       h += '<div class="card" style="margin:8px 0;padding:10px"><b>' + e(src.owner) + '</b> <span class="pill">' + e(src.score) + '</span><div class="muted">' + e(src.rule) + '</div><div class="mono">' + e(src.path) + '</div>';
@@ -88,7 +88,7 @@ fetch('/dz/api/astra/traces/' + encodeURIComponent(id), { credentials: 'same-ori
   for (const p of t.passes || []) P += '<tr><td>' + e(p.pass) + '</td><td>' + e(p.call || '') + '</td><td class="' + (/ok/.test(p.status) ? 'ok' : 'bad') + '">' + e(p.status) + '</td><td>' + e(p.ms ?? '') + '</td><td>' + e(p.error || p.reason || '') + (p.output ? ' <details><summary>output</summary><pre>' + e(JSON.stringify(p.output, null, 1)) + '</pre></details>' : '') + '</td></tr>';
   document.getElementById('passes').innerHTML = P + '</table>';
   const links = t.links || [];
-  if (links.length) document.getElementById('clips').innerHTML = links.map((l) => '<div class="mono">' + e(l.generationId) + '</div>' + (l.sendAdded.length ? '<div class="muted">Added at send time (look): ' + l.sendAdded.map((x) => '“' + e(x.text) + '”').join(' ') + '</div>' : '')).join('<br>');
+  if (links.length) document.getElementById('clips').innerHTML = links.map((l) => '<div class="mono">' + e(l.generationId) + '</div>' + (l.sendAdded.length ? '<div class="muted">Added at send time (look): ' + l.sendAdded.map((x) => '“' + e(x.text) + '”').join(' ') + '</div>' : '') + (l.edits && l.edits.edited ? '<div class="bad">The sent prompt differs from the reviewed one. Removed or changed: ' + l.edits.removed.map((x) => '“' + e(x.text) + '”').join(' ') + (l.edits.added.length ? ' · added: ' + l.edits.added.map((x) => '“' + e(x) + '”').join(' ') : '') + '</div>' : '')).join('<br>');
 }).catch((code) => { document.getElementById('meta').textContent = code === 404 ? 'No such trace.' : 'Could not load the trace (' + code + ').'; });
 </script></body></html>`;
 }

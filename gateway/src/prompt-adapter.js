@@ -237,9 +237,20 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
   }
   // A — one survey per picture, all at once, cached per user, picture, role and model. The cached survey carries no
   // tag (the same picture may be @image2 today and @place tomorrow); every hit is checked again before use.
-  async function surveyOne(user, pic, { llmId, deadline }) {
+  async function surveyOne(user, pic, { llmId, deadline, trace = null }) {
     const make = async () => {
-      const call = (note = '') => llm.chat(user, { model: llmId || undefined, system: surveyPrompt({ role: pic.role }), prompt: `Survey this picture. Return the JSON.${note}`, images: [pic.url], purpose: 'crew-survey', maxTokens: 6000, temperature: 0.1, deadline });
+      // Every survey call is in the trace too (Codex x155): the picture by its tag, never its address.
+      const call = async (note = '') => {
+        const c0 = Date.now();
+        try {
+          const r = await llm.chat(user, { model: llmId || undefined, system: surveyPrompt({ role: pic.role }), prompt: `Survey this picture. Return the JSON.${note}`, images: [pic.url], purpose: 'crew-survey', maxTokens: 6000, temperature: 0.1, deadline });
+          trace?.passes.push({ pass: 'A', call: 'crew-survey', tag: pic.tag, status: note ? 'ok (after a refusal)' : 'ok', model: llmId || null, ms: Date.now() - c0 });
+          return r;
+        } catch (error) {
+          trace?.passes.push({ pass: 'A', call: 'crew-survey', tag: pic.tag, status: 'error', model: llmId || null, ms: Date.now() - c0, error: clean(error.message, 200) });
+          throw error;
+        }
+      };
       let r = await call();
       try { return normalizeSurvey(strictJson(r.text), { role: pic.role }); } catch (error) {
         if (!(error instanceof ShotMapError) && !(error instanceof SyntaxError)) throw error;
@@ -281,9 +292,14 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         if (!/answer was cut off/i.test(String(error?.message || '')) || (deadline && deadline - Date.now() < 60_000)) throw error;
         log?.warn?.(`crew ${node}: connection cut, one more try`);
         const c1t = Date.now();
-        const r = await once();
-        trace.passes.push({ pass: node, call: purpose, status: 'ok (second try)', ms: Date.now() - c1t });
-        return r;
+        try {
+          const r = await once();
+          trace.passes.push({ pass: node, call: purpose, status: 'ok (second try)', ms: Date.now() - c1t });
+          return r;
+        } catch (again) {
+          trace.passes.push({ pass: node, call: purpose, status: 'error (second try)', ms: Date.now() - c1t, error: clean(again.message, 200) });
+          throw again;
+        }
       }
     };
     // One deliberate retry for a refused answer (schema), with the same pictures; a provider error after sending is
@@ -335,7 +351,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // reads the pictures itself in one pass (crewSurveys=true brings the survey step back).
     if (pics.length && crewSurveys) {
       const a = Date.now();
-      surveys = await Promise.all(pics.map((p) => surveyOne(user, p, { llmId: modelFor('A', body) || resolvedLlm, deadline }).then((r) => ({ ...p, survey: r.value, cached: r.cached }), (e) => { log?.warn?.(`crew survey ${p.tag}: ${e.message}`); return { ...p, survey: null }; })));
+      surveys = await Promise.all(pics.map((p) => surveyOne(user, p, { llmId: modelFor('A', body) || resolvedLlm, deadline, trace }).then((r) => ({ ...p, survey: r.value, cached: r.cached }), (e) => { log?.warn?.(`crew survey ${p.tag}: ${e.message}`); return { ...p, survey: null }; })));
       mark('A', a);
       timings.A.cached = surveys.filter((x) => x.cached).length;
     }
@@ -606,10 +622,15 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
   }
 
   // Every Auto-direct run keeps its trace — resolved or failed — when a trace store is given (Denis 9.12).
-  async function crewAdapt(args) {
+  async function crewAdapt(args, gates = null) {
     const trace = createTrace({ requestId: newRequestId(), userText: args.typed, direction: args.dirOk, model: args.body?.model?.family || null, look: cleanLook(args.body?.look), panelLook: cleanLook(args.body?.panelLook), context: { mode: args.ctx0?.mode || null, tags: (Array.isArray(args.ctx0?.tags) ? args.ctx0.tags : []).map((t) => ({ tag: t?.tag, role: t?.role || null })), imageLabels: args.ctx0?.imageLabels || null } });
     const save = () => { try { traces?.save(args.user.id, trace); } catch (error) { log?.warn?.(`astra trace: ${error.message}`); } };
+    // Written at the start and after every pass (Codex x155): a restart mid-run still leaves what was done. A storage
+    // error never fails a run.
+    Object.defineProperty(trace, 'checkpoint', { value: save, enumerable: false });
+    save();
     try {
+      gates?.();
       const out = await crewAdaptInner(args, trace);
       save();
       return out;
@@ -688,28 +709,30 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // Astra cannot do yet (camera moves, focus pulls, several shots, JSON, other modes) is a clear refusal, never the
     // old one-pass rewrite in its place (spec step 1, Codex x140).
     if (dirOk && memo.id === 'seedance' && kind === 'video') {
-      // A camera move chosen in the studio panel counts like one in the text (Codex x142): it would be added at
-      // generation after Astra planned a still shot.
-      const panel = cleanLook(body.panelLook) || cleanLook(body.look);
-      const panelMove = String(body.move || panel?.move || '').trim();
-      // A camera body that moves by itself (a handheld phone) is a camera move too: its motion is added at generation.
-      const bodyMotion = panel?.on !== false && CAMERAS.find((c) => c.id === panel?.camera)?.behaviour;
-      if (bodyMotion) throw new AdaptError('Auto-direct does not support a handheld camera yet. Nothing was generated; turn Auto-direct off or choose another camera.', 424, { shotMap: { status: 'failed', reason: 'unsupported by Astra yet (a camera that moves by itself)' } });
-      if (panelMove && panelMove !== 'static') throw new AdaptError('Auto-direct does not support camera moves yet. Nothing was generated; turn Auto-direct off or set the camera to static.', 424, { shotMap: { status: 'failed', reason: 'unsupported by Astra yet (camera move from the panel)' } });
-      if (!shotMapApplies({ family: memo.id, kind, direction: dirOk, json, mode: ctx0.mode, text: typed })) {
-        throw new AdaptError('Auto-direct does not support camera moves, focus pulls, several shots or this mode yet. Nothing was generated; turn Auto-direct off to send your own prompt.', 424, { shotMap: { status: 'failed', reason: 'unsupported by Astra yet (camera move, focus pull, several shots, JSON or mode)' } });
-      }
-      // The portrait must see the attached pictures (Codex x144): a text model that cannot, or a model list that is
-      // not known yet, is a clear refusal — never a portrait from names only.
-      const total = Number(ctx0.referencePictures) || 0;
-      const labels = Array.isArray(ctx0.imageLabels) ? ctx0.imageLabels : null;
-      // Every attached picture names its tag, once, and the tag is one of the request's tags (Codex x146, x147).
-      const known = new Set((Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => `@${String(t?.tag || '').replace(/^@/, '')}`.toLowerCase()));
-      const norm = (labels || []).map((x) => `@${String(x || '').replace(/^@/, '')}`.toLowerCase());
-      if (wanted.length && (!labels || labels.length !== wanted.length || new Set(norm).size !== norm.length || norm.some((x) => !/^@[a-z][a-z0-9_]*$/.test(x) || !known.has(x)))) throw new AdaptError('Auto-direct got reference labels that do not match the attached pictures one to one. Nothing was generated; try again.', 424, { shotMap: { status: 'failed', reason: 'reference labels and pictures differ' } });
-      if (total > wanted.length) throw new AdaptError(`Auto-direct reads at most ${MAX_REF_IMAGES} reference pictures; ${total} are attached. Nothing was generated; remove some or turn Auto-direct off.`, 424, { shotMap: { status: 'failed', reason: 'more reference pictures than Astra reads' } });
-      if (wanted.length && !images.length) throw new AdaptError(`Auto-direct needs a text model that sees pictures for the attached references (${imagesNote || 'the pictures were not sent'}). Nothing was generated; choose such a model or try again.`, 424, { shotMap: { status: 'failed', reason: 'the reference pictures could not be sent to the portrait' } });
-      return crewAdapt({ user, body, typed, memo, modelName, ctx, ctx0, tags, images, imagesNote, dirOk });
+      // The checks run inside the traced run, so a refusal keeps its trace too (Codex x155).
+      return crewAdapt({ user, body, typed, memo, modelName, ctx, ctx0, tags, images, imagesNote, dirOk }, () => {
+        // A camera move chosen in the studio panel counts like one in the text (Codex x142): it would be added at
+        // generation after Astra planned a still shot.
+        const panel = cleanLook(body.panelLook) || cleanLook(body.look);
+        const panelMove = String(body.move || panel?.move || '').trim();
+        // A camera body that moves by itself (a handheld phone) is a camera move too: its motion is added at generation.
+        const bodyMotion = panel?.on !== false && CAMERAS.find((c) => c.id === panel?.camera)?.behaviour;
+        if (bodyMotion) throw new AdaptError('Auto-direct does not support a handheld camera yet. Nothing was generated; turn Auto-direct off or choose another camera.', 424, { shotMap: { status: 'failed', reason: 'unsupported by Astra yet (a camera that moves by itself)' } });
+        if (panelMove && panelMove !== 'static') throw new AdaptError('Auto-direct does not support camera moves yet. Nothing was generated; turn Auto-direct off or set the camera to static.', 424, { shotMap: { status: 'failed', reason: 'unsupported by Astra yet (camera move from the panel)' } });
+        if (!shotMapApplies({ family: memo.id, kind, direction: dirOk, json, mode: ctx0.mode, text: typed })) {
+          throw new AdaptError('Auto-direct does not support camera moves, focus pulls, several shots or this mode yet. Nothing was generated; turn Auto-direct off to send your own prompt.', 424, { shotMap: { status: 'failed', reason: 'unsupported by Astra yet (camera move, focus pull, several shots, JSON or mode)' } });
+        }
+        // The portrait must see the attached pictures (Codex x144): a text model that cannot, or a model list that is
+        // not known yet, is a clear refusal — never a portrait from names only.
+        const total = Number(ctx0.referencePictures) || 0;
+        const labels = Array.isArray(ctx0.imageLabels) ? ctx0.imageLabels : null;
+        // Every attached picture names its tag, once, and the tag is one of the request's tags (Codex x146, x147).
+        const known = new Set((Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => `@${String(t?.tag || '').replace(/^@/, '')}`.toLowerCase()));
+        const norm = (labels || []).map((x) => `@${String(x || '').replace(/^@/, '')}`.toLowerCase());
+        if (wanted.length && (!labels || labels.length !== wanted.length || new Set(norm).size !== norm.length || norm.some((x) => !/^@[a-z][a-z0-9_]*$/.test(x) || !known.has(x)))) throw new AdaptError('Auto-direct got reference labels that do not match the attached pictures one to one. Nothing was generated; try again.', 424, { shotMap: { status: 'failed', reason: 'reference labels and pictures differ' } });
+        if (total > wanted.length) throw new AdaptError(`Auto-direct reads at most ${MAX_REF_IMAGES} reference pictures; ${total} are attached. Nothing was generated; remove some or turn Auto-direct off.`, 424, { shotMap: { status: 'failed', reason: 'more reference pictures than Astra reads' } });
+        if (wanted.length && !images.length) throw new AdaptError(`Auto-direct needs a text model that sees pictures for the attached references (${imagesNote || 'the pictures were not sent'}). Nothing was generated; choose such a model or try again.`, 424, { shotMap: { status: 'failed', reason: 'the reference pictures could not be sent to the portrait' } });
+      });
     }
     let r = await ask();
     let out = parseAnswer(r.text);

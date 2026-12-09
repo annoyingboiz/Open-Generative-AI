@@ -4,7 +4,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openDatabase } from '../src/db.js';
-import { createTraceStore, splitSentences, attribute, sendTimeAdditions } from '../src/astra-trace.js';
+import { createTraceStore, splitSentences, attribute, sendTimeAdditions, redact, promptEdits } from '../src/astra-trace.js';
 
 const tmpDb = () => {
   const db = openDatabase(fs.mkdtempSync(path.join(os.tmpdir(), 'trace-')));
@@ -26,7 +26,7 @@ test('attribution: exact protected sentences belong to code; light results to C1
   assert.equal(g.method, 'exact'); assert.equal(g.renderedBy, 'code:light-scheme');
   assert.equal(l.sources[0].owner, 'C1'); assert.equal(l.sources[0].detail.emitterId, 'light:x'); assert.equal(l.sources[0].detail.hardness, 'soft');
   assert.equal(own.method, 'writer-own');
-  assert.deepEqual(a.coverage, { sentences: 3, linked: 2, writerOwn: 1 });
+  assert.deepEqual(a.coverage, { method: 'matching', sentences: 3, linked: 2, firm: 2, candidates: 0, writerOwn: 1 });
 });
 
 test('store: a trace is read only by its owner; a clip link records what was added at send time', () => {
@@ -53,5 +53,25 @@ test('attribution: a paraphrased light result is traced to its contribution thro
   const a = attribute(p, { writerView: wv, retained: [{ id: 'c1', emitterId: 'light:a' }, { id: 'c2', emitterId: 'light:b' }], contributions: [{ id: 'c2', role: 'practical-accent', hardness: 'soft' }] });
   assert.equal(a.sentences[0].sources[0].path, 'writerView.lightingResults[1]');
   assert.equal(a.sentences[0].sources[0].detail.emitterId, 'light:b');
-  assert.equal(a.sentences[1].sources[0].owner, 'C4');
+  // One sentence, three owners (Codex x155): the colourist's palette, the director's colour parameter, clear air.
+  assert.ok(['C4', 'B', 'C3'].every((o) => a.sentences[1].owners.includes(o)), JSON.stringify(a.sentences[1].sources));
+});
+
+test('attribution: a sentence that denies what a field says is not that field; a lamp that is off is not the lamp that is on', () => {
+  const wv = { authorLight: ['The pendant lamp is on.'], lightingResults: [{ direction: 'from frame left', results: ['The shelves stay dark.'] }] };
+  const a = attribute('The pendant lamp is off. The shelves do not stay dark.', { writerView: wv });
+  assert.ok(!a.sentences[0].sources.some((x) => x.path.startsWith('writerView.authorLight') && x.score >= 0.6), JSON.stringify(a.sentences[0].sources));
+  assert.ok(!(a.sentences[1].sources[0]?.score >= 0.6), JSON.stringify(a.sentences[1].sources));
+});
+
+test('trace safety: signed links, keys and tokens never reach the store; prompt edits between review and send are recorded', () => {
+  const r = redact({ input: { userText: 'see https://cdn.example.com/a.png?X-Amz-Signature=abc123def456 and api_key=sk-abcdefghijklmnop1234 Bearer abcdefghijk.lmnop' }, h: 'a'.repeat(64), img: 'data:image/png;base64,AAAABBBBCCCC' });
+  const j = JSON.stringify(r);
+  assert.ok(!/X-Amz|abc123|sk-abcdef|abcdefghijk\.lmnop|AAAABBBB/.test(j), j);
+  assert.ok(j.includes('a'.repeat(64)));
+  const same = promptEdits('Subject: The woman from @image1 sits. The lamp glows.', 'Subject: The woman from image 1 sits. The lamp glows.');
+  assert.equal(same.edited, false, JSON.stringify(same));
+  const changed = promptEdits('The woman sits. The lamp glows.', 'The woman sits. The lamp is dark. Neon everywhere.');
+  assert.equal(changed.edited, true);
+  assert.deepEqual(changed.removed.map((x) => x.text), ['The lamp glows.']);
 });

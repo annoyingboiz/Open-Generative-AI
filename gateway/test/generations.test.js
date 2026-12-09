@@ -329,3 +329,33 @@ test('Phone job files (transient uploads): hidden from the list, removed by the 
   assert.equal(gens.mediaFileForUrl(admin, job.url), null);
   assert.equal(gens.dropTransient(null, Date.now() + 1000), 0);
 });
+
+test('Astra trace: a directed clip needs its owner\'s resolved trace; the link is written before the provider is called; the page renders no script from the address', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(path.join(dataDir, 'app.db'));
+  const admin = db.prepare("SELECT id FROM users WHERE username = 'admin'").get().id;
+  const put = (id, status, reviewed) => db.prepare('INSERT INTO astra_traces (id, user_id, status, created_at, updated_at, reviewed_sha256, json) VALUES (?, ?, ?, 1, 1, NULL, ?)').run(id, admin, status, JSON.stringify({ schema: 'astra-trace/1', runId: id, status, passes: [], prompt: { reviewed } }));
+  put('tr-ok', 'resolved', 'A woman sits. The lamp glows.');
+  put('tr-failed', 'failed', '');
+  const send = (meta) => app.inject({ method: 'POST', url: '/api/v1/p/apimart/test-image', headers: { cookie: adminCookie },
+    payload: { prompt: 'A woman sits. The lamp glows.', size: '1:1', _dz: { studio: 'cinema', directed: true, meta: { directed: { optics: { shot_map: 'resolved' }, ...meta } } } } });
+  const before = calls.submit.length;
+  for (const meta of [{}, { traceId: 'tr-missing' }, { traceId: 'tr-failed' }, { traceId: '</script><script>x()</script>' }]) {
+    const res = await send(meta);
+    assert.equal(res.statusCode, 409, JSON.stringify(meta));
+  }
+  assert.equal(calls.submit.length, before, 'nothing was sent without a resolved trace');
+  let linkedBeforeSend = null;
+  const submit = apimart.submit;
+  apimart.submit = async (cfg, req) => { linkedBeforeSend = db.prepare('SELECT COUNT(*) AS n FROM astra_trace_links WHERE trace_id = ?').get('tr-ok').n; return submit(cfg, req); };
+  const res = await send({ traceId: 'tr-ok' });
+  apimart.submit = submit;
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(linkedBeforeSend, 1, 'the link exists before the provider is called');
+  const t = (await app.inject({ url: `/dz/api/generations/${res.json().id}/trace`, headers: { cookie: adminCookie } })).json();
+  assert.equal(t.links[0].edits.edited, false);
+  assert.equal((await app.inject({ url: '/dz/astra/trace/%3C%2Fscript%3E', headers: { cookie: adminCookie } })).statusCode, 404);
+  const page = await app.inject({ url: '/dz/astra/trace/tr-ok', headers: { cookie: adminCookie } });
+  assert.match(page.headers['content-security-policy'], /frame-ancestors 'none'/);
+  db.close();
+});

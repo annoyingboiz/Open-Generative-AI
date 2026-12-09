@@ -318,6 +318,13 @@ const MIGRATIONS = [
   );
   CREATE INDEX astra_trace_links_gen ON astra_trace_links(generation_id);
   `,
+  // 23: a clip has at most one Astra trace, written before the provider is called; what changed between the reviewed
+  // prompt and the sent one is kept with the link (Codex x155).
+  `
+  DROP INDEX astra_trace_links_gen;
+  CREATE UNIQUE INDEX astra_trace_links_gen_one ON astra_trace_links(generation_id);
+  ALTER TABLE astra_trace_links ADD COLUMN edits_json TEXT;
+  `,
 ];
 
 export function openDatabase(dataDir) {

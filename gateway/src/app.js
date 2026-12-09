@@ -534,7 +534,12 @@ export async function buildApp(config, { logger = true } = {}) {
     const t = astraTraces.get(req.user.id, String(req.params.id || '').slice(0, 80));
     return t || reply.code(404).send({ error: 'No such trace.' });
   });
-  app.get('/dz/astra/trace/:id', async (req, reply) => reply.type('text/html; charset=utf-8').header('cache-control', 'private, no-store').send(tracePage(String(req.params.id || '').slice(0, 80))));
+  // Only a trace id shape is rendered into the page (Codex x155: no script from the address).
+  app.get('/dz/astra/trace/:id', async (req, reply) => {
+    const id = String(req.params.id || '');
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) return reply.code(404).type('text/plain; charset=utf-8').send('No such trace.');
+    return reply.type('text/html; charset=utf-8').header('cache-control', 'private, no-store').header('content-security-policy', "default-src 'self'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline' 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'").send(tracePage(id));
+  });
   app.get('/dz/api/generations/:id/trace', async (req, reply) => {
     reply.header('cache-control', 'private, no-store');
     const tid = astraTraces.ofGeneration(String(req.params.id || '').slice(0, 80));
@@ -1231,10 +1236,14 @@ export async function buildApp(config, { logger = true } = {}) {
       if (req.user.monthly_limit_usd != null && !Number.isFinite(price?.usd)) {
         return reply.code(402).send({ detail: 'This model has no known price, so it is not available with a spending limit.' });
       }
-      // A directed clip names its Astra trace: the trace must exist (a clip is never orphaned from it — Codex x152).
-      const traceId = typeof meta?.directed?.traceId === 'string' ? meta.directed.traceId.slice(0, 80) : null;
-      if (traceId && !astraTraces.exists(req.user.id, traceId)) return reply.code(409).send({ detail: 'The Auto-direct plan for this clip was not found; nothing was generated. Run Auto-direct again.' });
+      // A clip directed by Astra (a resolved shot map) names its trace, and that trace is the author's own, resolved
+      // run; the link is written before the provider is called, so no paid clip is left without it (Codex x152, x155).
+      const astraDirected = dz?.directed === true && dz?.meta?.directed?.optics?.shot_map === 'resolved';
+      const rawTrace = dz?.meta?.directed?.traceId;
+      const traceId = typeof rawTrace === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(rawTrace) ? rawTrace : null;
+      if ((astraDirected || rawTrace != null) && (!traceId || astraTraces.status(req.user.id, traceId) !== 'resolved')) return reply.code(409).send({ detail: 'The Auto-direct plan for this clip was not found; nothing was generated. Run Auto-direct again.' });
       const { id } = await generations.submit(req.user, {
+        ...(traceId ? { beforeSend: (genId) => astraTraces.link(req.user.id, traceId, genId, typedPrompt, body.prompt) } : {}),
         providerId,
         modelId,
         body,
@@ -1250,7 +1259,6 @@ export async function buildApp(config, { logger = true } = {}) {
         folderId,
       });
       phoneFiles?.keep();
-      if (traceId) { try { astraTraces.link(req.user.id, traceId, id, typedPrompt, body.prompt); } catch (error) { app.log.warn(`astra trace link: ${error.message}`); } }
       return { request_id: id, id, status: 'processing' };
     } catch (error) { return sendGenError(reply, error); }
   });

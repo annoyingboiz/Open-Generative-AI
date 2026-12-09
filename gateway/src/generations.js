@@ -238,7 +238,7 @@ export function createGenerations({ db, storage, providers, catalog, log, media 
     return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
   }
 
-  async function submit(user, { providerId, modelId, body, endpoint, estCostUsd = null, estSource = null, kind = null, studio = null, meta = null, projectId = null, folderId = null, displayPrompt = null }) {
+  async function submit(user, { providerId, modelId, body, endpoint, estCostUsd = null, estSource = null, kind = null, studio = null, meta = null, projectId = null, folderId = null, displayPrompt = null, beforeSend = null }) {
     const provider = providerById(providerId);
     if (!provider) throw new GenerationError(`Unknown provider: ${providerId}`, 404);
     const cfg = providers.resolve(providerId);
@@ -262,6 +262,13 @@ export function createGenerations({ db, storage, providers, catalog, log, media 
     const id = newId('gen');
     const t = now();
     q.insert.run(id, user.id, endpoint, providerId, modelId, model.kind, String(displayPrompt ?? clean.prompt ?? '').slice(0, 32000), JSON.stringify(clean), estCostUsd, estSource, studio, meta == null ? null : JSON.stringify(meta), projectId, folderId, t, t);
+    // Our own record that must exist before anything is paid (the Astra trace link): its failure sends nothing.
+    if (beforeSend) {
+      try { beforeSend(id); } catch (error) {
+        q.setFailed.run(`Not sent: ${String(error.message).slice(0, 900)}`, now(), now(), id);
+        throw new GenerationError('The Auto-direct plan could not be attached to this clip, so nothing was generated or paid. Try again.', 500);
+      }
+    }
     try {
       const resolved = await resolveMedia(user, providerId, cfg, clean);
       const { taskId } = await provider.submit(cfg, { kind: model.kind, model: modelId, body: resolved });

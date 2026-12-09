@@ -34,6 +34,24 @@ export function createTrace({ requestId, userText = '', direction = null, model 
 export function addPass(trace, pass, { status = 'ok', model = null, ms = null, inputs = [], output = null, reasons = [], note = null } = {}) {
   if (!trace) return;
   trace.passes.push({ pass, status, model, ms, inputs, reasons, note, output });
+  trace.checkpoint?.(); // saved after every pass (not enumerable: never part of the trace itself)
+}
+
+// Nothing secret is stored (Codex x155): a web address keeps no query (signed links), data: pictures, bearer tokens,
+// API keys and "key=…"-style values are blanked — in the author's text, model errors and every pass output alike.
+// Hashes (64 hex) stay.
+export function redact(value) {
+  if (typeof value === 'string') {
+    return value
+      .replace(/data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+/g, '[picture data]')
+      .replace(/\b(https?:\/\/[^\s"'<>?#]+)\?[^\s"'<>]*/gi, '$1?[query removed]')
+      .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [removed]')
+      .replace(/\b(?:sk|pk|rk|xox[abp])-[A-Za-z0-9_-]{12,}/g, '[key removed]')
+      .replace(/\b(api[_-]?key|access[_-]?token|token|secret|password|passwd|authorization)(\s*[:=]\s*)["']?[^\s"',;]{6,}/gi, '$1$2[removed]');
+  }
+  if (Array.isArray(value)) return value.map(redact);
+  if (value && typeof value === 'object') { const o = {}; for (const [k, v] of Object.entries(value)) o[k] = redact(v); return o; }
+  return value;
 }
 
 // Every leaf string of the writer view, with its path — what the writer was given to say.
@@ -49,7 +67,11 @@ export function ownerOfPath(path, ctx = {}) {
   const p = String(path);
   if (/^writerView\.lightPlan\./.test(p)) return { owner: 'code:light-scheme', rule: `crew.js night scheme (${ctx.lightScheme || 'low key'})` };
   if (/^writerView\.focus\./.test(p)) return { owner: 'code:focus-resolver', rule: 'shot-map focus sentence (optics + layers)' };
-  if (/^writerView\.frame(\.|$)/.test(p)) return { owner: 'code:framing', rule: 'look framing (shot size)' };
+  if (/^writerView\.frame(\.|$)/.test(p)) return { owner: 'code:framing', rule: 'framing from the shot size (the panel look or the author’s framing words) and the director’s camera' };
+  if (/^writerView\.place\./.test(p)) return { owner: 'P1', rule: 'scene portrait (place, time, weather)' };
+  if (/^writerView\.visibleEmitters\[/.test(p)) return { owner: 'P1', rule: 'scene portrait (visible light sources)' };
+  if (/^writerView\.style\.facts\[/.test(p)) return { owner: 'author', rule: 'the author’s style words (B fact)' };
+  if (/^writerView\.(sound|keep)\[/.test(p)) return { owner: 'author', rule: 'the author’s words (B fact)' };
   if (/^writerView\.references\[/.test(p)) return { owner: 'code:place-line', rule: 'reference role line (place)' };
   if (/^writerView\.layers\[/.test(p)) return { owner: 'D:resolver', rule: 'layers from the director’s entities and the shot geometry' };
   if (/^writerView\.lightingResults\[/.test(p)) return { owner: 'C1', rule: 'light department contribution' };
@@ -91,8 +113,17 @@ export function attribute(prompt, { writerView = {}, retained = [], contribution
   const join = (...xs) => xs.flat().filter((x) => typeof x === 'string' && x.trim()).join(' ');
   (writerView.lightingResults || []).forEach((l, i) => fields.push({ path: `writerView.lightingResults[${i}]`, text: join(l.hardness, l.colour, l.direction, l.results || []) }));
   (writerView.layers || []).forEach((l, i) => fields.push({ path: `writerView.layers[${i}]`, text: join(l.names || [], l.where, l.region, l.looks, l.visiblePart, l.share) }));
-  if (writerView.colour) fields.push({ path: 'writerView.colour', text: join(writerView.colour.palette || [], writerView.colour.contrast, writerView.colour.skin, writerView.style?.parameters?.colour, writerView.atmosphere ? '' : 'no haze') });
+  // The colourist's own words only (Codex x155): the director's colour parameter is its own field, owned by B.
+  if (writerView.colour) {
+    fields.push({ path: 'writerView.colour', text: join(writerView.colour.palette || [], writerView.colour.contrast, writerView.colour.skin) });
+    if ((writerView.colour.palette || []).length) fields.push({ path: 'writerView.colour.palette', text: join(writerView.colour.palette) });
+  }
+  const sp = writerView.style?.parameters || {};
+  for (const k of Object.keys(sp)) if (typeof sp[k] === 'string' && sp[k].trim()) fields.push({ path: `writerView.style.parameters.${k}`, text: sp[k] });
+  // No atmosphere chosen: the writer says the air is clear — the atmosphere department's decision.
+  if (!writerView.atmosphere) ['no haze', 'clear air', 'no smoke', 'no fog'].forEach((t) => fields.push({ path: 'writerView.atmosphere(none)', text: t }));
   if (writerView.frame) fields.push({ path: 'writerView.frame', text: join(writerView.frame.framedSubject, writerView.frame.region, writerView.frame.height, writerView.frame.angle, writerView.frame.behavior) });
+  { const seen = new Set(); for (let i = fields.length - 1; i >= 0; i -= 1) { const k = `${fields[i].path}\u0000${fields[i].text}`; if (seen.has(k)) fields.splice(i, 1); else seen.add(k); } }
   const sents = splitSentences(prompt);
   const byContribution = (path) => {
     const i = Number((/lightingResults\[(\d+)\]/.exec(path) || [])[1]);
@@ -110,7 +141,19 @@ export function attribute(prompt, { writerView = {}, retained = [], contribution
       // sentence is not a match.
       const exact = bt === ft || (ft.includes(bt) && bt.length >= 12) || (bt.includes(ft) && ft.length >= 0.6 * bt.length);
       // How much of the field the sentence says, and how much of the sentence the field explains (long sentences only).
-      const score = exact ? 1 : Math.max(jaccard(body, f.text), 0.9 * containment(f.text, body) * Math.min(1, f.text.length / Math.max(1, body.length) * 1.5), words(body).length >= 5 ? 0.75 * containment(body, f.text) : 0);
+      // A short field said whole inside a longer sentence that mixes several owners ("brown and cream, …, no haze").
+      const fw = words(f.text);
+      const whole = fw.length >= 2 && containment(f.text, body) >= 0.8 ? 0.4 : 0;
+      const raw = exact ? 1 : Math.max(whole, jaccard(body, f.text), 0.9 * containment(f.text, body) * Math.min(1, f.text.length / Math.max(1, body.length) * 1.5), words(body).length >= 5 ? 0.75 * containment(body, f.text) : 0);
+      // A sentence that says "no"/"not" where the field does not (or the other way), or other numbers, is a weaker
+      // match: words alone would tie "the lamp is on" to "the lamp is off" (Codex x155).
+      // Only when the denied word is one the other side says plainly (a sentence may deny something else: "no haze").
+      const negW = (t) => { const w = words(t); const o = new Set(); w.forEach((x, i) => { if (/^(no|not|never|without|nor)$/.test(x)) w.slice(i + 1, i + 4).forEach((y) => o.add(y)); }); return o; };
+      const flips = (a, b) => { const na = negW(a); const B = new Set(words(b)); const nb = negW(b); return [...na].some((w) => w.length > 2 && B.has(w) && !nb.has(w)); };
+      const onOff = (a, b) => { const A = new Set(words(a)); const B = new Set(words(b)); return (A.has('off') && B.has('on') && !B.has('off')) || (A.has('on') && B.has('off') && !A.has('off')); };
+      const nums = (t) => (String(t).match(/\d+(?:\.\d+)?/g) || []).sort().join(',');
+      const contradicts = flips(body, f.text) || flips(f.text, body) || onOff(body, f.text);
+      const score = exact ? 1 : raw * (contradicts ? 0.5 : 1) * (nums(body) && nums(f.text) && nums(body) !== nums(f.text) ? 0.7 : 1);
       return { ...f, score, exact, len: ft.length };
     }).filter((f) => f.score >= 0.34).sort((a, b) => b.score - a.score || b.len - a.len).slice(0, 4);
     const top = scored[0] || null;
@@ -121,10 +164,14 @@ export function attribute(prompt, { writerView = {}, retained = [], contribution
       return { path: f.path, score: Math.round(f.score * 100) / 100, owner: own.owner, rule: own.rule, ...(extra ? { detail: extra } : {}) };
     });
     const authorFacts = facts.filter((f) => (f.spans || []).length && f.original && body.toLowerCase().includes(String(f.original).toLowerCase().slice(0, 60))).map((f) => f.id);
-    return { id: `sentence:${idx + 1}`, block: s.block, span: { start: s.start, end: s.end }, text: s.text, textHash: sha256(s.text), method, renderedBy: method === 'exact' && sources[0] && /^code:/.test(sources[0].owner) ? sources[0].owner : 'E:writer', owners: [...new Set(sources.map((x) => x.owner))], sources, ...(authorFacts.length ? { authorFactIds: authorFacts } : {}) };
+    // A loose match is a candidate, not an owner (Codex x155): the page says so.
+    return { id: `sentence:${idx + 1}`, block: s.block, span: { start: s.start, end: s.end }, text: s.text, textHash: sha256(s.text), method, authoritative: method === 'exact' || method === 'close', renderedBy: method === 'exact' && sources[0] && /^code:/.test(sources[0].owner) ? sources[0].owner : 'E:writer', owners: [...new Set(sources.map((x) => x.owner))], sources, ...(authorFacts.length ? { authorFactIds: authorFacts } : {}) };
   });
   const covered = out.filter((s) => s.method !== 'writer-own').length;
-  return { sentences: out, coverage: { sentences: out.length, linked: covered, writerOwn: out.length - covered } };
+  const firm = out.filter((s) => s.authoritative).length;
+  // Increment 1 is attribution by matching (telemetry), not the writer's own sentence→claim map — that comes with the
+  // light book (Codex x155 finding 6).
+  return { sentences: out, coverage: { method: 'matching', sentences: out.length, linked: covered, firm, candidates: covered - firm, writerOwn: out.length - covered } };
 }
 
 export function finishTrace(trace, { status, departments, failure = null, prompt = null, attribution = null }) {
@@ -145,33 +192,70 @@ export function sendTimeAdditions(reviewed, provider) {
   return splitSentences(provider).filter((s) => !have.has(s.text)).map((s) => ({ text: s.text, owner: 'code:look-at-send', span: { start: s.start, end: s.end } }));
 }
 
+// What changed between the reviewed prompt and the prompt the studio sent (Codex x155): the studio turns @tags into
+// the model's own words, so a sentence counts as kept when the words it says (without its tags) are all in one sent
+// sentence. Kept, edited or removed reviewed sentences, and sent sentences that are not in the reviewed prompt.
+export function promptEdits(reviewed, sent) {
+  const bare = (t) => words(t).filter((w) => !w.startsWith('@'));
+  const R = splitSentences(reviewed).map((s) => ({ text: s.text, w: bare(s.text) }));
+  const S = splitSentences(sent).map((s) => ({ text: s.text, w: new Set(words(s.text)) }));
+  const has = (r, s) => r.w.length > 0 && r.w.filter((x) => s.w.has(x)).length / r.w.length;
+  const removed = [];
+  const used = new Set();
+  for (const r of R) {
+    const best = S.map((s, i) => ({ i, c: has(r, s) })).sort((a, b) => b.c - a.c)[0];
+    if (best && best.c === 1) used.add(best.i);
+    else { if (best && best.c >= 0.6) used.add(best.i); removed.push({ text: r.text, kept: best ? Math.round(best.c * 100) / 100 : 0 }); }
+  }
+  const added = S.filter((s, i) => !used.has(i) && !R.some((r) => has(r, s) >= 0.6)).map((s) => s.text);
+  return { edited: removed.length > 0 || added.length > 0, removed, added };
+}
+
 // Storage (SQLite, migration 22). The trace is the owner's: read only by the user who made it.
 export function createTraceStore(db) {
   const q = {
     save: db.prepare(`INSERT INTO astra_traces (id, user_id, status, created_at, updated_at, reviewed_sha256, json) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at, reviewed_sha256 = excluded.reviewed_sha256, json = excluded.json`),
     get: db.prepare('SELECT * FROM astra_traces WHERE id = ? AND user_id = ?'),
-    link: db.prepare('INSERT OR IGNORE INTO astra_trace_links (trace_id, generation_id, created_at, provider_sha256, send_added_json) VALUES (?, ?, ?, ?, ?)'),
-    links: db.prepare('SELECT generation_id, created_at, provider_sha256, send_added_json FROM astra_trace_links WHERE trace_id = ? ORDER BY created_at'),
+    link: db.prepare('INSERT INTO astra_trace_links (trace_id, generation_id, created_at, provider_sha256, send_added_json, edits_json) VALUES (?, ?, ?, ?, ?, ?)'),
+    links: db.prepare('SELECT generation_id, created_at, provider_sha256, send_added_json, edits_json FROM astra_trace_links WHERE trace_id = ? ORDER BY created_at'),
     ofGeneration: db.prepare('SELECT trace_id FROM astra_trace_links WHERE generation_id = ?'),
   };
   return {
     save(userId, trace) {
-      let json = JSON.stringify(trace);
-      if (json.length > MAX_JSON) json = JSON.stringify({ ...trace, passes: trace.passes.map((p) => ({ ...p, output: '(too large; dropped)' })), truncated: true });
+      const safe = redact(trace);
+      // Bytes, not characters; when too large, the largest pass outputs go first, one by one, so the rest is kept
+      // (Codex x155).
+      let json = JSON.stringify(safe);
+      if (Buffer.byteLength(json) > MAX_JSON) {
+        const order = safe.passes.map((p, i) => ({ i, n: Buffer.byteLength(JSON.stringify(p.output ?? null)) })).sort((a, b) => b.n - a.n);
+        for (const { i } of order) {
+          safe.passes[i] = { ...safe.passes[i], output: '(too large; dropped)' };
+          safe.truncated = true;
+          json = JSON.stringify(safe);
+          if (Buffer.byteLength(json) <= MAX_JSON) break;
+        }
+        if (Buffer.byteLength(json) > MAX_JSON) json = JSON.stringify({ schema: safe.schema, runId: safe.runId, requestId: safe.requestId, createdAt: safe.createdAt, status: safe.status, prompt: safe.prompt, departments: safe.departments, failure: safe.failure, truncated: true, passes: [], sentences: [] });
+      }
       q.save.run(trace.runId, userId, trace.status, trace.createdAt, Date.now(), trace.prompt?.reviewedHash || null, json);
     },
     get(userId, id) {
       const row = q.get.get(String(id), userId);
       if (!row) return null;
       const trace = JSON.parse(row.json);
-      trace.links = q.links.all(row.id).map((l) => ({ generationId: l.generation_id, at: l.created_at, providerHash: l.provider_sha256, sendAdded: JSON.parse(l.send_added_json || '[]') }));
+      trace.links = q.links.all(row.id).map((l) => ({ generationId: l.generation_id, at: l.created_at, providerHash: l.provider_sha256, sendAdded: JSON.parse(l.send_added_json || '[]'), edits: l.edits_json ? JSON.parse(l.edits_json) : null }));
       return trace;
     },
     exists(userId, id) { return Boolean(q.get.get(String(id), userId)); },
-    link(userId, id, generationId, reviewed, provider) {
-      if (!q.get.get(String(id), userId)) return false;
-      q.link.run(String(id), String(generationId), Date.now(), sha256(String(provider ?? '')), JSON.stringify(sendTimeAdditions(reviewed, provider)));
+    // The trace's state for a clip about to be made: only the owner's resolved trace can back a directed clip.
+    status(userId, id) { return q.get.get(String(id), userId)?.status || null; },
+    // sent: the prompt the studio sent (its @tags already in the model's words); provider: what goes to the provider.
+    // Throws on a storage error — the caller then sends nothing (Codex x155: no paid clip without its link).
+    link(userId, id, generationId, sent, provider) {
+      const row = q.get.get(String(id), userId);
+      if (!row) return false;
+      const reviewed = JSON.parse(row.json)?.prompt?.reviewed ?? '';
+      q.link.run(String(id), String(generationId), Date.now(), sha256(String(provider ?? '')), JSON.stringify(sendTimeAdditions(sent, provider)), JSON.stringify(promptEdits(reviewed, sent)));
       return true;
     },
     ofGeneration(generationId) { return q.ofGeneration.get(String(generationId))?.trace_id || null; },

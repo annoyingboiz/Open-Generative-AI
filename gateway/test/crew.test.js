@@ -547,4 +547,11 @@ test('trace: every run keeps its trace (resolved and failed); the prompt is byte
     const ft = traces.get(1, e.details.shotMap.traceId);
     return ft && ft.status === 'failed' && ft.passes.some((p) => p.status === 'refused');
   });
+  // A refusal before any model call keeps its trace too (Codex x155), and no model was called.
+  const llm = crewLlm(ANSWERS());
+  await assert.rejects(createPromptAdapter({ llm, traces }).adapt({ id: 1 }, BODY({ move: 'dolly-in' })), (e) => {
+    const ft = traces.get(1, e.details.shotMap.traceId);
+    return e.status === 424 && ft && ft.status === 'failed' && /camera move/i.test(ft.failure.message);
+  });
+  assert.equal(llm.calls.length, 0);
 });

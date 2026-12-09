@@ -583,7 +583,11 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const behind = visible.filter((x) => x.z[0] > F && x.request && !emitterEntity.has(x.e.id)).map((x) => x.request);
   const allStrong = behind.length && behind.every((r) => LEVEL_RANK[r] >= 3);
   // Things the author named behind the focus stay recognisable shapes: "everything dissolves" would erase them (R180).
-  const namedBehind = visible.some((x) => x.z[0] > F && x.s?.presence === 'required' && !emitterEntity.has(x.e.id) && !isSupport(x) && !quiet(x));
+  // The place itself (its walls and surroundings, named like the place) is the background, never a named thing that
+  // must stay readable: the author naming the place does not stop it dissolving behind the subject (dry run 9.12, E).
+  const placeWord = String(A.scene.environment.placeType || '').toLowerCase().trim().split(/\s+/).pop() || '';
+  const isPlaceItself = (x) => Boolean(placeWord) && x.e.kind === 'architecture' && x.e.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(placeWord);
+  const namedBehind = visible.some((x) => x.z[0] > F && x.s?.presence === 'required' && !emitterEntity.has(x.e.id) && !isSupport(x) && !quiet(x) && !isPlaceItself(x));
   // A visible light behind that stays readable would contradict 'everything behind … details unreadable' (Codex x116).
   const lightsBehindSoft = visible.filter((x) => x.z[0] > F && x.request && emitterEntity.has(x.e.id)).every((x) => LEVEL_RANK[x.request] >= 3);
   let focusSentence;

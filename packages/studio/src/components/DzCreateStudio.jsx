@@ -621,7 +621,7 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
       }),
       // Up to 2 reference pictures that are not a character (docs/ux/51 §2): Adapt looks at them to name
       // real details of the place or object. Plain picks are untyped; Adapt decides what they show.
-      ...(() => { const pics = adaptPictures(tags); return pics.length ? { images: pics.map((t) => t.url), imageLabels: pics.map((t) => `@${t.tag}`) } : {}; })(),
+      ...(() => { const pics = adaptPictures(tags); return pics.length ? { images: pics.map((t) => t.url), imageLabels: pics.map((t) => `@${t.tag}`), referencePictures: adaptPictures(tags, Infinity).length } : {}; })(),
     };
   }, [merged.attached, kind, values, camera, move, tags, elementsUsed, entry?.family, subject]); // eslint-disable-line react-hooks/exhaustive-deps
   // Adapt keeps its results per composer (package 07, F2): a tool tab, or one shot / group.
@@ -915,8 +915,10 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
     // prompt or a start frame yet (spec step 1: unsupported → refused, nothing generated, never a silent typed prompt).
     const autoDirected = autoDirect && kind === "video" && /seedance/i.test(String(entry?.family || "")) && !!prompt.trim();
     const panelMove = kind === "video" && move && move !== "static" ? move : "";
-    if (autoDirected && (jsonPrompt.json || (merged.attached.first || []).length || panelMove)) {
-      onGenerationError?.(`Auto-direct cannot direct ${jsonPrompt.json ? "a JSON prompt" : panelMove ? "a camera move" : "a shot with a start frame"} yet, so nothing was generated. Turn Auto-direct off to send your own prompt.`, { status: 424 });
+    // Astra reads at most 16 reference pictures; more would leave some unseen (Codex x145).
+    const tooMany = adaptPictures(tags, Infinity).length > 16;
+    if (autoDirected && (jsonPrompt.json || (merged.attached.first || []).length || panelMove || tooMany)) {
+      onGenerationError?.(`Auto-direct cannot direct ${jsonPrompt.json ? "a JSON prompt" : panelMove ? "a camera move" : tooMany ? "more than 16 reference pictures" : "a shot with a start frame"} yet, so nothing was generated. Turn Auto-direct off to send your own prompt.`, { status: 424 });
       return;
     }
     if (autoDirected) {

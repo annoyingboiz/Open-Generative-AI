@@ -1087,10 +1087,10 @@ export function acceptsOf(entry) {
 
 // Reference pictures for Adapt (docs/ux/48 §1, 51 §2): the first 2 references that are not a character
 // Element, so Adapt can name real details of the place or the object. Start and end frames are not references.
-export function adaptPictures(tags = []) {
+export function adaptPictures(tags = [], max = 16) {
   // Every reference picture up to 16 (5.12): characters too — Adapt sees who is who and which picture shows what.
   return tags.filter((t) => !t.unused && typeof t.url === "string" && t.url.startsWith("/media/")
-    && ((t.kind === "file" && t.role === "reference") || t.kind === "element")).slice(0, 16);
+    && ((t.kind === "file" && t.role === "reference") || t.kind === "element")).slice(0, max);
 }
 
 // The hint above Generate (docs/ux/48 §1, 50 §3, 51 §2): waist up or tighter, a reference that is not a

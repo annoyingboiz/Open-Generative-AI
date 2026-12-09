@@ -111,18 +111,21 @@ const nounsOf = (x) => { const c = canonicalKind(x.kind, x.cls || x.sourceClass)
 // for objects that language check belongs to step 3 (reference and author authority).
 // A usable place: a position needs a bearing and a distance; an incoming direction needs a bearing.
 const placed = (c, mode) => Boolean(c && c.bearing && (mode === 'incoming-direction' || c.radius));
-const SKYWORDS = { sky: /\bsk(?:y|ies)\b|неб/i, sun: /\bsun(?:light|shine)?\b|солн/i };
-const wordsOf = (...xs) => new Set(xs.flatMap((x) => String(x || '').toLowerCase().split(/[^\p{L}\p{N}]+/u)).filter((w) => w.length > 2 && !/^(?:the|and|with|from|light|lights|lamp|lamps)$/.test(w)));
-const hasWord = (quote, words) => String(quote || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).some((w) => w && (words.has(w) || words.has(w.replace(/(?:es|s)$/, ''))));
-// A generic noun ("the lamp", "лампа", "the light", "свет") names a source only when it is unambiguous in this portrait:
-// one source of that sort, or every source of that sort claimed by the same words (Codex x144).
+const SKYWORDS = { sky: (q) => /\bsk(?:y|ies)\b/i.test(q) || tokens(q).some((w) => /^неб(?:о|а|е|у|ом|еса)$/.test(w)), sun: (q) => /\bsun(?:light|shine)?\b/i.test(q) || tokens(q).some((w) => /^солн(?:ц|ечн)/.test(w)) };
+// Words, Unicode-aware. Generic nouns (a lamp, a light — any language listed) never name one thing by themselves:
+// they are kept out of name matching and checked for ambiguity instead (Codex x144, x145).
+const tokens = (q) => String(q || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const GENERIC = [
-  { re: /\blamps?\b|ламп|светильник/i, of: (s) => /lamp|chandelier|lantern|bulb|sconce/.test(canonicalKind(s.kind, s.cls)) },
-  { re: /\blights?\b|\blighting\b|свет/i, of: () => true },
+  { word: (w) => /^(?:lamps?)$/.test(w) || /^ламп/.test(w) || /^светильник/.test(w), of: (s) => /lamp|chandelier|lantern|bulb|sconce/.test(canonicalKind(s.kind, s.cls)) },
+  { word: (w) => /^(?:lights?|lighting)$/.test(w) || /^свет(?:а|у|ом|е)?$/.test(w), of: () => true },
 ];
+const isGeneric = (w) => GENERIC.some((g) => g.word(w));
+const wordsOf = (...xs) => new Set(xs.flatMap(tokens).filter((w) => w.length > 2 && !isGeneric(w) && !/^(?:the|and|with|from)$/.test(w)));
+const hasWord = (quote, words) => tokens(quote).some((w) => words.has(w) || words.has(w.replace(/(?:es|s)$/, '')));
+const sameWords = (a, b) => tokens(a).join(' ') === tokens(b).join(' ');
 function quoteNamesSource(quote, src, obj) {
   const c = canonicalKind(src.kind, src.sourceClass);
-  if (SKYWORDS[c]?.test(quote)) return true;
+  if (SKYWORDS[c]?.(quote)) return true;
   if (mentionedKinds(quote).has(c)) return true;
   return hasWord(quote, wordsOf(src.kind, obj?.name, ...(obj?.aliases || [])));
 }
@@ -202,7 +205,9 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     if (evidence !== 'inferred') {
       if (rec.seenIn.some((v) => !v.refBox)) throw new ShotMapError(`portrait: source ${localId} has a sighting without its refBox`);
       const obj = objects.find((o) => o.localId === objectLocalId);
-      if (!placed(rec.sceneCoord, rec.coordMode) && !rec.anchor?.objectId && !(obj && (placed(obj.sceneCoord, 'position') || obj.refBox || obj.anchor?.objectId))) throw new ShotMapError(`portrait: source ${localId} (${rec.kind}) has no place: give its sceneCoord, an anchor, or its fixture object with a place`);
+      const at = (o) => Boolean(o && (placed(o.sceneCoord, 'position') || o.refBox));
+      const anchored = (a) => Boolean(a?.relation && a.objectId && at(objects.find((x) => x.id === a.objectId)));
+      if (!placed(rec.sceneCoord, rec.coordMode) && !anchored(rec.anchor) && !(obj && (at(obj) || anchored(obj.anchor)))) throw new ShotMapError(`portrait: source ${localId} (${rec.kind}) has no place: give its sceneCoord, an anchor, or its fixture object with a place`);
     }
     if (evidence === 'reference') {
       if (!rec.seenIn.some((v) => v.observedState)) throw new ShotMapError(`portrait: source ${localId} has a reference-observed state but no reference sighting with that state`);
@@ -218,15 +223,17 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     return rec;
   });
   for (const r of sources.filter((x) => x.genericClaim)) {
-    const g = GENERIC.find((x) => x.re.test(r.authorQuote));
+    const g = GENERIC.find((x) => tokens(r.authorQuote).some(x.word));
     const same = g ? sources.filter((x) => g.of(x)) : [];
-    if (!g || !same.includes(r) || !(same.length === 1 || same.every((x) => x.authorQuote === r.authorQuote))) throw new ShotMapError(`portrait: source ${r.localId} (${r.kind}) is set by the author, but "${str(r.authorQuote, 60)}" does not name it${g ? ' unambiguously' : ''}`);
+    if (!g || !same.includes(r) || !(same.length === 1 || same.every((x) => sameWords(x.authorQuote, r.authorQuote)))) throw new ShotMapError(`portrait: source ${r.localId} (${r.kind}) is set by the author, but "${str(r.authorQuote, 60)}" does not name it${g ? ' unambiguously' : ''}`);
     delete r.genericClaim;
   }
   // Every light fixture of the place is a source record (Codex x144): a lamp object without its source would vanish
   // from the light inventory.
-  const unlit = objects.filter((o) => o.kind === 'light-fixture' && !sources.some((x) => x.objectLocalId === o.localId));
-  if (unlit.length) throw new ShotMapError(`portrait: light-fixture objects without a source record: ${unlit.slice(0, 4).map((o) => `${o.localId} (${o.name})`).join(', ')} — give each its source (state "off" if it is off)`);
+  // A known fixture stays bound to a source that is on or off (Codex x145): a visible lamp whose state is unknown is not
+  // turned into an unrelated inferred light.
+  const unlit = objects.filter((o) => o.kind === 'light-fixture' && o.evidence !== 'inferred' && !sources.some((x) => x.objectId === o.id && x.renderPolicy !== 'result-only'));
+  if (unlit.length) throw new ShotMapError(`portrait: light-fixture objects without a source that is on or off: ${unlit.slice(0, 4).map((o) => `${o.localId} (${o.name})`).join(', ')} — give each its source, "on" or "off" as the author or the picture shows it`);
   // The same physical source twice (same kind, fixture and sighting) is a duplicate, not two sources.
   const physical = new Set();
   // A repeated record of the same physical source is kept once (noted), not a failure of the whole pass (9.12 dry run:

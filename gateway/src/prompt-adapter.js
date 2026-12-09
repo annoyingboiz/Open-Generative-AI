@@ -650,6 +650,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       }
       // The portrait must see the attached pictures (Codex x144): a text model that cannot, or a model list that is
       // not known yet, is a clear refusal — never a portrait from names only.
+      const total = Number(ctx0.referencePictures) || 0;
+      if (total > Math.max(wanted.length, Array.isArray(ctx0.imageLabels) ? ctx0.imageLabels.length : 0)) throw new AdaptError(`Auto-direct reads at most ${MAX_REF_IMAGES} reference pictures; ${total} are attached. Nothing was generated; remove some or turn Auto-direct off.`, 424, { shotMap: { status: 'failed', reason: 'more reference pictures than Astra reads' } });
       if (wanted.length && !images.length) throw new AdaptError(`Auto-direct needs a text model that sees pictures for the attached references (${imagesNote || 'the pictures were not sent'}). Nothing was generated; choose such a model or try again.`, 424, { shotMap: { status: 'failed', reason: 'the reference pictures could not be sent to the portrait' } });
       return crewAdapt({ user, body, typed, memo, modelName, ctx, ctx0, tags, images, imagesNote, dirOk });
     }

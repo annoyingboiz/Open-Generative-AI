@@ -292,7 +292,7 @@ const SEEN = (d) => ({ ...d, scene: { ...d.scene, emitters: d.scene.emitters.map
 test('12.58: an evening interior gets the low key — background by its light, the own sources may glow with no place, deep blacks; a day scene does not', async () => {
   // A source Astra only supposed is never named in the guard: no guard, no low key (step 2: an inferred source in the
   // portrait is uncertain and result-only — never a fixture).
-  const supposed = () => { const p = PORTRAIT(); p.sources = p.sources.map((x) => ({ ...x, stateEvidence: 'inferred', seenIn: [] })); return p; };
+  const supposed = () => { const p = PORTRAIT(); p.sources = p.sources.map((x) => ({ ...x, stateEvidence: 'inferred', seenIn: [] })); p.objects = p.objects.map((o) => (o.kind === 'light-fixture' ? { ...o, evidence: 'inferred', refTag: null, refBox: null } : o)); return p; };
   const none = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-portrait': supposed(), 'crew-light': { ...C1(), contributions: [], sourceCoverage: [{ emitterId: 'lamp', noReachReason: 'only a supposed source, not seen' }, { emitterId: 'win', noReachReason: 'only a supposed source, not seen' }] } })) }).adapt({ id: 1 }, BODY({ debug: true }));
   assert.equal(none.shotMap.raw.writerView.lightPlan, undefined);
   const llm = crewLlm(ANSWERS({ 'crew-director': SEEN(DIRECTOR()) }));
@@ -479,5 +479,12 @@ test('x144: attached references with a text model that cannot see pictures are r
   const llm = crewLlm(ANSWERS());
   llm.quickList = async () => ({ default: 'chatgpt:test', models: [{ id: 'chatgpt:test', vision: false }] });
   await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, BODY()), (e) => e instanceof AdaptError && e.status === 424 && /sees pictures/.test(e.message));
+  assert.equal(llm.calls.length, 0);
+});
+
+test('x145: more reference pictures than Astra reads is refused before any call', async () => {
+  const llm = crewLlm(ANSWERS());
+  const b = BODY(); b.context.referencePictures = 17;
+  await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, b), (e) => e instanceof AdaptError && e.status === 424 && /at most 16/.test(e.message));
   assert.equal(llm.calls.length, 0);
 });

@@ -196,7 +196,22 @@ test('x144: a generic noun names a source only when unambiguous (English and Rus
   g3.sources[0] = { ...g3.sources[0], state: 'off', stateEvidence: 'author', authorQuote: 'The lamp is off' };
   assert.throws(() => norm(g3, `${TYPED} The lamp is off.`), /unambiguously/);
   const f = PORTRAIT(); f.sources = f.sources.filter((s) => s.localId !== 'lamp');
-  assert.throws(() => norm(f), /light-fixture objects without a source record/);
+  assert.throws(() => norm(f), /light-fixture objects without a source/);
   const e = PORTRAIT(); const w = e.sources[1]; w.sceneCoord = {}; w.objectLocalId = null; w.anchor = null;
   assert.throws(() => norm(e), /has no place/);
+});
+
+test('x145: generic words are whole words (рассвет is not свет); a Cyrillic generic object name stays ambiguous; collective claims compare words; a visible fixture has a known state; an anchor must lead somewhere placed', () => {
+  const r1 = PORTRAIT(); r1.sources[0] = { ...r1.sources[0], state: 'off', stateEvidence: 'author', authorQuote: 'на рассвете' };
+  assert.throws(() => norm(r1, `${TYPED} Она пьёт кофе на рассвете.`), /does not name it/);
+  const two = () => { const p = PORTRAIT(); p.objects[3].name = 'светильник'; p.objects.push({ ...p.objects[3], localId: 'pendant2', refBox: [0.5, 0.05, 0.6, 0.2] }); p.sources.push({ ...p.sources[0], localId: 'lamp2', objectLocalId: 'pendant2', seenIn: [{ tag: '@image2', refBox: [0.5, 0.05, 0.6, 0.2], observedState: 'on' }] }); return p; };
+  const c1 = two(); c1.sources[0] = { ...c1.sources[0], state: 'off', stateEvidence: 'author', authorQuote: 'Светильник выключен' };
+  assert.throws(() => norm(c1, `${TYPED} Светильник выключен.`), /unambiguously/);
+  const c2 = two(); for (const s of [c2.sources[0], c2.sources[2]]) Object.assign(s, { state: 'off', stateEvidence: 'author' });
+  c2.sources[0].authorQuote = 'The lamps are off.'; c2.sources[2].authorQuote = 'The lamps are off';
+  assert.deepEqual(norm(c2, `${TYPED} The lamps are off.`).sources.filter((s) => s.kind === 'pendant lamp').map((s) => s.state), ['off', 'off']);
+  const u = PORTRAIT(); u.sources[0] = { ...u.sources[0], state: 'uncertain' };
+  assert.throws(() => norm(u), /without a source that is on or off/);
+  const a = PORTRAIT(); const w = a.sources[1]; delete w.sceneCoord; w.objectLocalId = null; w.anchor = { relation: null, objectLocalId: 'shelves', words: 'by the shelves' };
+  assert.throws(() => norm(a), /has no place/);
 });

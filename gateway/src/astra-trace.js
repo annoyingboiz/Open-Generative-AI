@@ -381,7 +381,12 @@ export function checkWriterMap(prompt, map, registry) {
       const shared = [...a].filter((w) => b.has(w)).length;
       const sharedContent = content ? [...content].filter((w) => b.has(w)).length : 0;
       const need = isResult ? (content.size ? (a.size >= 5 ? 2 : 1) : Math.min(2, a.size)) : 1;
-      ok = (!a.size && !isResult) || (shared >= need && (!isResult || !content.size || sharedContent >= 1)) || (/^L\d+$/.test(id) && DIR.test(sent) && /\b(?:light|lit|glow|sun|daylight|lamp|candle|neon|illuminat)\w*/i.test(sent));
+      // A long result is also said when the sentence keeps one of its own content words and says its light: the same
+      // sentence cites the light (Lx) and states a direction (A-211: "Warm white from high behind at frame right warms one
+      // shoulder" for "One shoulder catches a little warmth against the dim shelves").
+      const parent = isResult ? id.split('-')[0] : null;
+      const withLight = Boolean(parent && m.ids.includes(parent) && DIR.test(sent));
+      ok = (!a.size && !isResult) || ((shared >= need || (withLight && sharedContent >= 1)) && (!isResult || !content.size || sharedContent >= 1)) || (/^L\d+$/.test(id) && DIR.test(sent) && /\b(?:light|lit|glow|sun|daylight|lamp|candle|neon|illuminat)\w*/i.test(sent));
     }
     if (!ok) { hard.push(`the writer's map says "${sent.slice(0, 60)}" renders ${id}, which it does not say`); break; }
   }

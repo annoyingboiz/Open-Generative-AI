@@ -173,3 +173,14 @@ test('Gate 1b A_3: a quality word counts once a content word is shared', async (
   const u = 'Pale walls surround her.';
   assert.ok(checkWriterMap(`Subject: x.\nStyle: ${u}`, [{ sentence: u, ids: ['L1-2'] }], reg).hard.some((h) => /does not say/.test(h)));
 });
+
+test('A-211: a long result is said when the sentence keeps its target and says its light (the light cited too)', async () => {
+  const { claimRegistry, checkWriterMap } = await import('../src/astra-trace.js');
+  const reg = claimRegistry({ lightingResults: [{ direction: 'from frame right, high above', results: ['Warm light picks out one cheekbone.'] }, { direction: 'from behind and to frame right of the subject, high above', results: ['One shoulder catches a little warmth against the dim shelves.'] }] });
+  const t = 'Warm white from high behind at frame right warms one shoulder.';
+  const chk = (ids) => checkWriterMap(`Subject: x.\nStyle: ${t}`, [{ sentence: t, ids }], reg).hard;
+  assert.deepEqual(chk(['L2', 'L2-1']), []);
+  assert.ok(chk(['L2-1']).some((h) => /does not say/.test(h)), 'without its light the target alone is not enough for a long result');
+  const u = 'Warm white from high behind at frame right warms the wall.';
+  assert.ok(checkWriterMap(`Subject: x.\nStyle: ${u}`, [{ sentence: u, ids: ['L2', 'L2-1'] }], reg).hard.some((h) => /does not say/.test(h)), 'no content word of the result: refused');
+});

@@ -362,4 +362,27 @@ test('Codex x172/x173: relational words place a source only through a placed thi
   // No height, no anchor, nothing: not placed (no fail-open).
   const t3 = 'In a room, the reading lamp is on.';
   assert.throws(() => n(t3, [lamp({ sceneCoord: null })], src({ authorQuote: 'the reading lamp is on', sceneCoord: null })), /has no place/);
+  // An all-null coordinate is no height either (Codex x174).
+  const nul = { bearing: null, radius: null, elevation: null };
+  assert.throws(() => n(t3, [lamp({ sceneCoord: nul })], src({ authorQuote: 'the reading lamp is on', sceneCoord: nul })), /has no place/);
+  // "To the left of the window" is relational: the window is not placed, so a height only.
+  const t4 = 'In a room at night, the reading lamp to the left of the window is on.';
+  const d = n(t4, [w, lamp({ sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } })], src({ authorQuote: 'the reading lamp to the left of the window is on', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } }));
+  assert.equal(d.sources[0].positionEvidence, 'height-only');
+  // "On the left wall" is a side of the room: kept.
+  const t5 = 'In a room at night, the reading lamp on the left wall is on.';
+  const e = n(t5, [lamp({ sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } })], src({ authorQuote: 'the reading lamp on the left wall is on', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } }));
+  assert.equal(e.sources[0].positionEvidence, 'side');
+});
+
+test('Codex x174: a person with no side stands where the placed thing they are anchored to stands', () => {
+  const raw = PORTRAIT();
+  const w = raw.objects.find((o) => o.kind === 'person');
+  const table = raw.objects.find((o) => o.localId !== w.localId && o.refBox && o.kind !== 'architecture' && o.kind !== 'light-fixture');
+  if (!table) return;
+  table.sceneCoord = { bearing: 'centre', radius: 'contact', elevation: 'low' };
+  w.sceneCoord = { bearing: null, radius: 'near', elevation: 'level' };
+  w.anchor = { relation: 'at', objectLocalId: table.localId, words: 'at the table' };
+  const p = norm(raw);
+  assert.equal(p.objects.find((o) => o.kind === 'person').sceneCoord.bearing, 'centre');
 });

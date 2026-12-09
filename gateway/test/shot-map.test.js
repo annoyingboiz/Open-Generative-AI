@@ -344,6 +344,7 @@ test('Codex x171: a position without its distance says the height only; a direct
   assert.match(frameDirection({ bearing: 'axis-forward', radius: 'mid', elevation: 'overhead' }, cam, { subject: { bearing: 'centre' } }).words, /behind/);
   assert.equal(frameDirection({ bearing: 'axis-forward', radius: 'mid', elevation: 'overhead' }, cam).words, 'from above', 'an unplaced subject: no side (Codex x172)');
   assert.equal(frameDirection({ bearing: 'axis-forward', radius: 'mid', elevation: 'overhead' }, null, { subject: { bearing: 'centre' } }).words, 'from above', 'an unplaced camera: no side');
+  assert.equal(frameDirection({ bearing: 'axis-forward', radius: 'mid', elevation: 'overhead' }, cam, { subject: { bearing: 'axis-left', radius: null } }).words, 'from above', 'a subject with a side but no distance: no side (Codex x174)');
   assert.match(frameDirection({ bearing: 'axis-forward', radius: null, elevation: 'high' }, cam, { mode: 'incoming-direction' }).words, /behind/, 'the sun keeps its incoming direction');
   // A department's own direction does not move a real source.
   const r = run(cafe(), planOf({ contributions: [{ id: 'k', kind: 'direct', role: 'key', emitterId: 'lamp', sceneDirection: { bearing: 'axis-back', radius: 'near', elevation: 'level' }, targetResults: [{ entityId: 'woman', surfaceId: 'face', effect: 'Warm light on her cheek.' }] }] }));

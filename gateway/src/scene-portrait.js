@@ -127,7 +127,7 @@ const placed = (c, mode) => Boolean(c && c.bearing && (mode === 'incoming-direct
 // Absolute side words: a side of the frame or the room ("left", "right"), or a side of a person ("behind her", "in front
 // of him", "to her left"). Words that relate it to another thing ("beside the window", "behind the counter", "by her
 // bed") place it only through an anchor to a thing that is itself placed (Codex x172, x173).
-const SIDE_WORDS = /\b(?:left|right)\b|\b(?:behind|in front of|beside|next to|opposite|across from|facing|to the (?:left|right) of)\s+(?:her|him|them|me|us|you|the (?:woman|man|girl|boy|person|people|couple|child|subject))\b|слева|справа|за (?:ней|ним|ними|спиной)|перед (?:ней|ним|ними)|напротив (?:неё|нее|него|них)/i;
+const SIDE_WORDS = /\b(?:frame|screen|camera)[ -](?:left|right)\b|\bon the (?:left|right)\b(?!\s+of)|\b(?:left|right)(?:-hand)?\s+(?:side|wall|corner)\b(?!\s+of)|\b(?:behind|in front of|beside|next to|opposite|across from|facing)\s+(?:her|him|them|me|us|you|the (?:woman|man|girl|boy|person|people|couple|child|subject))\b|\bto (?:her|his|their|my|your) (?:left|right)\b|(?:слева|справа)(?!\s+от)|за (?:ней|ним|ними|спиной)|перед (?:ней|ним|ними)|напротив (?:неё|нее|него|них)/i;
 const sidedBy = (...texts) => texts.some((t) => SIDE_WORDS.test(String(t || '')));
 const heightOnly = (c) => (c ? { bearing: null, radius: null, elevation: c.elevation || null } : null);
 const SKYWORDS = { sky: (q) => /\bsk(?:y|ies)\b/i.test(q) || tokens(q).some((w) => /^неб(?:о|а|е|у|ом|еса)$/.test(w)), sun: (q) => /\bsun(?:light|shine|ny|lit)?\b/i.test(q) || tokens(q).some((w) => /^солн(?:ц|ечн)/.test(w)) };
@@ -219,7 +219,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     if (o?.refBox != null && !box(o.refBox)) throw new ShotMapError(`portrait: object ${localId} has an invalid refBox`);
     if (evidence === 'reference' && !box(o?.refBox)) throw new ShotMapError(`portrait: object ${localId} is seen in ${refTag} but has no refBox`);
     const rec = { localId, kind: pick(o?.kind, OBJECT_KINDS, 'prop'), name: withArticle(str(o?.name, 60) || localId, typed), aliases: (Array.isArray(o?.aliases) ? o.aliases : []).map((a) => str(a, 60)).filter(Boolean).slice(0, 4),
-      sceneCoord: coord(o?.sceneCoord), anchor: o?.anchor && typeof o.anchor === 'object' ? { relation: str(o.anchor.relation, 30) || null, objectLocalId: str(o.anchor.objectLocalId, 40) || null, words: str(o.anchor.words, 80) || null } : null,
+      sceneCoord: coord(o?.sceneCoord), elevationGiven: pick(o?.sceneCoord?.elevation, ELEVATIONS, null), anchor: o?.anchor && typeof o.anchor === 'object' ? { relation: str(o.anchor.relation, 30) || null, objectLocalId: str(o.anchor.objectLocalId, 40) || null, words: str(o.anchor.words, 80) || null } : null,
       evidence, refTag, refBox: box(o?.refBox), authorQuote: str(o?.authorQuote, 200) || null, surfaces: (Array.isArray(o?.surfaces) ? o.surfaces : []).map((s) => str(s, 30)).filter(Boolean).slice(0, 8) };
     if (evidence === 'author') rec.span = authorSpan(typed, rec.authorQuote, `object ${localId}`);
     if (evidence === 'author' && !quoteNamesObject(rec.authorQuote, rec)) throw new ShotMapError(`portrait: object ${localId} is marked as the author's, but "${str(rec.authorQuote, 60)}" does not name it`);
@@ -242,6 +242,15 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
   const ids = new Set();
   for (const o of objects) { if (ids.has(o.id)) throw new ShotMapError(`portrait: two objects have the same identity (${o.name})`); ids.add(o.id); }
   for (const o of objects) if (o.anchor?.objectLocalId) { o.anchor.objectId = objId.get(o.anchor.objectLocalId) || null; if (!o.anchor.objectId) throw new ShotMapError(`portrait: object ${o.localId} is anchored to an unknown object ${o.anchor.objectLocalId}`); }
+  // A person with no side of their own stands where the thing they are anchored to stands, when that thing is placed by a
+  // picture or by side words ("sits at the wooden table" seen on the place picture) — Codex x174: a side of the light
+  // needs a placed subject, and this is the subject's evidence. Their own height stays.
+  for (const o of objects) {
+    if (o.kind !== 'person' || o.sceneCoord?.bearing || !o.anchor?.objectId) continue;
+    const a = objects.find((x) => x.id === o.anchor.objectId);
+    const evidenced = a && a.kind !== 'architecture' && (a.refBox || sidedBy(a.authorQuote, a.anchor?.words));
+    if (evidenced && a.sceneCoord?.bearing && (a.sceneCoord.bearing === 'centre' || a.sceneCoord.radius)) o.sceneCoord = { bearing: a.sceneCoord.bearing, radius: a.sceneCoord.radius, elevation: o.sceneCoord?.elevation || 'level' };
+  }
   // Sources.
   const sources = sourcesRaw.map((s) => {
     const localId = local(s?.localId, 'source');
@@ -275,9 +284,9 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     if (rec.positionEvidence === 'height-only') {
       rec.sceneCoord = heightOnly(rec.sceneCoord);
       if (fixture && fixture.kind === 'light-fixture' && !fixture.refBox && !sidedBy(fixture.authorQuote, fixture.anchor?.words)) {
-        fixture.sceneCoord = heightOnly(fixture.sceneCoord);
-        // Height-only is a place only when a height or an anchor is known (Codex x172: no fail-open).
-        if (fixture.sceneCoord?.elevation || fixture.anchor?.relation) fixture.positionEvidence = 'height-only';
+        // Only the height the portrait gave (never the default "level"); a place only with a height or an anchor (Codex x172, x174).
+        fixture.sceneCoord = fixture.elevationGiven ? { bearing: null, radius: null, elevation: fixture.elevationGiven } : null;
+        if (fixture.elevationGiven || fixture.anchor?.relation) fixture.positionEvidence = 'height-only';
       }
     }
     // A known source is placed (Codex x143): every sighting has its box, and the source has a place coordinate, an

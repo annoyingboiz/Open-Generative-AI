@@ -249,12 +249,14 @@ export const hfovDeg = (f, crop = 1) => (2 * Math.atan(18 / crop / (f / crop)) *
 const camPos = (camCoord) => (camCoord?.bearing && camCoord.bearing !== 'centre' ? scenePos(camCoord) : [0, -3]);
 const viewOf = (camCoord, subjPos) => { const c = camPos(camCoord); const v = [subjPos[0] - c[0], subjPos[1] - c[1]]; return Math.hypot(...v) > 1e-6 ? v : [0, 1]; };
 // Where the light comes from on the subject, in frame words: the angle between the view and subject → source.
+// A place is known with a bearing and a distance (the centre needs none) — Codex x174.
+const placedAt = (c) => Boolean(c?.bearing && (c.bearing === 'centre' || c.radius));
 export function frameDirection(sourceCoord, camCoord, { subject = null, mode = 'position' } = {}) {
   const sp = subject ? scenePos(subject) : [0, 0];
   // A position without its distance is not a position (Codex x171: a null radius became "mid" and a guessed side): the
   // light is said by its height only.
   // A side needs the subject and the camera placed too (Codex x172/x173): default geometry never makes a side.
-  if (!sourceCoord?.bearing || sourceCoord.bearing === 'centre' || (mode !== 'incoming-direction' && (!sourceCoord.radius || !subject?.bearing || !camCoord?.bearing))) return { words: ['overhead', 'sky', 'high'].includes(sourceCoord?.elevation) ? 'from above' : null, rel: null };
+  if (!sourceCoord?.bearing || sourceCoord.bearing === 'centre' || (mode !== 'incoming-direction' && (!sourceCoord.radius || !placedAt(subject) || !placedAt(camCoord)))) return { words: ['overhead', 'sky', 'high'].includes(sourceCoord?.elevation) ? 'from above' : null, rel: null };
   const L = (() => { const q = scenePos(sourceCoord, mode); return [q[0] - sp[0], q[1] - sp[1]]; })();
   if (Math.hypot(...L) < 1e-6) return { words: null, rel: null };
   const r = wrap(angleOf(L) - angleOf(viewOf(camCoord, sp)));

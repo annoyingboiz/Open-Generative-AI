@@ -45,7 +45,7 @@ export function sourceCoordOf(source, portrait = null) {
 export function distanceToSubject(source, subjectCoord, coord = source?.sceneCoord) {
   if (source.coordMode === 'incoming-direction') return { d: 1e6, band: [1e3, 1e9] };
   // An unplaced subject has no distance to anything (Codex x173).
-  if (!coord?.bearing || !subjectCoord?.bearing) return null;
+  if (!coord?.bearing || !subjectCoord?.bearing || (subjectCoord.bearing !== 'centre' && !subjectCoord.radius)) return null;
   const sp = scenePos(subjectCoord);
   const q = scenePos(coord);
   const dz = (ELEV_M[coord.elevation || 'level'] ?? 0) - (ELEV_M[subjectCoord?.elevation || 'level'] ?? 0);

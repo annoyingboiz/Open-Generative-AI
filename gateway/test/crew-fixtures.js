@@ -61,7 +61,7 @@ export const PORTRAIT = () => ({
   references: [{ tag: '@image2', viewFrom: { bearing: 'axis-back', radius: 'far', elevation: 'level' }, viewLookAt: 'axis-forward', confidence: 0.8 }],
   sources: [
     { localId: 'lamp', kind: 'pendant lamp', objectLocalId: 'pendant', sceneCoord: { bearing: 'axis-forward', radius: 'far', elevation: 'high' }, anchor: { relation: 'above', objectLocalId: 'shelves', words: 'over the counter' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [0.7, 0.05, 0.8, 0.2], observedState: 'on' }], colour: 'warm', hardness: 'soft', size: 'small' },
-    { localId: 'win', kind: 'window', objectLocalId: 'window', sceneCoord: { bearing: 'axis-left', radius: 'mid', elevation: 'level' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [0.0, 0.1, 0.2, 0.7], observedState: 'on' }], colour: 'cool', hardness: 'soft', size: 'area' },
+    { localId: 'win', kind: 'window', objectLocalId: 'window', sceneCoord: { bearing: 'axis-left', radius: 'mid', elevation: 'level' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [0.0, 0.1, 0.2, 0.7], observedState: 'on' }], colour: 'cool', hardness: 'soft', size: 'area', family: 'unfilled-opening', apertureSize: 'area' },
   ],
   groups: [],
   uncertainties: [],

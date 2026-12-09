@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ATLAS, FAMILIES, pathsOf, edgeOf, pressureOf, accumulate, protectedClaims, buildLightBook } from '../src/astra-light.js';
+import { ATLAS, FAMILIES, pathsOf, edgeOf, pressureOf, accumulate, protectedClaims, buildLightBook, contributionEdge, EDGE_WORDS } from '../src/astra-light.js';
+import { portraitPrompt, lightPrompt } from '../src/crew-prompts.js';
 
 const PLACE_WORDS = /\b(?:caf[eé]|bar|kitchen|restaurant|office|bedroom|street|park|church|club|shop|hotel|classroom|studio|garage|warehouse)\b/i;
 
@@ -52,4 +53,20 @@ test('light book: off sources have no paths; claims come only from a protected p
   assert.deepEqual(book.paths.map((p) => p.sourceId), ['light:a']);
   assert.deepEqual(book.claims, []);
   assert.equal(book.schema, 'astra-light/1');
+});
+
+test('the portrait is asked how a source gives light (family, aperture), never its hardness; C1 is told the edge is not its choice', () => {
+  const p = portraitPrompt();
+  assert.ok(!/hard\|soft\|mixed/.test(p) && !/"hardness"/.test(p));
+  assert.ok(p.includes('shielded-downward-emitter') && p.includes('apertureSize'));
+  assert.ok(/not yours to choose/.test(lightPrompt({ modelName: 'Seedance' })));
+});
+
+test('contribution edge: direct light takes its source path edge; bounce is broad; unknown source unresolved (no word)', () => {
+  const portrait = { sources: [{ id: 'light:b', family: 'compact-bare-emitter', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } }, { id: 'light:w', family: 'unfilled-opening', apertureSize: 'area', sceneCoord: { bearing: 'axis-right', radius: 'mid', elevation: 'level' } }] };
+  assert.equal(contributionEdge({ kind: 'direct', emitterId: 'light:b' }, portrait), 'crisp');
+  assert.equal(contributionEdge({ kind: 'creative-unseen', motivationEmitterId: 'light:w' }, portrait), 'broad');
+  assert.equal(contributionEdge({ kind: 'bounce', emitterId: 'light:b' }, portrait), 'broad');
+  assert.equal(contributionEdge({ kind: 'direct', emitterId: 'light:x' }, portrait), 'unresolved');
+  assert.equal(EDGE_WORDS.unresolved, null);
 });

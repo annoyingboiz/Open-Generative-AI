@@ -86,6 +86,21 @@ export function pathsOf(source, { subjectCoord = null } = {}) {
   });
 }
 
+// The edge of a light contribution, decided by code (stage B): a direct light takes the edge of its source's lighting
+// path; an added film light takes its motivating source's; bounce and ambient light are broad. The words the writer
+// gets for it; unresolved gives none (Codex x153 §4.1).
+export const EDGE_WORDS = { crisp: 'hard, sharp-edged', defined: 'clear-edged, with a short soft transition', broad: 'soft, with a wide gradual edge', shadowless: 'even, with no distinct shadow edge', unresolved: null };
+export function contributionEdge(c, portrait, { subjectCoord = null } = {}) {
+  if (['bounce', 'ambient'].includes(c.kind)) return 'broad';
+  if (c.kind === 'subtractive' || c.kind === 'specular') return 'unresolved';
+  const sid = c.kind === 'creative-unseen' ? c.motivationEmitterId : c.emitterId;
+  const src = (portrait?.sources || []).find((s) => s.id === sid);
+  if (!src) return 'unresolved';
+  const lit = pathsOf(src, { subjectCoord }).filter((p) => p.lightsTargets);
+  const edges = [...new Set(lit.map((p) => p.edge))];
+  return edges.length === 1 ? edges[0] : 'unresolved';
+}
+
 // ── Protected claims ─────────────────────────────────────────────────────────────────────────────────────────────
 // The night plan (crew.js lightPlan) as claims: the background stays below the face and unreadable, the frame's lit
 // sources are only the allowed ones, the blacks stay deep. Their sentences are the tested 12.59 bytes; the claims are

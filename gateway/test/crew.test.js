@@ -547,6 +547,13 @@ test('trace: every run keeps its trace (resolved and failed); the prompt is byte
   for (const s of t.sentences) assert.equal(b.prompt.slice(s.span.start, s.span.end), s.text);
   const lb = t.passes.find((p) => p.pass === 'L:light-book');
   assert.equal(lb?.output?.schema, 'astra-light/1', 'the light book is recorded in the trace');
+  // Stage B step 3: the portrait records how a source gives light, never one hardness for the fixture; the edge of every
+  // light is the code's (from its path); "mixed" is gone.
+  const p1 = t.passes.find((p) => p.pass === 'P1:output').output;
+  assert.ok(p1.sources.every((s) => s.hardness == null && typeof s.family === 'string'), JSON.stringify(p1.sources.map((s) => [s.family, s.hardness])));
+  assert.equal(p1.sources.find((s) => s.kind === 'window').family, 'unfilled-opening');
+  const d = t.passes.find((p) => p.pass === 'D:output').output;
+  for (const c of d.c1Final.contributions) assert.ok(['crisp', 'defined', 'broad', 'shadowless', 'unresolved'].includes(c.edge) && !/mixed/.test(String(c.hardness)), JSON.stringify(c));
   assert.ok(t.coverage.linked > 0);
   // A failed run keeps its trace too.
   await assert.rejects(createPromptAdapter({ llm: crewLlm(ANSWERS({ 'crew-portrait': 'not json' })), traces }).adapt({ id: 1 }, BODY()), (e) => {

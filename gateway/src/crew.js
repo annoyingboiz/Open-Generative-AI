@@ -3,6 +3,7 @@
 //   → C1 DP+gaffer, C2 design, C3 atmosphere, C4 colour (in parallel, one shared brief) → this file merges them
 //   under author > continuity > observation > department → resolveShot (shot-map.js) → writer → validator.
 // Nothing here reaches the video model directly: the writer view does, and the validator checks the prompt.
+import { pathsOf } from './astra-light.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -172,12 +173,15 @@ export function normalizeDirector(raw, analysis, { surveys = [], crewHits = [] }
 // The step-2 inventory facts of a source for the light department: its anchor, group, who says its state, whether it
 // may be named at all (result-only = never a fixture), and where it is in this shot (spec step 2, Codex x135; the anchor
 // was dropped here before — G5/G18).
-function sourceExtra(m, portrait, sourceShots) {
+function sourceExtra(m, portrait, sourceShots, subjectCoord = null) {
   const p = portrait?.sources?.find((s) => s.id === m.id);
   const shot = sourceShots?.[m.id];
   if (!p && !shot) return {};
   return {
     ...(p ? { anchor: p.anchor ? { relation: p.anchor.relation, objectId: p.anchor.objectId, words: p.anchor.words } : null, groupId: p.groupId, stateAuthority: p.stateAuthority, state: p.excludedByAuthor ? 'off' : p.state, renderPolicy: p.renderPolicy, ...(p.excludedByAuthor ? { authorExcluded: p.noReachReason } : {}) } : {}),
+    // How its light reaches the subject (stage B): the paths of its emitting parts with their edge class, computed from
+    // its family and the distances — the light department writes hardness only from these.
+    ...(p ? { family: p.family || 'unknown', lightPaths: pathsOf(p, { subjectCoord }).map((x) => ({ part: x.part, edge: x.edge, lightsTargets: x.lightsTargets, ...(x.weak ? { weak: true } : {}) })) } : {}),
     ...(shot ? { shot: { visible: shot.visible, disposition: shot.disposition, frameRegion: shot.frameRegion } } : {}),
   };
 }
@@ -188,10 +192,11 @@ export function productionBrief(analysis, director, { surveys = [], look = {}, a
   });
   const visibleIds = new Set(analysis.shot.entities.filter((s) => s.frameState !== 'offFrame' && s.presence !== 'forbidden').map((s) => s.entityId));
   const palette = [...new Set([...director.brief.palette.physical, ...surveys.flatMap((s) => s.survey?.palette || [])])].slice(0, 8);
+  const subjectAt = analysis.scene.entities.find((e) => e.id === analysis.shot.camera?.lookAtEntityId)?.sceneCoord || null;
   return {
     authorLocks: locks,
     continuity: { timeOfDay: analysis.scene.environment.timeOfDay, weather: analysis.scene.environment.weather, era: analysis.scene.environment.era || look.era || null, insideOutside: analysis.scene.environment.insideOutside, placeType: analysis.scene.environment.placeType },
-    sourceGraph: analysis.scene.emitters.map((m) => ({ id: m.id, kind: m.kind, entity: m.entityId ? analysis.scene.entities.find((e) => e.id === m.entityId)?.name : null, sceneCoord: m.sceneCoord, coordMode: m.coordMode, state: m.state, colour: m.colour, hardness: m.hardness, size: m.size, authorLocked: m.source === 'user-text' , ...sourceExtra(m, portrait, sourceShots)})),
+    sourceGraph: analysis.scene.emitters.map((m) => ({ id: m.id, kind: m.kind, entity: m.entityId ? analysis.scene.entities.find((e) => e.id === m.entityId)?.name : null, sceneCoord: m.sceneCoord, coordMode: m.coordMode, state: m.state, colour: m.colour, size: m.size, authorLocked: m.source === 'user-text' , ...sourceExtra(m, portrait, sourceShots, subjectAt)})),
     entities: analysis.scene.entities.map((e) => { const s = analysis.shot.entities.find((x) => x.entityId === e.id); return { id: e.id, name: e.name, kind: e.kind, layer: s?.depthLayer || null, region: s?.screenRegion || null, inFrame: visibleIds.has(e.id), finish: e.finish || null, value: e.value || null, surfaceIds: e.surfaceIds }; }),
     camera: analysis.shot.camera, focus: analysis.shot.focus, ...(aspect ? { frameFormat: aspect } : {}),
     valueRelation: director.brief.valueRelation,

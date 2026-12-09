@@ -4,6 +4,7 @@
 // proposes no shot. The server gives every record a durable id from its evidence (never the model's own ids), so the
 // same text and pictures give the same ids, and the director, the light department, the writer view and the contract
 // all speak about the same sources.
+import { FAMILIES } from './astra-light.js';
 import { createHash } from 'node:crypto';
 import { locateSpan } from './astra-contract.js';
 import { ShotMapError, BEARINGS, RADII, ELEVATIONS } from './shot-map.js';
@@ -13,6 +14,9 @@ const OBJECT_KINDS = ['person', 'animal', 'product', 'prop', 'architecture', 'la
 const EVIDENCE = ['author', 'reference', 'inferred'];
 const STATES = ['on', 'off', 'uncertain'];
 const SIZES = ['point', 'small', 'area', 'extended'];
+// Stage B (Codex x158 blocker 1): a source records how it gives light — its emitting family (light-atlas/1) and the size
+// of the part the light comes out of — never one hardness for the whole fixture ("mixed" broke the shaded pendants).
+const FAMILY_KEYS = FAMILIES;
 
 const str = (x, n = 120) => (typeof x === 'string' ? x.trim().slice(0, n) : '');
 const pick = (x, list, d = null) => (list.includes(x) ? x : d);
@@ -243,7 +247,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     }).filter((v) => v.tag).sort((a, b) => a.tag.localeCompare(b.tag) || centre(a.refBox)[0] - centre(b.refBox)[0]);
     const rec = { localId, kind: str(s?.kind, 40) || 'light', objectId, objectLocalId, coordMode: s?.coordMode === 'incoming-direction' ? 'incoming-direction' : 'position', sceneCoord: coord(s?.sceneCoord),
       anchor: s?.anchor && typeof s.anchor === 'object' ? { relation: str(s.anchor.relation, 30) || null, objectLocalId: str(s.anchor.objectLocalId, 40) || null, words: str(s.anchor.words, 80) || null } : null,
-      seenIn, colour: str(s?.colour, 40) || null, hardness: pick(s?.hardness, ['hard', 'soft', 'mixed'], null), size: pick(s?.size, SIZES, 'small'), authorQuote: str(s?.authorQuote, 200) || null };
+      seenIn, colour: str(s?.colour, 40) || null, hardness: null, family: pick(s?.family, FAMILY_KEYS, 'unknown'), apertureSize: pick(s?.apertureSize, SIZES, null), size: pick(s?.size, SIZES, 'small'), authorQuote: str(s?.authorQuote, 200) || null };
     if (rec.anchor?.objectLocalId) { rec.anchor.objectId = objId.get(rec.anchor.objectLocalId) || null; if (!rec.anchor.objectId) throw new ShotMapError(`portrait: source ${localId} is anchored to an unknown object`); }
     // One rule for uncertainty: an inferred source, or any source whose state is uncertain, is result-only — never a
     // fixture and never seen in a picture (Codex x136).
@@ -421,7 +425,7 @@ function assignDisplayKinds(p) {
 // The part of a source no later pass may change.
 export const sourceCore = (s) => ({ id: s.id, kind: s.kind, objectId: s.objectId ?? s.entityId ?? null, groupId: s.groupId ?? null, state: s.state, stateAuthority: s.stateAuthority, anchor: s.anchor ? { relation: s.anchor.relation ?? null, objectId: s.anchor.objectId ?? null, words: s.anchor.words ?? null } : null });
 export function portraitFingerprint(p) {
-  const core = (p.sources || []).map((s) => ({ ...sourceCore(s), sceneCoord: s.sceneCoord, physical: [s.colour, s.hardness, s.size], seenIn: s.seenIn, renderPolicy: s.renderPolicy })).sort((a, b) => a.id.localeCompare(b.id));
+  const core = (p.sources || []).map((s) => ({ ...sourceCore(s), sceneCoord: s.sceneCoord, physical: [s.colour, s.family || null, s.apertureSize || null, s.size], seenIn: s.seenIn, renderPolicy: s.renderPolicy })).sort((a, b) => a.id.localeCompare(b.id));
   return `sha256:${createHash('sha256').update(stable({ core, groups: (p.groups || []).map((g) => g.id).sort() })).digest('hex')}`;
 }
 // Structure only (no names): the same place features with another place noun give the same signature.
@@ -447,7 +451,7 @@ export function portraitScene(p) {
     id: s.id, entityId: s.renderPolicy === 'result-only' ? null : s.objectId, kind: s.displayKind || s.kind, coordMode: s.coordMode, sceneCoord: s.sceneCoord || undefined,
     // A source the author keeps out of this shot's light is off for the shot's light logic (its physical state stays in
     // the portrait and the contract).
-    state: s.state === 'off' || s.excludedByAuthor ? 'off' : 'on', colour: s.colour, hardness: s.hardness, size: s.size, anchor: s.anchor?.words || null,
+    state: s.state === 'off' || s.excludedByAuthor ? 'off' : 'on', colour: s.colour, hardness: null, family: s.family || 'unknown', apertureSize: s.apertureSize || null, size: s.size, anchor: s.anchor?.words || null,
     source: s.stateAuthority === 'author' ? 'user-text' : s.stateAuthority === 'reference-observed' ? 'reference-observation' : 'astra-inference',
   }));
   return { entities, emitters };

@@ -15,7 +15,7 @@ export function surveyPrompt({ role }) {
     '',
     'What to give:',
     '- environment (for a place): insideOutside (interior | exterior | mixed), place type, scale (tabletop | small-room | medium-room | large-interior | long-interior | street | landscape), era cues.',
-    '- basis: a stable axis for the place between two anchor entities (door → window, the length of a counter, a corridor, a street), and referenceCamera: where the picture\'s camera stands and looks in that basis, its height and angle, field of view class (wide | normal | long), confidence 0–1.',
+    '- basis: a stable axis for the place between two anchor entities (door → window, the length of a counter, a long wall, a path), and referenceCamera: where the picture\'s camera stands and looks in that basis, its height and angle, field of view class (wide | normal | long), confidence 0–1.',
     '- planes: walls, floor, ceiling, windows, openings with their place in the basis, material, finish, value (dark | mid | light), colours.',
     '- entities: every visible thing that matters (people, furniture, objects, fixtures, plants) — localId, a 2–5 word name, kind, refBox [x0,y0,x1,y1] in 0–1, sceneCoord in the basis, the plane or thing it stands on/against (anchorWords), material, finish, value, colours, era cues, state (open, lit, wet…), confidence.',
     '- spatialRelations: on, inside, left-of, right-of, in-front-of, behind, attached-to — between localIds, as seen from the picture\'s camera.',
@@ -32,7 +32,6 @@ export function surveyPrompt({ role }) {
 
 // B — the director pass: the v2.1 analysis from the surveys (pictures only when sent), plus the crew's brief.
 export function directorPrompt({ modelName, priorScene = false, withPictures = false }) {
-  const arche = PRODUCTION.archetypes.map((a) => `${a.id} (${a.name})`).join('; ');
   return [
     analysisPrompt({ modelName, priorScene }),
     '',
@@ -44,7 +43,7 @@ export function directorPrompt({ modelName, priorScene = false, withPictures = f
     'Add these fields to the JSON:',
     '"factPolarity":[{"factId":"u3","polarity":"positive|negative"}] — negative for what the author excludes ("no smoke", "without people", "dry road", "empty wall").',
     '"intent":{"beat":"what happens","notice":"what the audience must notice first","change":"what is different by the end"},',
-    `"archetypes":["primary id", "≤2 more"] — from: ${arche}.`,
+    // Stage B (D14): no scene archetypes — they named kinds of places and no pass uses them any more.
     '"lightingSchool":"motivated|manufactured" — motivated: the light the place gives, built around its sources; manufactured: a stylised concept that makes emotional sense without literal sources (never for documentary or "available light").',
     '"styles":["…"], "styleParameters":{contrast, keyHardness, fill, separation, background, haze, colour — each {"value":"…","authority":"author|panel|style","sourceStyle":"…","operation":"select|explicit-compromise","rule":null}}, "colourRelationship":"…" — the author\'s style words first, then the app look; none → cinematic; documentary only when the author asks for it.',
     '"crewTerms":[{"term":"…","visibleResult":"…"}] — only for the CREW WORDS listed in the user message as ambiguous: say which meaning fits and what it looks like.',

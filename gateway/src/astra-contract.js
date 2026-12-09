@@ -318,7 +318,7 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
 // Returns { hard: [], soft: [] } with record ids in every message. Soft findings name what a later step enforces.
 // The light book's identity: everything it decided (paths, claims, conflicts, protection, pressure, removals, checks).
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
-export const lightBookFingerprint = (b) => sha256(JSON.stringify(canon({ schema: b.schema, atlas: b.atlas, paths: b.paths, claims: b.claims, conflicts: b.conflicts || [], protection: b.protection || null, pressure: b.pressure || null, removed: b.removed || [], checks: b.checks || null })));
+export const lightBookFingerprint = (b) => sha256(JSON.stringify(canon({ schema: b.schema, atlas: b.atlas, owners: b.owners || null, paths: b.paths, claims: b.claims, conflicts: b.conflicts || [], protection: b.protection || null, pressure: b.pressure || null, proposals: b.proposals || null, removed: b.removed || [], checks: b.checks || null })));
 
 export function validateContract(c, { portrait = null, lightBook = undefined } = {}) {
   const hard = [];
@@ -328,7 +328,11 @@ export function validateContract(c, { portrait = null, lightBook = undefined } =
   // Stage B: a run with a scene portrait has its light book, referenced by its fingerprint (Codex x161 #4).
   if (portrait && !c.lightBook) hard.push('contract: the light book reference is missing');
   if (c.lightBook && (c.lightBook.schema !== 'astra-light/1' || !/^sha256:[0-9a-f]{64}$/.test(c.lightBook.fingerprint || '') || !Array.isArray(c.lightBook.claimIds))) hard.push('contract: the light book reference is malformed');
-  if (c.lightBook && lightBook && c.lightBook.fingerprint !== lightBookFingerprint(lightBook)) hard.push('contract: the light book fingerprint does not match the book');
+  if (c.lightBook && lightBook) {
+    if (c.lightBook.fingerprint !== lightBookFingerprint(lightBook)) hard.push('contract: the light book fingerprint does not match the book');
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    if (!same(c.lightBook.claimIds, (lightBook.claims || []).map((x) => x.id)) || !same(c.lightBook.pathIds, (lightBook.paths || []).map((x) => x.id)) || !same(c.lightBook.protection, lightBook.protection || null) || c.lightBook.removed !== (lightBook.removed || []).length) hard.push('contract: the light book reference differs from the book');
+  }
   const SHAPE = {
     '': ['schema', 'requestId', 'target', 'author', 'references', 'place', 'subjects', 'stableObjects', 'shots', 'lightInventory', 'atlas', 'engine', 'departments', 'assembly', 'status'],
     author: ['originalText', 'facts', 'verbatimSpans', 'explicitNegatives', 'unresolvedConflicts'],

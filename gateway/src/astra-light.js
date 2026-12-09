@@ -194,14 +194,16 @@ export function aboutBackground(text, names = []) {
 // word of the background's surfaces) skips the word test.
 // A clause about a person ("leaves her eyes readable") is not about the background, even when the same sentence goes on
 // to the background (9.12 dry run E: "…her eyes readable beneath her brow and the kitchen broad and dim").
-const PERSON = /\b(?:her|his|their|she|he|face|faces|eyes?|cheeks?|brows?|jaw|chin|lips?|skin|hair|forehead|nose|neck|hands?|fingers?|shoulders?|collar|shirt|jacket)\b/i;
-const clauses = (t) => String(t).split(/[;:,]|\s(?:and|but|while|with|as)\s/i).map((x) => x.trim()).filter(Boolean);
+// "their" is left out: it carries things as often as people ("their outlines remain visible").
+const PERSON = /\b(?:her|his|she|he|face|faces|eyes?|cheeks?|brows?|jaw|chin|lips?|skin|hair|forehead|nose|neck|hands?|fingers?|shoulders?|collar|shirt|jacket)\b/i;
+const clauses = (t) => String(t).split(/[;:,]|\s(?:and|but|while|with)\s/i).map((x) => x.trim()).filter(Boolean);
 export function pressureOf(text, names = [], { target = null } = {}) {
   if (target !== 'background' && !aboutBackground(text, names)) return [];
   // The pushing words count where they stand: in a clause that names the background, or in a clause about no person
   // (a pronoun may carry the background: "dark shelves stay subdued, their edges still readable").
+  // A typed background statement is read the same way: its clauses about a person do not count (Codex x162).
   const cl = clauses(text);
-  const where = target === 'background' ? cl : cl.filter((c) => aboutBackground(c, names) || !PERSON.test(c.replace(/\btheir edges?\b/i, '')));
+  const where = cl.filter((c) => aboutBackground(c, names) || !PERSON.test(c));
   const hits = PRESSURE.filter((p) => where.some((c) => p.re.test(c))).map((p) => ({ kind: p.kind, weight: p.weight }));
   if (!hits.length) return [];
   const onlyMaterialOrSoft = hits.every((h) => h.kind === 'light-material' || h.kind === 'uncontrolled-soft-spill');
@@ -299,7 +301,8 @@ export function resolveIntents(intents, planPreview) {
   const out = { ...(intents || {}) };
   const conflicts = [];
   if (planPreview) {
-    if (!['brighter', 'much-brighter'].includes(out.faceOverBackground)) { if (out.faceOverBackground) conflicts.push({ claims: ['claim:bg-below-face', 'claim:intent-face-over-background'], wanted: out.faceOverBackground, resolution: 'protected plan wins (brighter)' }); out.faceOverBackground = 'brighter'; }
+    // The protected plan wants the background at least 1.25 EV under the face (12.59: 1.6–3.2 EV): much brighter.
+    if (out.faceOverBackground !== 'much-brighter') { if (out.faceOverBackground) conflicts.push({ claims: ['claim:bg-below-face', 'claim:intent-face-over-background'], wanted: out.faceOverBackground, resolution: 'protected plan wins (much brighter)' }); out.faceOverBackground = 'much-brighter'; }
     if (out.backgroundReadability !== 'large-shapes-only') { if (out.backgroundReadability) conflicts.push({ claims: ['claim:bg-unreadable', 'claim:intent-background-readability'], wanted: out.backgroundReadability, resolution: 'protected plan wins (large shapes only)' }); out.backgroundReadability = 'large-shapes-only'; }
   }
   return { intents: out, conflicts };
@@ -318,7 +321,10 @@ export function viewStatements(writerView = {}, { contributions = [], retained =
     out.push({ owner: 'C1', path: `lightingResults[${i}].results[${j}]`, text: r, ...(t?.entityId && behind.has(t.entityId) ? { target: 'background' } : {}) });
   }));
   const col = writerView.colour || {};
-  (col.palette || []).forEach((p, k) => { const own = (String(p).toLowerCase().match(/\p{L}+/gu) || []).some((w) => w.length > 3 && subj.has(w)); out.push({ owner: 'C4', path: `colour.palette[${k}]`, text: p, ...(own ? {} : { target: 'background' }) }); });
+  // A palette entry is the subject's own only by a thing word of the subject (linen, jacket), never by a colour word
+  // (white, cream, pale) it happens to share (Codex x162).
+  const COLOURISH = /^(?:white|cream|ivory|beige|pale|light|warm|cool|soft|dark|deep|black|brown|grey|gray|amber|golden|gold|green|blue|red|pink|yellow|orange|neutral|muted|rich|bright|honey|tan|olive|navy|rose|silver)$/;
+  (col.palette || []).forEach((p, k) => { const own = (String(p).toLowerCase().match(/\p{L}+/gu) || []).some((w) => w.length > 3 && !COLOURISH.test(w) && subj.has(w)); out.push({ owner: 'C4', path: `colour.palette[${k}]`, text: p, ...(own ? {} : { target: 'background' }) }); });
   for (const k of ['contrast', 'skin', 'shadows', 'highlights', 'finish']) if (col[k]) out.push({ owner: 'C4', path: `colour.${k}`, text: col[k] });
   const air = writerView.atmosphere || null;
   if (air?.result) out.push({ owner: 'C3', path: 'atmosphere.result', text: air.result });

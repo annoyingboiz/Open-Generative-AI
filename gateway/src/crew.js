@@ -514,6 +514,8 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
     // Only the exact bytes of the protected sentences and the focus sentence are skipped (Codex x160: a clause glued to
     // a protected sentence is still read); dialogue {…} and on-screen text 【…】 are the author's words.
     let rest = text.replace(/\{[^}]*\}/g, ' ').replace(/【[^】]*】/g, ' ');
+    // The author's own words are theirs (Codex x162: "She reveals the room" is the author's).
+    for (const f of map.check.allFacts || []) for (const w of [f.original, f.authorText].filter((x) => typeof x === 'string' && x.length > 8)) rest = rest.split(w).join(' ¦ ');
     for (const m of [...(map.check.lightPlan || []), map.check.focusSentence].filter(Boolean)) rest = rest.split(m).join(' ¦ ');
     const sentences = rest.split(/(?<=[.!?])\s+|\n+|¦/).map((x) => x.trim().replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, '')).filter((x) => /\p{L}{3}/u.test(x));
     const acc = accumulate(sentences.map((t) => ({ owner: 'E', field: 'prompt', text: t })), [{ id: 'claim:bg-below-face', backgroundNames: map.check.protectedBackground.names || [] }]);

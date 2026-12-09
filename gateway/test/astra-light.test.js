@@ -125,7 +125,7 @@ test('director intents become claims; the protected plan wins over a brighter-ba
 test('x161: intents are resolved against the protected plan before the light department; enforcement works on the final view by path, the air included', async () => {
   const { resolveIntents, viewStatements, enforceByPath } = await import('../src/astra-light.js');
   const r = resolveIntents({ faceOverBackground: 'similar', backgroundReadability: 'soft-detail', modelling: 'gentle' }, { background: 'B.' });
-  assert.deepEqual([r.intents.faceOverBackground, r.intents.backgroundReadability, r.intents.modelling], ['brighter', 'large-shapes-only', 'gentle']);
+  assert.deepEqual([r.intents.faceOverBackground, r.intents.backgroundReadability, r.intents.modelling], ['much-brighter', 'large-shapes-only', 'gentle']);
   assert.equal(r.conflicts.length, 2);
   assert.equal(resolveIntents({ faceOverBackground: 'similar' }, null).conflicts.length, 0, 'no plan, no override');
   const wv = { subject: ['The woman from @image1 wears a pale linen shirt.'], lightingResults: [{ results: ['Warm light grazes her cheekbone.', 'The shelves behind her remain faintly visible.'] }],
@@ -139,10 +139,12 @@ test('x161: intents are resolved against the protected plan before the light dep
   assert.ok(removed.every((x) => x.path && x.why));
 });
 
-test('D14: no kind of place anywhere in the atlas or in the department prompts', async () => {
+test('D14: no kind of place in any model-facing string of Astra (atlas, director, survey, portrait, departments, writer)', async () => {
   const P = await import('../src/crew-prompts.js');
   // One narrow exemption: the portrait's scale classes (a measurement of size, not a kind of place).
-  const all = (JSON.stringify(ATLAS) + P.lightPrompt({ modelName: 'Seedance' }) + P.atmosPrompt() + P.colourPrompt() + P.portraitPrompt()).replace('"scale":"tabletop|small room|medium room|large interior|long interior|street|landscape"', '');
+  const S = await import('../src/shot-map-prompts.js');
+  const all = (JSON.stringify(ATLAS) + P.lightPrompt({ modelName: 'Seedance' }) + P.atmosPrompt() + P.colourPrompt() + P.portraitPrompt() + P.directorPrompt({ modelName: 'Seedance' }) + P.surveyPrompt({ role: 'place' }) + S.writerPrompt({ modelName: 'Seedance', family: 'seedance' }))
+    .replace('"scale":"tabletop|small room|medium room|large interior|long interior|street|landscape"', '').replace('scale (tabletop | small-room | medium-room | large-interior | long-interior | street | landscape)', '').replace('scale: tabletop | small-room | medium-room | large-interior | long-interior | street | landscape', '');
   const hit = all.match(/\b(?:caf[eé]s?|bars?|kitchens?|restaurants?|offices?|bedrooms?|streets?|parks?|churches|clubs?|shops?|hotels?|classrooms?|warehouses?|rooms?)\b/i);
   assert.equal(hit, null, hit && hit[0]);
 });
@@ -157,4 +159,10 @@ test('9.12 dry run E: readable eyes in a sentence that ends on the background ar
   assert.equal(pressureOf('Behind her, the kitchen fills the background with unreadable soft shapes of its own colours.', ['the kitchen']).length, 0);
   assert.ok(pressureOf('Dark shelves stay subdued, their edges still readable.', ['the shelves']).length);
   assert.ok(pressureOf('Shelf edges remain faintly visible, with deep shadows between them.', ['the shelves']).length);
+});
+
+test('x162: "reads as" stays one clause; "their outlines" is not a person; a typed background result keeps only its background clauses', () => {
+  assert.ok(pressureOf('The shelves read as faint bands.', ['the shelves']).length);
+  assert.ok(pressureOf('Dark shelves stay subdued, their outlines remain visible.', ['the shelves']).length);
+  assert.equal(pressureOf('Warm light keeps her eyes readable.', [], { target: 'background' }).length, 0);
 });

@@ -332,11 +332,18 @@ export function checkWriterMap(prompt, map, registry) {
     const m = map.find((x) => bare(x.sentence) === s || x.sentence === s);
     if (!m || !m.ids.some((id) => registry[id] && LIGHT_IDS.test(id))) { hard.push(`a light sentence has no decision in the writer's map: "${s.slice(0, 80)}"`); break; }
   }
+  // Every cited light, air or colour id must be said by its sentence: a result by two of its words, a light (direction,
+  // edge, colour) or the air or the colour by one of their own words (Codex x162: no composite escape hatch).
+  const DIR = /\b(?:left|right|above|below|behind|front|overhead|high|low|side|top|camera|frame)\b/i;
   for (const m of map) for (const id of m.ids) {
-    if (!/^L\d+-\d+$/.test(id) || !registry[id]) continue;
-    const a = new Set(words(registry[id].text).filter((w) => w.length > 3)); const b = new Set(words(m.sentence));
+    const r = registry[id];
+    if (!r || !/^(?:L\d+(?:-\d+)?|COL|AIR)$/.test(id)) continue;
+    const b = new Set(words(m.sentence));
+    const a = new Set(words(r.text).filter((w) => w.length > 3 && !/^(?:from|with|into|that|this|frame|direction|hardness|colour|results|medium|zones|physics|palette|contrast|skin|finish|null)$/.test(w)));
     const shared = [...a].filter((w) => b.has(w)).length;
-    if (a.size && shared < Math.min(2, a.size)) { hard.push(`the writer's map says "${m.sentence.slice(0, 60)}" renders ${id}, which it does not say`); break; }
+    const need = /^L\d+-\d+$/.test(id) ? Math.min(2, a.size) : 1;
+    const ok = shared >= need || (/^L\d+$/.test(id) && DIR.test(m.sentence) && /\b(?:light|lit|glow|sun|daylight|lamp|candle|neon)\w*/i.test(m.sentence));
+    if (a.size && !ok) { hard.push(`the writer's map says "${m.sentence.slice(0, 60)}" renders ${id}, which it does not say`); break; }
   }
   return { hard };
 }

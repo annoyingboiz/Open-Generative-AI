@@ -164,3 +164,12 @@ test('x165: a quality-only result is matched on its own words; quality variants 
   assert.ok(chk('Glowing signs recede behind her.', ['L1-2']).some((h) => /does not say/.test(h)), 'glowing alone');
   assert.deepEqual(chk('A golden glow skims her visage.', ['L1-3']), [], 'visage = face');
 });
+
+test('Gate 1b A_3: a quality word counts once a content word is shared', async () => {
+  const { claimRegistry, checkWriterMap } = await import('../src/astra-trace.js');
+  const reg = claimRegistry({ lightingResults: [{ direction: 'from frame right, high above', results: ['Warm light follows the screen-right cheekbone; the far cheek stays dark.', 'Pale folds alternate with shaded hollows across her chest.'] }] });
+  const t = 'High screen-right warm white traces her cheekbone, leaving the far cheek dark, modelling pale folds and warming wood right of the coffee.';
+  assert.deepEqual(checkWriterMap(`Subject: x.\nStyle: ${t}`, [{ sentence: t, ids: ['L1', 'L1-1', 'L1-2'] }], reg).hard, []);
+  const u = 'Pale walls surround her.';
+  assert.ok(checkWriterMap(`Subject: x.\nStyle: ${u}`, [{ sentence: u, ids: ['L1-2'] }], reg).hard.some((h) => /does not say/.test(h)));
+});

@@ -373,11 +373,15 @@ export function checkWriterMap(prompt, map, registry) {
     if (/^P\d$/.test(id) || id === 'FOCUS') ok = r.text.includes(bare(sent).replace(/[.]+$/, '')) || bare(sent).includes(r.text.replace(/[.]+$/, ''));
     else if (/^(?:L\d+(?:-\d+)?|COL|AIR|FRAME|Y\d+|V\d+)$/.test(id)) {
       // A result made only of quality words ("Warm glow.") is matched on those words, never on nothing (x165).
-      const result = /^L\d+-\d+$/.test(id) && stems(r.text, { content: true }).size > 0;
-      const a = stems(r.text, { content: result }); const b = stems(sent, { content: result });
+      // A result needs one shared content word (what or where); quality words then count toward the rest, so "pale
+      // folds" says "Pale folds alternate with shaded hollows" (Gate 1b A_3), while "warm" alone never says a result.
+      const isResult = /^L\d+-\d+$/.test(id);
+      const content = isResult ? stems(r.text, { content: true }) : null;
+      const a = stems(r.text); const b = stems(sent);
       const shared = [...a].filter((w) => b.has(w)).length;
-      const need = result ? (a.size >= 5 ? 2 : 1) : /^L\d+-\d+$/.test(id) ? Math.min(2, a.size) : 1;
-      ok = (!a.size && !/^L\d+-\d+$/.test(id)) || shared >= need || (/^L\d+$/.test(id) && DIR.test(sent) && /\b(?:light|lit|glow|sun|daylight|lamp|candle|neon|illuminat)\w*/i.test(sent));
+      const sharedContent = content ? [...content].filter((w) => b.has(w)).length : 0;
+      const need = isResult ? (content.size ? (a.size >= 5 ? 2 : 1) : Math.min(2, a.size)) : 1;
+      ok = (!a.size && !isResult) || (shared >= need && (!isResult || !content.size || sharedContent >= 1)) || (/^L\d+$/.test(id) && DIR.test(sent) && /\b(?:light|lit|glow|sun|daylight|lamp|candle|neon|illuminat)\w*/i.test(sent));
     }
     if (!ok) { hard.push(`the writer's map says "${sent.slice(0, 60)}" renders ${id}, which it does not say`); break; }
   }

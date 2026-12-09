@@ -563,6 +563,16 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     const big = ['area', 'extended'].includes(m.size);
     visibleEmitters.push({ name: x.e.name, region: x.s?.screenRegion || null, where: x.z[1] < F ? 'in front of the focus' : x.z[0] > F ? 'behind the focus' : 'at the focus', looks: m.state === 'off' ? 'switched off, not glowing' : (big ? EMITTER_WORDS.area : EMITTER_WORDS.small)[x.request || 'sharp'] });
   }
+  // Every source's place in this shot (spec step 2): computed from the same geometry, kept with the source's id for the
+  // inventory; the writer's prose is unchanged. Quiet and behind-the-focus sources are physically in the frame.
+  const sourceShots = {};
+  for (const m of A.scene.emitters) {
+    const x = m.entityId ? byItem.get(m.entityId) : null;
+    if (!m.entityId) { sourceShots[m.id] = { visible: false, disposition: 'result-only', frameRegion: null, depthRelation: null, visibilityBasis: 'no fixture' }; continue; }
+    if (!x || x.state !== 'visible') { sourceShots[m.id] = { visible: false, disposition: 'hidden', frameRegion: null, depthRelation: null, visibilityBasis: 'computed geometry' }; continue; }
+    const depthRelation = x.z[1] < F ? 'in_front_of_focus' : x.z[0] > F ? 'behind_focus' : 'at_focus';
+    sourceShots[m.id] = { visible: true, disposition: quiet(x) ? 'quiet' : depthRelation === 'behind_focus' ? 'behind_focus' : 'visible', frameRegion: x.s?.screenRegion || null, depthRelation, visibilityBasis: 'computed geometry' };
+  }
   const targetName = byItem.get(targetId).e.name;
   const surface = targetId === A.shot.focus.chosenTargetId && A.shot.focus.targetSurfaceId ? `, especially the ${A.shot.focus.targetSurfaceId}` : '';
   const behind = visible.filter((x) => x.z[0] > F && x.request && !emitterEntity.has(x.e.id)).map((x) => x.request);
@@ -689,6 +699,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     entities: A.scene.entities.filter((e) => e.kind !== 'person').map((e) => ({ id: e.id, name: e.name, kind: e.kind, sceneCoord: e.sceneCoord, anchor: e.anchor })),
   };
   return {
+    sourceShots,
     status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: P.lightScheme,
     check: { facts: A.facts.filter((x) => x.required), allFacts: A.facts, offNames, anchors, focusSentence, ...(perspective ? { perspective } : {}),
       layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.asBackgroundJob).map((x) => x.asBackgroundJob), placeTags: references.filter((x) => x.role === 'place' || x.role === 'background-piece').map((x) => x.tag), emitterNames: visibleEmitters.map((e) => e.name), quietNames, lightResults: lightingResults.flatMap((l) => l.results) },

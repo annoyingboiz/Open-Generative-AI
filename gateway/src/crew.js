@@ -169,7 +169,19 @@ export function normalizeDirector(raw, analysis, { surveys = [], crewHits = [] }
 }
 
 // The brief every department reads (spec §2): one object, built in code from A, B and the author.
-export function productionBrief(analysis, director, { surveys = [], look = {}, aspect = null } = {}) {
+// The step-2 inventory facts of a source for the light department: its anchor, group, who says its state, whether it
+// may be named at all (result-only = never a fixture), and where it is in this shot (spec step 2, Codex x135; the anchor
+// was dropped here before — G5/G18).
+function sourceExtra(m, portrait, sourceShots) {
+  const p = portrait?.sources?.find((s) => s.id === m.id);
+  const shot = sourceShots?.[m.id];
+  if (!p && !shot) return {};
+  return {
+    ...(p ? { anchor: p.anchor ? { relation: p.anchor.relation, objectId: p.anchor.objectId, words: p.anchor.words } : null, groupId: p.groupId, stateAuthority: p.stateAuthority, state: p.state, renderPolicy: p.renderPolicy } : {}),
+    ...(shot ? { shot: { visible: shot.visible, disposition: shot.disposition, frameRegion: shot.frameRegion } } : {}),
+  };
+}
+export function productionBrief(analysis, director, { surveys = [], look = {}, aspect = null, portrait = null, sourceShots = null } = {}) {
   const locks = analysis.facts.map((f) => {
     const hit = director.crewTerms.find((t) => hasWord(`${f.original} ${f.normalized}`, t.alias));
     return { factId: f.id, block: f.block, polarity: f.polarity, text: f.normalized || f.original, ...(hit ? { visibleResult: hit.result } : {}) };
@@ -179,7 +191,7 @@ export function productionBrief(analysis, director, { surveys = [], look = {}, a
   return {
     authorLocks: locks,
     continuity: { timeOfDay: analysis.scene.environment.timeOfDay, weather: analysis.scene.environment.weather, era: analysis.scene.environment.era || look.era || null, insideOutside: analysis.scene.environment.insideOutside, placeType: analysis.scene.environment.placeType },
-    sourceGraph: analysis.scene.emitters.map((m) => ({ id: m.id, kind: m.kind, entity: m.entityId ? analysis.scene.entities.find((e) => e.id === m.entityId)?.name : null, sceneCoord: m.sceneCoord, coordMode: m.coordMode, state: m.state, colour: m.colour, hardness: m.hardness, size: m.size, authorLocked: m.source === 'user-text' })),
+    sourceGraph: analysis.scene.emitters.map((m) => ({ id: m.id, kind: m.kind, entity: m.entityId ? analysis.scene.entities.find((e) => e.id === m.entityId)?.name : null, sceneCoord: m.sceneCoord, coordMode: m.coordMode, state: m.state, colour: m.colour, hardness: m.hardness, size: m.size, authorLocked: m.source === 'user-text' , ...sourceExtra(m, portrait, sourceShots)})),
     entities: analysis.scene.entities.map((e) => { const s = analysis.shot.entities.find((x) => x.entityId === e.id); return { id: e.id, name: e.name, kind: e.kind, layer: s?.depthLayer || null, region: s?.screenRegion || null, inFrame: visibleIds.has(e.id), finish: e.finish || null, value: e.value || null, surfaceIds: e.surfaceIds }; }),
     camera: analysis.shot.camera, focus: analysis.shot.focus, ...(aspect ? { frameFormat: aspect } : {}),
     valueRelation: director.brief.valueRelation,

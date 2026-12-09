@@ -7,7 +7,8 @@ import { directorLayer, DIRECTIONS } from './cinema.js';
 import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMapApplies, mergePriorScene, ShotMapError, ROLES } from './shot-map.js';
 import { writerPrompt } from './shot-map-prompts.js';
 import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem } from './crew.js';
-import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt } from './crew-prompts.js';
+import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
+import { normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalTokens } from './scene-portrait.js';
 import { exactAuthorFacts, buildContract, validateContract, newRequestId } from './astra-contract.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -279,12 +280,27 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     };
     // Every pass has an explicit state from the start (spec step 1): a failure names the pass and carries all states.
     const requestId = newRequestId();
-    const departments = { B: { state: 'pending' }, C1: { state: 'pending' }, C3: { state: 'pending' }, C4: { state: 'pending' }, D: { state: 'pending' }, E: { state: 'pending' } };
+    const departments = { P1: { state: 'pending' }, B: { state: 'pending' }, C1: { state: 'pending' }, C3: { state: 'pending' }, C4: { state: 'pending' }, D: { state: 'pending' }, E: { state: 'pending' } };
     const fail = (why, extra = {}) => { throw new AdaptError(`Auto-direct could not plan this shot (${clean(why, 160)}). Try again.`, 424, { shotMap: { status: 'failed', reason: clean(why, 200), requestId, departments, timings, ...extra } }); };
     const stateOf = (error) => (/deadline|timed? ?out|abort/i.test(String(error?.message || '')) ? 'timed_out' : error instanceof ShotMapError || error instanceof SyntaxError ? 'invalid' : 'failed');
 
     // A — surveys (cached; missing ones now, in parallel).
     const pics = pictureTags(ctx0, images);
+    // P1 — the scene portrait (spec step 2): the whole known place and every known light source, with durable ids,
+    // before the director chooses the shot. A failed portrait stops Auto-direct (no director, no prompt).
+    const p0 = Date.now();
+    const refList = (Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => ({ tag: `@${String(t?.tag || '').replace(/^@/, '')}`, role: t?.role || null, label: String(t?.label || '').replace(/\s*\(sent to the model as [^)]*\)\s*$/i, '') }));
+    let portrait;
+    try {
+      ({ value: portrait } = await twice('P1', portraitPrompt(), `AUTHOR TEXT:\n${typed}\n\nREFERENCES (data):\n${JSON.stringify(refList)}`, 'crew-portrait', (j) => normalizePortrait(j, { typed, tags: refList }), pics.map((p) => p.url).filter(Boolean), 12000));
+    } catch (error) {
+      if (error instanceof AdaptError) throw error;
+      departments.P1 = { state: stateOf(error), reason: clean(error.message, 160) };
+      mark('P1', p0);
+      fail(`the scene portrait: ${error.message}`);
+    }
+    departments.P1 = { state: 'ok' };
+    mark('P1', p0);
     let surveys = [];
     // Surveys only pay off when made before the button (Denis 7.12: no work on upload), so by default the director
     // reads the pictures itself in one pass (crewSurveys=true brings the survey step back).
@@ -301,7 +317,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const crewHits = crewTermsIn([typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n'));
     const { optics: _o, ...ctxA } = ctx;
     const surveyJson = surveys.filter((x) => x.survey).map((x) => x.survey);
-    const bMsg = () => `PROMPT:\n${typed}\n\nCONTEXT (data):\n${JSON.stringify(contextBlock(ctxA, tags, false), null, 2)}${prior ? `\n\nSCENE MAP FROM THE PREVIOUS SHOT (data):\n${JSON.stringify(prior)}` : ''}\n\nPICTURE SURVEYS (data):\n${JSON.stringify(surveyJson)}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}${crewHits.some((h) => h.ambiguous) ? `\n\nCREW WORDS, ambiguous (data):\n${JSON.stringify(crewHits.filter((h) => h.ambiguous).map((h) => ({ term: h.term, said: h.alias })))}` : ''}`;
+    const bMsg = () => `PROMPT:\n${typed}\n\nCONTEXT (data):\n${JSON.stringify(contextBlock(ctxA, tags, false), null, 2)}${prior ? `\n\nSCENE MAP FROM THE PREVIOUS SHOT (data):\n${JSON.stringify(prior)}` : ''}\n\nPICTURE SURVEYS (data):\n${JSON.stringify(surveyJson)}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}\n\nSCENE PORTRAIT (immutable data): the complete inventory of the place and its light sources, with durable ids. Use these ids unchanged for every object and source you mention (scene.entities, shot.entities, focus, blocking); do not add, remove, merge, rename, re-anchor or change the state of a light source. Give every thing of the portrait that this shot can see a shot.entities record. A source with renderPolicy \"result-only\" is never a visible fixture.\n${JSON.stringify(portraitForDirector(portrait))}${crewHits.some((h) => h.ambiguous) ? `\n\nCREW WORDS, ambiguous (data):\n${JSON.stringify(crewHits.filter((h) => h.ambiguous).map((h) => ({ term: h.term, said: h.alias })))}` : ''}`;
     let need = crewSurveys ? picturesNeeded(surveys) : pics.map((p) => p.tag);
     const urlOf = (tag) => pics.find((p) => p.tag.toLowerCase() === String(tag).toLowerCase())?.url;
     let raw;
@@ -310,6 +326,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const runB = async (withTags) => {
       const imgs = withTags.map(urlOf).filter(Boolean);
       const norm = (j) => {
+        // The portrait's objects and sources replace the director's own records (spec step 2): the director cannot
+        // add, drop or re-anchor a source; its own entities for things the author names in the shot stay.
+        applyPortrait(j, portrait);
         const an = normalizeAnalysis(j);
         // Every author fact must be an exact span of what the author typed (the prompt, or the label of the reference the
         // fact tags). A paraphrase is refused (the director is asked once more by `twice`, then the pass fails) — never
@@ -349,7 +368,16 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     if (prior) mergePriorScene(analysis, prior);
     const director = normalizeDirector(raw, analysis, { surveys, crewHits });
     if (director.blocking.subjectSpotEntityId) analysis.shot.supportEntityId = director.blocking.subjectSpotEntityId;
-    const brief = productionBrief(analysis, director, { surveys, look: lk, aspect: ctx0.aspect ? clean(ctx0.aspect, 20) : null });
+    // Where every source is in this shot, from the same geometry the resolver uses (spec step 2): computed once now for
+    // the light department, and checked again after the light plan (a plan never moves or hides a fixture).
+    let measured = body.measured && typeof body.measured === 'object' ? body.measured : null;
+    if (!measured && measureDepth) { try { measured = await measureDepth(user, analysis, ctx0); } catch (error) { log?.warn?.(`depth: ${error.message}`); } }
+    let preShots;
+    try { preShots = resolveShot(analysis, null, { look: body.look, userText: typed, family: memo.id, priorScene: prior, measured }).sourceShots; } catch (error) {
+      departments.D = { state: 'failed', reason: clean(error.message, 160) };
+      fail(`placing the light sources in the shot: ${error.message}`);
+    }
+    const brief = productionBrief(analysis, director, { surveys, look: lk, aspect: ctx0.aspect ? clean(ctx0.aspect, 20) : null, portrait, sourceShots: preShots });
 
     // C1, C3, C4 in parallel on the same brief. Each is required: a failed department stops Auto-direct with an explicit
     // status instead of a reduced prompt (spec step 1, G20). They still run to the end together, so the status names
@@ -359,7 +387,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const directorText = dirOk ? directorLayer(dirOk, [typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n')) : '';
     // Light, air and colour only (Denis 7.12: no set dressing — nothing is added to the author's scene).
     const [c1, c3, c4] = await Promise.all([
-      dept('C1', async () => (await twice('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure']), 'crew-light', (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); pl.contributions = pl.contributions.slice(0, 8); return { ...pl, audit }; }, [], 6000)).value),
+      dept('C1', async () => (await twice('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure']), 'crew-light', (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); pl.sourceCoverage = checkCoverage(j, pl, portrait); pl.contributions = pl.contributions.slice(0, 16); return { ...pl, audit }; }, [], 6000)).value),
       dept('C3', async () => (await twice('C3', atmosPrompt(), briefMsg(['grammar']), 'crew-atmosphere', normalizeAtmos, [], 3000)).value),
       dept('C4', async () => (await twice('C4', colourPrompt(), briefMsg(['colourLens']), 'crew-colour', normalizeColour, [], 3000)).value),
     ]);
@@ -374,17 +402,17 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const merged = mergeCrew(analysis, director, brief, { atmos: c3, colour: c4, userText: typed });
       const plan = c1 ? { ...c1, intent: director.intent.beat, styles: director.styles, styleParameters: director.styleParameters, colourRelationship: director.colourRelationship, atmosphere: merged.atmosphere ? { policy: ['haze', 'smoke', 'steam', 'fog', 'dust', 'rain'].includes(merged.atmosphere.medium) ? merged.atmosphere.medium : 'haze', reason: 'crew', result: merged.atmosphere.result } : { policy: 'none', reason: '', result: null } } : null;
       const warnings0 = [];
-      let measured = body.measured && typeof body.measured === 'object' ? body.measured : null;
-      if (!measured && measureDepth) { try { measured = await measureDepth(user, analysis, ctx0); } catch (error) { log?.warn?.(`depth: ${error.message}`); } }
       const map = resolveShot(analysis, plan, { look: body.look, userText: typed, family: memo.id, priorScene: prior, measured });
       if (!plan) { map.writerView.style.parameters = Object.fromEntries(Object.entries(director.styleParameters).map(([k, v]) => [k, v.value])); }
       map.warnings.unshift(...warnings0);
       finishMap(map, merged, director, analysis, { exposure: c1?.audit?.exposure || null });
       mark('D', d0);
-      return { merged, plan, map, measured };
+      // A light plan never moves or hides a fixture: the source places must be the ones the light department was given.
+      for (const [id, a] of Object.entries(preShots || {})) { const b = map.sourceShots?.[id]; if (!b || b.disposition !== a.disposition || b.frameRegion !== a.frameRegion) throw new Error(`source ${id} moved in the shot after the light plan (${a.disposition} → ${b?.disposition})`); }
+      return { merged, plan, map };
     };
-    let merged; let plan; let map; let measured;
-    try { ({ merged, plan, map, measured } = await runD()); } catch (error) {
+    let merged; let plan; let map;
+    try { ({ merged, plan, map } = await runD()); } catch (error) {
       if (error instanceof AdaptError) throw error;
       departments.D = { state: 'failed', reason: clean(error.message, 160) };
       fail(`resolving the shot: ${error.message}`);
@@ -398,6 +426,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const okWords = new Set(map.check.allowedWords || []);
       const base = validateWritten(out.prompt, map, { tags }).filter((p) => { const m = /^equipment word "(.+)"$/.exec(p); return !m || !okWords.has(m[1].toLowerCase()); });
       const extra = validateCrew(out.prompt, map, { userText: typed });
+      // Internal ids never reach the prompt (spec step 2).
+      const leak = internalTokens(portrait).find((t) => new RegExp(`(^|[^A-Za-z0-9_:-])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Za-z0-9_-])`).test(out.prompt)) || (/\b(?:light|light-group|object|subject|obs|contribution|addition):[a-f0-9]{6,}/.exec(out.prompt) || [])[0];
+      if (leak) extra.hard.push(`internal id "${leak}" in the prompt`);
       return { hard: [...base.filter(isHardProblem), ...extra.hard], soft: [...base.filter((p) => !isHardProblem(p)), ...extra.soft] };
     };
     const runE = async () => {
@@ -443,7 +474,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // The astra-scene/5 contract (spec step 1): provenance of every fact, department states, prompt hash. A broken
     // contract is our bug, never sent as a success.
     const roleMap = Object.fromEntries(Object.entries(setRoles).map(([k, v]) => [k.toLowerCase(), v]));
-    const contract = buildContract({ requestId, typed, labels: (Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => ({ tag: String(t?.tag || ''), label: String(t?.label || '') })), roles: roleMap, analysis, director, plan, map, departments, prompt: outW.prompt.trim(), look: cleanLook(body.look) || null, target: { model: String(body.model?.family || '').slice(0, 120) || null, provider: null, mode: ctx0.mode ? clean(ctx0.mode, 60) : null, duration: Number(ctx0.duration) || null, aspect: ctx0.aspect || null } });
+    const contract = buildContract({ requestId, typed, labels: (Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => ({ tag: String(t?.tag || ''), label: String(t?.label || '') })), roles: roleMap, analysis, director, plan, map, portrait, departments, prompt: outW.prompt.trim(), look: cleanLook(body.look) || null, target: { model: String(body.model?.family || '').slice(0, 120) || null, provider: null, mode: ctx0.mode ? clean(ctx0.mode, 60) : null, duration: Number(ctx0.duration) || null, aspect: ctx0.aspect || null } });
     const cv = validateContract(contract);
     if (cv.hard.length) fail(`the scene contract is broken: ${cv.hard[0]}`, { problems: cv.hard });
     contract.status.warnings = cv.soft;

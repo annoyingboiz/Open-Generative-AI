@@ -44,3 +44,31 @@ export const planOf = (over = {}) => ({
   ],
   atmosphere: { policy: 'none', reason: 'a quiet café' }, ...over,
 });
+
+// The P1 scene portrait of the café fixture (spec step 2). Local ids equal the director fixture's ids, so tests can
+// remap the director's and departments' answers to the portrait's durable ids (`portraitIds`).
+export const PORTRAIT = () => ({
+  version: 'scene-portrait/1',
+  place: { insideOutside: 'interior', scale: 'medium room', basis: { fromObjectLocalId: 'window', toObjectLocalId: 'shelves', confidence: 0.8 } },
+  objects: [
+    { localId: 'woman', kind: 'person', name: 'the woman', evidence: 'author', authorQuote: 'the woman', refTag: '@image1', sceneCoord: { bearing: 'centre', radius: 'contact', elevation: 'level' }, surfaces: ['face', 'hair'] },
+    { localId: 'table', kind: 'prop', name: 'the wooden table edge', evidence: 'reference', refTag: '@image2', refBox: [0.3, 0.6, 0.7, 0.9], surfaces: ['tabletop'] },
+    { localId: 'shelves', kind: 'architecture', name: 'the wall shelves', evidence: 'reference', refTag: '@image2', refBox: [0.35, 0.2, 0.65, 0.55] },
+    { localId: 'pendant', kind: 'light-fixture', name: 'the pendant lamp', evidence: 'reference', refTag: '@image2', refBox: [0.7, 0.05, 0.8, 0.2], anchor: { relation: 'above', objectLocalId: 'shelves', words: 'over the counter' } },
+    { localId: 'window', kind: 'architecture', name: 'the arched window', evidence: 'reference', refTag: '@image2', refBox: [0.0, 0.1, 0.2, 0.7], sceneCoord: { bearing: 'axis-left', radius: 'mid', elevation: 'level' } },
+  ],
+  references: [{ tag: '@image2', viewFrom: { bearing: 'axis-back', radius: 'far', elevation: 'level' }, viewLookAt: 'axis-forward', confidence: 0.8 }],
+  sources: [
+    { localId: 'lamp', kind: 'pendant lamp', objectLocalId: 'pendant', sceneCoord: { bearing: 'axis-forward', radius: 'far', elevation: 'high' }, anchor: { relation: 'above', objectLocalId: 'shelves', words: 'over the counter' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [0.7, 0.05, 0.8, 0.2], observedState: 'on' }], colour: 'warm', hardness: 'soft', size: 'small' },
+    { localId: 'win', kind: 'window', objectLocalId: 'window', sceneCoord: { bearing: 'axis-left', radius: 'mid', elevation: 'level' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [0.0, 0.1, 0.2, 0.7], observedState: 'on' }], colour: 'cool', hardness: 'soft', size: 'area' },
+  ],
+  groups: [],
+  uncertainties: [],
+});
+
+// Deep-replaces every string value equal to a portrait local id (outside "kind" / "names") with its durable id.
+export function remapIds(value, map) {
+  if (Array.isArray(value)) return value.map((v) => remapIds(v, map));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, ['kind', 'names', 'name', 'block'].includes(k) ? v : remapIds(v, map)]));
+  return typeof value === 'string' && map.has(value) ? map.get(value) : value;
+}

@@ -25,6 +25,10 @@ const SOURCE_CLASSES = [['sun', /\bsun(?:light|shine)?\b/], ['sky', /\bsky(?:lig
 export const sourceClass = (k) => { const t = String(k || '').toLowerCase(); return (SOURCE_CLASSES.find(([, re]) => re.test(t)) || ['other'])[0]; };
 const kindKey = (k) => String(k || '').toLowerCase().replace(/^(?:the|a|an)\s+/, '').replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().replace(/\s+/g, ' ').replace(/(?:ies)$/, 'y').replace(/(?<!s)s$/, '');
 
+// The writer and the light plan say a thing by its name ("Behind the woman …"): a common-noun name gets "the" when the
+// portrait gave none (proper names and names with a determiner stay).
+const withArticle = (n) => (/^(?:the|a|an|her|his|their|its|this|that|these|those|my|our|your)\s/i.test(n) || /^[\p{Lu}\d]/u.test(n) ? n : `the ${n}`);
+
 // Stable JSON (sorted keys) → short hash: the durable id.
 const stable = (v) => (Array.isArray(v) ? `[${v.map(stable).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(',')}}` : JSON.stringify(v ?? null));
 export const stableId = (ns, key) => `${ns}:${createHash('sha256').update(`astra-portrait-id/1\0${stable(key)}`).digest('hex').slice(0, 16)}`;
@@ -69,7 +73,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     const refTag = tagOk(o?.refTag);
     if (evidence === 'reference' && !refTag) throw new ShotMapError(`portrait: object ${localId} is a reference observation without a valid reference tag`);
     if (o?.refBox != null && !box(o.refBox)) throw new ShotMapError(`portrait: object ${localId} has an invalid refBox`);
-    const rec = { localId, kind: pick(o?.kind, OBJECT_KINDS, 'prop'), name: str(o?.name, 60) || localId, aliases: (Array.isArray(o?.aliases) ? o.aliases : []).map((a) => str(a, 60)).filter(Boolean).slice(0, 4),
+    const rec = { localId, kind: pick(o?.kind, OBJECT_KINDS, 'prop'), name: withArticle(str(o?.name, 60) || localId), aliases: (Array.isArray(o?.aliases) ? o.aliases : []).map((a) => str(a, 60)).filter(Boolean).slice(0, 4),
       sceneCoord: coord(o?.sceneCoord), anchor: o?.anchor && typeof o.anchor === 'object' ? { relation: str(o.anchor.relation, 30) || null, objectLocalId: str(o.anchor.objectLocalId, 40) || null, words: str(o.anchor.words, 80) || null } : null,
       evidence, refTag, refBox: box(o?.refBox), authorQuote: str(o?.authorQuote, 200) || null, surfaces: (Array.isArray(o?.surfaces) ? o.surfaces : []).map((s) => str(s, 30)).filter(Boolean).slice(0, 8) };
     if (evidence === 'author') rec.span = authorSpan(typed, rec.authorQuote, `object ${localId}`);

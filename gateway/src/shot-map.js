@@ -516,7 +516,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const authorNames = (e) => ['user-text', 'task-lock'].includes(e.source) || [e.name, ...(e.aliases || [])].some((nm) => {
     const raw = String(nm).toLowerCase().replace(/^(?:the|a|an) /, '').split(' ').pop();
     const stems = [...new Set([raw, raw.replace(/(?<!s)s$/, ''), raw.replace(/es$/, ''), raw.replace(/ies$/, 'y'), raw.replace(/ves$/, 'f')])].filter((w) => w.length > 2);
-    return stems.some((w) => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}(?:s|es)?(?![\\p{L}\\p{N}])`, 'iu').test(authorWords));
+    return stems.some((w) => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[/\\^$*+?.()|[\]{}]/g, '\\$&')}(?:s|es)?(?![\\p{L}\\p{N}])`, 'iu').test(authorWords));
   });
   // From the place picture only: tied to a place picture by tag or by the picture's own list; a bare "seen on a
   // picture" counts only when every picture that shows things is a place picture (Codex x120).
@@ -714,7 +714,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
 
 // ── Validator for the written prompt ──────────────────────────────────────────────────────────────────────────────
 export const EQUIPMENT = ['softbox', 'soft box', 'reflector', 'bounce card', 'bounce board', 'foamcore', 'foam board', 'polyboard', 'silk', 'scrim', 'diffusion frame', 'flag', 'cutter', 'negative fill', 'key light', 'fill light', 'rim light', 'lighting rig', 'led panel', 'fresnel', 'hmi', 'c-stand', 'beauty dish', 'barn doors', 'light stand'];
-const esc = (w) => w.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+const esc = (w) => w.replace(/[/\\^$*+?.()|[\]{}]/g, '\\$&'); // no '-': an invalid escape in u-mode ("left-hand trees" broke PARK, 9.12)
 // A whole @tag only: @image2 is not @image20 or @image2_b (Codex x120).
 export const tagRe = (t, flags = 'giu') => new RegExp(`(?<![\\p{L}\\p{N}_@])${esc((String(t).startsWith('@') ? String(t) : `@${t}`).toLowerCase())}(?![\\p{L}\\p{N}_])`, flags);
 export function validateWritten(prompt, resolved, { tags = [] } = {}) {

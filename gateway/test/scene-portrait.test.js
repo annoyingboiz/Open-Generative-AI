@@ -244,3 +244,21 @@ test('x147: "only light" uses the same naming as state claims; a skylight is an 
   const dl = PORTRAIT(); dl.sources.push({ localId: 'dl', kind: 'daylight lamp', sceneCoord: { bearing: 'axis-right', radius: 'near', elevation: 'high' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [0.8, 0.1, 0.9, 0.2], observedState: 'on' }] });
   assert.throws(() => norm(dl), /sources without their object/);
 });
+
+test('x148: one resolver — a singular generic keeps exactly one candidate, a plural keeps all; objectless only for real sun and sky; the place object is recorded', () => {
+  const lamps = () => { const p = PORTRAIT(); p.objects.push({ localId: 'tl', kind: 'light-fixture', name: 'the table lamp', evidence: 'reference', refTag: '@image2', refBox: [0.1, 0.5, 0.15, 0.6] });
+    p.sources.push({ localId: 'tls', kind: 'table lamp', objectLocalId: 'tl', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'level' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [0.1, 0.5, 0.15, 0.6], observedState: 'on' }] }); return p; };
+  const one = lamps(); one.authorExclusive = { quote: 'The lamp is the only light', sourceLocalIds: ['lamp'] };
+  assert.throws(() => norm(one, `${TYPED} The lamp is the only light.`), /names more than one source/);
+  const some = lamps(); some.authorExclusive = { quote: 'The lamps are the only light', sourceLocalIds: ['lamp'] };
+  assert.throws(() => norm(some, `${TYPED} The lamps are the only light.`), /keeps every source it names/);
+  const all = lamps(); all.authorExclusive = { quote: 'The lamps are the only light', sourceLocalIds: ['lamp', 'tls'] };
+  assert.equal(norm(all, `${TYPED} The lamps are the only light.`).sources.find((s) => s.kind === 'window').cut, 'author');
+  const proj = PORTRAIT(); proj.sources.push({ localId: 'pj', kind: 'daylight projector', sceneCoord: { bearing: 'axis-right', radius: 'near', elevation: 'high' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [0.8, 0.1, 0.9, 0.2], observedState: 'on' }] });
+  assert.throws(() => norm(proj), /sources without their object/);
+  const pl = PORTRAIT(); pl.place.objectLocalId = 'window';
+  const pp = norm(pl);
+  assert.equal(pp.place.objectId, pp.objects.find((o) => o.localId === 'window').id);
+  const bad = PORTRAIT(); bad.place.objectLocalId = 'table';
+  assert.throws(() => norm(bad), /place.objectLocalId must be an architecture object/);
+});

@@ -4,6 +4,7 @@
 // change the prompt. Later steps make the passes read and write it directly (step 2: portrait and durable source ids;
 // step 5: the contribution graph). What step 1 cannot enforce yet is reported as a soft finding, never hidden.
 import { createHash, randomUUID } from 'node:crypto';
+import { naturalClass } from './scene-portrait.js';
 
 export const SCHEMA = 'astra-scene/5';
 export const PROVENANCE_KINDS = ['author', 'reference_observation', 'panel', 'atlas', 'computed', 'cinematic_addition', 'continuity', 'default'];
@@ -374,7 +375,7 @@ export function validateContract(c, { portrait = null } = {}) {
     if (!states.includes(s.state)) hard.push(`${s.id}: unresolved state`);
     if (s.state === 'uncertain' && s.renderPolicy !== 'result-only') hard.push(`${s.id}: an uncertain source must be result-only`);
     if (s.renderPolicy === 'result-only' && (s.entityId || s.shots?.['shot:1']?.visible)) hard.push(`${s.id}: a result-only source cannot be a visible fixture`);
-    if (step2 && s.renderPolicy !== 'result-only' && !(/\b(?:sun(?:light|shine)?|sky|daylight|overcast)\b/i.test(String(s.kind || '')) && !/\b(?:lamps?|bulbs?|tubes?|panels?|leds?|fixtures?|skylights?|windows?|screens?|signs?)\b/i.test(String(s.kind || ''))) && !s.entityId) hard.push(`${s.id}: a known source without its object`);
+    if (step2 && s.renderPolicy !== 'result-only' && !naturalClass(s.kind) && !s.entityId) hard.push(`${s.id}: a known source without its object`);
     const sh = s.shots?.['shot:1'] || {};
     const lit = (sh.contributionIds || []).length;
     if (s.state === 'off' && lit) hard.push(`${s.id}: a source that is off lights something`);

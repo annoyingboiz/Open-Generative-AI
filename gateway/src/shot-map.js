@@ -195,7 +195,7 @@ export function normalizeAnalysis(a) {
   return {
     facts,
     scene: {
-      environment: { insideOutside: pick(env.insideOutside, ['interior', 'exterior', 'mixed'], null), placeType: str(env.placeType, 60) || null, scale: pick(env.scale, SCALES, null),
+      environment: { insideOutside: pick(env.insideOutside, ['interior', 'exterior', 'mixed'], null), placeType: str(env.placeType, 60) || null, placeObjectId: str(env.placeObjectId, 60) || null, scale: pick(env.scale, SCALES, null),
         timeOfDay: str(env.timeOfDay, 40) || null, weather: str(env.weather, 60) || null, era: str(env.era, 30) || null },
       basis: { from: str(scene.basis?.axis?.fromAnchorId, 40) || null, to: str(scene.basis?.axis?.toAnchorId, 40) || null, confidence: num(scene.basis?.axis?.confidence) },
       entities, emitters, references, uncertainties: strs(scene.uncertainties, 8, 200),
@@ -585,8 +585,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   // Things the author named behind the focus stay recognisable shapes: "everything dissolves" would erase them (R180).
   // The place itself (its walls and surroundings, named like the place) is the background, never a named thing that
   // must stay readable: the author naming the place does not stop it dissolving behind the subject (dry run 9.12, E).
-  const placeWord = String(A.scene.environment.placeType || '').toLowerCase().trim().split(/\s+/).pop() || '';
-  const isPlaceItself = (x) => Boolean(placeWord) && x.e.kind === 'architecture' && x.e.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(placeWord);
+  const isPlaceItself = (x) => Boolean(A.scene.environment.placeObjectId) && x.e.id === A.scene.environment.placeObjectId;
   const namedBehind = visible.some((x) => x.z[0] > F && x.s?.presence === 'required' && !emitterEntity.has(x.e.id) && !isSupport(x) && !quiet(x) && !isPlaceItself(x));
   // A visible light behind that stays readable would contradict 'everything behind … details unreadable' (Codex x116).
   const lightsBehindSoft = visible.filter((x) => x.z[0] > F && x.request && emitterEntity.has(x.e.id)).every((x) => LEVEL_RANK[x.request] >= 3);

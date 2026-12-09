@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ATLAS, FAMILIES, pathsOf, edgeOf, pressureOf, accumulate, protectedClaims, buildLightBook, contributionEdge, EDGE_WORDS, enforceBackground } from '../src/astra-light.js';
+import { ATLAS, FAMILIES, pathsOf, edgeOf, pressureOf, accumulate, protectedClaims, buildLightBook, contributionEdge, EDGE_WORDS, enforceBackground, headNoun } from '../src/astra-light.js';
 import { paletteWords } from '../src/crew.js';
 import { portraitPrompt, lightPrompt } from '../src/crew-prompts.js';
 
@@ -84,4 +84,12 @@ test('before the writer: the Gate 1 phrases are taken out of the writer view wit
   assert.deepEqual(wv.colour.palette, ['cream', 'brown']);
   assert.equal(paletteWords('cream plaster'), 'cream');
   assert.equal(paletteWords('wood brown'), 'wood brown');
+});
+
+test('background names count by their head noun: "readable above the rim" is not about "the pendant above the counter"', () => {
+  const names = ['the café', 'the pendant above the near counter', 'the bright window across the street', 'the back-wall shelves', 'the espresso machine'];
+  assert.deepEqual(names.map(headNoun), ['café', 'pendant', 'window', 'shelves', 'machine']);
+  assert.equal(pressureOf('Faint reflected warmth keeps the shaded cheek readable above the rim.', names).length, 0);
+  assert.equal(pressureOf('A faint warm wash reveals the underside of her chin.', names).length, 0);
+  assert.ok(pressureOf('Shelf edges remain faintly visible.', names).length);
 });

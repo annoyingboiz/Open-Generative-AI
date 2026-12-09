@@ -132,11 +132,15 @@ const BG_WORDS = /\b(?:background|far (?:wall|side)|corners?|the room)\b/i;
 // behind the focus) or by plain background words.
 // Names match by their stem (shelves ~ shelf: the first four letters of a word of five or more).
 const stemOf = (w) => (w.length >= 5 ? w.slice(0, 4) : w);
+// A name counts by its head noun only — the word before its first preposition ("the pendant above the near counter" →
+// pendant), never "above", "near" or "bright" (a 9.12 dry run removed "readable above the rim" for "above").
+const PREP = /\s(?:above|over|under|below|beyond|across|by|near|on|in|at|behind|of|with|from|to|beside|next|along|against|around)\s.*$/;
+export const headNoun = (n) => { const w = String(n || '').toLowerCase().replace(/^(?:the|a|an) /, '').replace(PREP, '').match(/\p{L}+/gu) || []; return w.length ? w[w.length - 1] : null; };
 export function aboutBackground(text, names = []) {
   const t = String(text || '').toLowerCase();
   if (BG_WORDS.test(t)) return true;
   const words = new Set((t.match(/\p{L}+/gu) || []).map(stemOf));
-  return names.some((n) => String(n || '').toLowerCase().replace(/^(?:the|a|an) /, '').match(/\p{L}+/gu)?.filter((w) => w.length > 2).some((w) => words.has(stemOf(w))));
+  return names.map(headNoun).filter((w) => w && w.length > 2).some((w) => words.has(stemOf(w)));
 }
 
 // Every statement's pressure on the protected background. A statement that only darkens the background is no pressure;

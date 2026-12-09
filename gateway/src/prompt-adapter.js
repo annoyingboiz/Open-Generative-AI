@@ -661,7 +661,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       // not known yet, is a clear refusal — never a portrait from names only.
       const total = Number(ctx0.referencePictures) || 0;
       const labels = Array.isArray(ctx0.imageLabels) ? ctx0.imageLabels : null;
-      if (labels && labels.length !== wanted.length) throw new AdaptError('Auto-direct got reference labels that do not match the attached pictures. Nothing was generated; try again.', 424, { shotMap: { status: 'failed', reason: 'reference labels and pictures differ' } });
+      // Every attached picture names its tag, once, and the tag is one of the request's tags (Codex x146, x147).
+      const known = new Set((Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => `@${String(t?.tag || '').replace(/^@/, '')}`.toLowerCase()));
+      const norm = (labels || []).map((x) => `@${String(x || '').replace(/^@/, '')}`.toLowerCase());
+      if (wanted.length && (!labels || labels.length !== wanted.length || new Set(norm).size !== norm.length || norm.some((x) => !/^@[a-z][a-z0-9_]*$/.test(x) || !known.has(x)))) throw new AdaptError('Auto-direct got reference labels that do not match the attached pictures one to one. Nothing was generated; try again.', 424, { shotMap: { status: 'failed', reason: 'reference labels and pictures differ' } });
       if (total > wanted.length) throw new AdaptError(`Auto-direct reads at most ${MAX_REF_IMAGES} reference pictures; ${total} are attached. Nothing was generated; remove some or turn Auto-direct off.`, 424, { shotMap: { status: 'failed', reason: 'more reference pictures than Astra reads' } });
       if (wanted.length && !images.length) throw new AdaptError(`Auto-direct needs a text model that sees pictures for the attached references (${imagesNote || 'the pictures were not sent'}). Nothing was generated; choose such a model or try again.`, 424, { shotMap: { status: 'failed', reason: 'the reference pictures could not be sent to the portrait' } });
       return crewAdapt({ user, body, typed, memo, modelName, ctx, ctx0, tags, images, imagesNote, dirOk });

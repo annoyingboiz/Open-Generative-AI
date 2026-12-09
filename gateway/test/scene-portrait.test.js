@@ -226,3 +226,21 @@ test('x146: "lamp" is a lamp, not a lantern; a known source keeps its object', (
   const loose = PORTRAIT(); loose.sources[1] = { ...loose.sources[1], objectLocalId: null };
   assert.throws(() => norm(loose), /sources without their object/);
 });
+
+test('x147: "only light" uses the same naming as state claims; a skylight is an opening with its object; a daylight lamp is a fixture', () => {
+  const T = `${TYPED} The lamp is the only light.`;
+  const mixed = () => { const p = PORTRAIT(); p.objects.push({ localId: 'lantern', kind: 'light-fixture', name: 'the lantern', evidence: 'reference', refTag: '@image2', refBox: [0.5, 0.5, 0.55, 0.6] }); p.sources.push({ localId: 'lan', kind: 'lantern', objectLocalId: 'lantern', sceneCoord: { bearing: 'axis-right', radius: 'mid', elevation: 'level' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [0.5, 0.5, 0.55, 0.6], observedState: 'on' }], colour: 'warm', hardness: 'soft', size: 'small' }); return p; };
+  const keepLantern = mixed(); keepLantern.authorExclusive = { quote: 'The lamp is the only light', sourceLocalIds: ['lan'] };
+  assert.throws(() => norm(keepLantern, T), /does not name lan/);
+  const keepLamp = mixed(); keepLamp.authorExclusive = { quote: 'The lamp is the only light', sourceLocalIds: ['lamp'] };
+  const p = norm(keepLamp, T);
+  assert.equal(p.sources.find((s) => s.kind === 'lantern').cut, 'author');
+  const sky = PORTRAIT(); sky.objects.push({ localId: 'sk', kind: 'architecture', name: 'the skylight', evidence: 'reference', refTag: '@image2', refBox: [0.4, 0, 0.6, 0.05] });
+  sky.sources.push({ localId: 'skl', kind: 'skylight', objectLocalId: 'sk', sceneCoord: { bearing: 'axis-forward', radius: 'mid', elevation: 'high' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [0.4, 0, 0.6, 0.05], observedState: 'on' }], colour: 'cool', hardness: 'soft', size: 'area' });
+  sky.authorExclusive = { quote: 'The skylight is the only light', sourceLocalIds: ['skl'] };
+  assert.equal(norm(sky, `${TYPED} The skylight is the only light.`).sources.find((s) => s.kind === 'skylight').cut, undefined);
+  const noObj = PORTRAIT(); noObj.sources.push({ localId: 'skl', kind: 'skylight', sceneCoord: { bearing: 'axis-forward', radius: 'mid', elevation: 'high' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [0.4, 0, 0.6, 0.05], observedState: 'on' }] });
+  assert.throws(() => norm(noObj), /sources without their object/);
+  const dl = PORTRAIT(); dl.sources.push({ localId: 'dl', kind: 'daylight lamp', sceneCoord: { bearing: 'axis-right', radius: 'near', elevation: 'high' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [0.8, 0.1, 0.9, 0.2], observedState: 'on' }] });
+  assert.throws(() => norm(dl), /sources without their object/);
+});

@@ -65,7 +65,7 @@ const ANSWERS = (over = {}) => ({
 });
 const PROMPT = 'Evening café from @image2: the woman from @image1 in a light linen shirt sips her steaming coffee. Ещё кофе?';
 const BODY = (over = {}) => ({ prompt: PROMPT, model: { family: 'dz-seedance-2.5', kind: 'video' }, direction: 'cinematic-trial', look: LOOK,
-  context: { mode: 'reference-to-video', images: ['/media/g/a/0.jpg', '/media/g/b/0.jpg'], tags: [{ tag: 'image1', label: 'the woman', role: 'character' }, { tag: 'image2', label: 'the café', role: 'place' }] }, ...over });
+  context: { mode: 'reference-to-video', images: ['/media/g/a/0.jpg', '/media/g/b/0.jpg'], imageLabels: ['@image1', '@image2'], tags: [{ tag: 'image1', label: 'the woman', role: 'character' }, { tag: 'image2', label: 'the café', role: 'place' }] }, ...over });
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'crew-'));
 
 test('crew graph: surveys in parallel, director from the surveys, four departments at once, writer from the view', async () => {
@@ -202,7 +202,7 @@ test('writer view: a crew word of the author arrives as its look', async () => {
 });
 
 test('the director sees pictures only when needed: two place views, a failed survey, or when it asks', async () => {
-  const two = BODY({ context: { mode: 'reference-to-video', images: ['/media/g/a/0.jpg', '/media/g/b/0.jpg', '/media/g/c/0.jpg'], tags: [{ tag: 'image1', role: 'character' }, { tag: 'image2', role: 'place' }, { tag: 'image3', role: 'place' }] }, prompt: `${PROMPT} @image3` });
+  const two = BODY({ context: { mode: 'reference-to-video', images: ['/media/g/a/0.jpg', '/media/g/b/0.jpg', '/media/g/c/0.jpg'], imageLabels: ['@image1', '@image2', '@image3'], tags: [{ tag: 'image1', role: 'character' }, { tag: 'image2', role: 'place' }, { tag: 'image3', role: 'place' }] }, prompt: `${PROMPT} @image3` });
   const three = () => { const d = DIRECTOR(); d.scene.references = [...d.scene.references, { tag: '@image3', role: 'object' }]; return d; };
   let llm = crewLlm(ANSWERS({ 'crew-director': three(), 'adapt-prompt': (b) => { const v = JSON.parse(b.prompt.replace(/^WRITER VIEW \(data\):\n/, '')); return JSON.stringify({ prompt: `${JSON.parse(writeFromView(v)).prompt.split('\n').filter((l) => !l.startsWith('References: @image3')).join('\n')}\nReferences: @image3 is the same place from another side.`, changes: [] }); } }));
   await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, two);
@@ -507,4 +507,13 @@ test('a connection cut mid-answer is tried once more; a second cut fails the pas
   llm = crewLlm(ANSWERS({ 'crew-portrait': cut(false) }));
   await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, BODY()), (e) => e instanceof AdaptError && e.details.shotMap.departments.P1.state !== 'ok');
   assert.equal(llm.calls.filter((c) => c.purpose === 'crew-portrait').length, 2);
+});
+
+test('x147: pictures need their labels, unique and known', async () => {
+  for (const labels of [undefined, ['@image1', '@image1'], ['@image1', '@image9']]) {
+    const llm = crewLlm(ANSWERS());
+    const b = BODY(); if (labels) b.context.imageLabels = labels; else delete b.context.imageLabels;
+    await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, b), (e) => e instanceof AdaptError && e.status === 424);
+    assert.equal(llm.calls.length, 0);
+  }
 });

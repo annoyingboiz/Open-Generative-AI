@@ -21,7 +21,10 @@ const box = (b) => (Array.isArray(b) && b.length === 4 && b.every((v) => num(v) 
 const coord = (c) => (c && typeof c === 'object' ? { bearing: pick(c.bearing, BEARINGS, null), radius: pick(c.radius, RADII, null), elevation: pick(c.elevation, ELEVATIONS, 'level') } : null);
 const tagOf = (t) => { const s = String(t || '').trim(); return /^@[a-z][a-z0-9_]*$/i.test(s) ? s.toLowerCase() : null; };
 // Identity never uses free names: a source is identified by its coarse class, an object by its kind (Codex x136).
-const SOURCE_CLASSES = [['sun', /\bsun(?:light|shine)?\b/], ['sky', /\bsky(?:light)?\b|\bdaylight\b|\bovercast\b/], ['opening', /\bwindow|skylight|door(?:way)?|opening|arch\b|glazing|curtain/], ['flame', /\bcandle|fire|flame|torch|lantern|fireplace/], ['screen', /\bscreen|monitor|tv\b|television|display|sign|neon|billboard|phone|laptop/], ['fixture', /lamp|light|bulb|pendant|chandelier|sconce|spot|fixture|led|tube|fluorescent|strip|fairy|string|headlight|torch/], ['reflection', /reflect|glint|mirror|water/]];
+// Sun and sky are natural sources only when no made thing is named (Codex x147): a skylight is an opening, a
+// "daylight lamp" a fixture.
+const MADE = /\b(?:lamps?|bulbs?|tubes?|panels?|leds?|fixtures?|skylights?|windows?|screens?|signs?)\b/;
+const SOURCE_CLASSES = [['sun', /^(?![\s\S]*\b(?:lamps?|bulbs?|tubes?|panels?|leds?|fixtures?|skylights?|windows?|screens?|signs?)\b)[\s\S]*\bsun(?:light|shine)?\b/], ['sky', /^(?![\s\S]*\b(?:lamps?|bulbs?|tubes?|panels?|leds?|fixtures?|skylights?|windows?|screens?|signs?)\b)[\s\S]*(?:\bsky\b|\bdaylight\b|\bovercast\b)/], ['opening', /\bwindow|skylight|door(?:way)?|opening|arch\b|glazing|curtain/], ['flame', /\bcandle|fire|flame|torch|lantern|fireplace/], ['screen', /\bscreen|monitor|tv\b|television|display|sign|neon|billboard|phone|laptop/], ['fixture', /lamp|light|bulb|pendant|chandelier|sconce|spot|fixture|led|tube|fluorescent|strip|fairy|string|headlight|torch/], ['reflection', /reflect|glint|mirror|water/]];
 export const sourceClass = (k) => { const t = String(k || '').toLowerCase(); return (SOURCE_CLASSES.find(([, re]) => re.test(t)) || ['other'])[0]; };
 const kindKey = (k) => String(k || '').toLowerCase().replace(/^(?:the|a|an)\s+/, '').replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().replace(/\s+/g, ' ').replace(/(?:ies)$/, 'y').replace(/(?<!s)s$/, '');
 
@@ -234,7 +237,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
   // from the light inventory.
   // And the other way (Codex x146): a source the author or a picture gives, other than the sun and the sky, is bound to
   // its own object — never a visible lamp that downstream treats as having no fixture.
-  const loose = sources.filter((x) => x.renderPolicy !== 'result-only' && !['sun', 'sky'].includes(x.cls) && !(x.objectId && objects.some((o) => o.id === x.objectId && o.evidence !== 'inferred')));
+  const loose = sources.filter((x) => x.renderPolicy !== 'result-only' && !(['sun', 'sky'].includes(x.cls) && !MADE.test(String(x.kind).toLowerCase())) && !(x.objectId && objects.some((o) => o.id === x.objectId && o.evidence !== 'inferred')));
   if (loose.length) throw new ShotMapError(`portrait: sources without their object: ${loose.slice(0, 4).map((x) => `${x.localId} (${x.kind})`).join(', ')} — give each its objectLocalId (the lamp, window, screen… object)`);
   // A known fixture stays bound to a source that is on or off (Codex x145): a visible lamp whose state is unknown is not
   // turned into an unrelated inferred light.
@@ -301,9 +304,15 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     const q = quote.toLowerCase();
     const keptNow = sources.filter((x) => named.has(x.id));
     const kinds = mentionedKinds(q);
+    // One naming rule for state claims and "only light" (Codex x147): the quote names the source itself (its kind
+    // alias or a word of it or its object), or — only when it names nothing specific — a generic noun whose own
+    // candidates include it.
+    const objOf = (x) => objects.find((o) => o.id === x.objectId || o.localId === x.objectLocalId);
+    const specific = sources.filter((x) => quoteNamesSource(quote, { kind: x.kind, sourceClass: x.cls }, objOf(x)));
+    // The narrowest generic noun decides ("the lamp is the only light": lamps, not every light).
+    const generic = GENERIC.find((g) => tokens(quote).some(g.word));
     for (const x of keptNow) {
-      const ck = canonicalKind(x.kind, x.cls);
-      const ok = kinds.size ? kinds.has(ck) : /\b(?:lamps?|lights?|bulbs?|candles?|fixtures?|лампы?|свет\S*|подвес\S*)/i.test(q) && ['fixture', 'flame', 'screen'].includes(x.cls);
+      const ok = specific.length ? specific.includes(x) : Boolean(generic?.of(x));
       if (!ok) throw new ShotMapError(`authorExclusive: "${str(quote, 80)}" does not name ${x.localId} (${x.kind})`);
     }
     const plural = /\b[a-z]+(?:s|es)\b\s+(?:are|alone|light)\b|\bthe\s+\w+\s+\w*s\b|\S+ы\b|\S+и\b/i.test(q) && !/\bis the only\b/i.test(q);

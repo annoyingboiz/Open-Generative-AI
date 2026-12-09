@@ -165,7 +165,7 @@ const inBand = (v, [lo, hi]) => v != null && (lo == null || v >= lo) && (hi == n
 export const PRESSURE = [
   { kind: 'detail-legibility', weight: 3, re: /\b(?:legible|readable|readability|discernible|crisp detail|in detail|clearly visible|clear detail)\b/i },
   { kind: 'faint-visibility', weight: 2, re: /\b(?:register(?:s|ed)?|reads? as|visible, (?:though|but|if) (?:faint|dim)|(?:faintly|softly|dimly|still|partly|partially) (?:visible|readable|seen|lit)|remain(?:s)? (?:faintly |softly )?visible|stay(?:s)? visible|keep(?:s)? (?:their |its )?(?:shape|detail|outline)s?|outlines? (?:stay|remain|show)|edges? (?:remain|stay|show|catch))\b/i },
-  { kind: 'lift', weight: 2, re: /\b(?:lift(?:s|ed|ing)?|brighten(?:s|ed|ing)?|illuminat(?:es|ed|ing)|reveal(?:s|ed|ing)?|lit up|washes?|fills? (?:the )?(?:room|background|shelves|wall))\b/i },
+  { kind: 'lift', weight: 2, re: /\b(?:lift(?:s|ed|ing)?|brighten(?:s|ed|ing)?|illuminat(?:es|ed|ing)|reveal(?:s|ed|ing)?|lit up|washes?)\b/i },
   { kind: 'light-material', weight: 1, re: /\b(?:cream|white|pale|ivory|beige|plaster|light[- ](?:wood|wall|walls|stone))\b/i },
   { kind: 'uncontrolled-soft-spill', weight: 1, re: /\b(?:soft (?:key|fill|wash|spill)|even(?:ly)? (?:lit|light)|wrap(?:s|ping)? (?:around )?the (?:room|background))\b/i },
 ];
@@ -192,9 +192,17 @@ export function aboutBackground(text, names = []) {
 // "dark shelves stay legible" is (legibility beats the word dark).
 // target "background" (a typed statement about the background: a light result on a thing behind the focus, a colour
 // word of the background's surfaces) skips the word test.
+// A clause about a person ("leaves her eyes readable") is not about the background, even when the same sentence goes on
+// to the background (9.12 dry run E: "…her eyes readable beneath her brow and the kitchen broad and dim").
+const PERSON = /\b(?:her|his|their|she|he|face|faces|eyes?|cheeks?|brows?|jaw|chin|lips?|skin|hair|forehead|nose|neck|hands?|fingers?|shoulders?|collar|shirt|jacket)\b/i;
+const clauses = (t) => String(t).split(/[;:,]|\s(?:and|but|while|with|as)\s/i).map((x) => x.trim()).filter(Boolean);
 export function pressureOf(text, names = [], { target = null } = {}) {
   if (target !== 'background' && !aboutBackground(text, names)) return [];
-  const hits = PRESSURE.filter((p) => p.re.test(text)).map((p) => ({ kind: p.kind, weight: p.weight }));
+  // The pushing words count where they stand: in a clause that names the background, or in a clause about no person
+  // (a pronoun may carry the background: "dark shelves stay subdued, their edges still readable").
+  const cl = clauses(text);
+  const where = target === 'background' ? cl : cl.filter((c) => aboutBackground(c, names) || !PERSON.test(c.replace(/\btheir edges?\b/i, '')));
+  const hits = PRESSURE.filter((p) => where.some((c) => p.re.test(c))).map((p) => ({ kind: p.kind, weight: p.weight }));
   if (!hits.length) return [];
   const onlyMaterialOrSoft = hits.every((h) => h.kind === 'light-material' || h.kind === 'uncontrolled-soft-spill');
   if (onlyMaterialOrSoft && DARKENING.test(text)) return [];

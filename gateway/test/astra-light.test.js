@@ -151,3 +151,10 @@ test('9.12 dry runs: "dim bands register behind her" pushes; a sentence about th
   assert.ok(pressureOf('Dim brown shelf bands register behind her without distinct book titles.', ['the rear wall shelves']).length);
   assert.equal(pressureOf('Only the ceiling lamp illuminates the shot.', ['the kitchen']).length, 0);
 });
+
+test('9.12 dry run E: readable eyes in a sentence that ends on the background are not background pressure; the optical layer sentence is not lift', () => {
+  assert.equal(pressureOf('Its wide, gradual, soft neutral edge leaves her eyes readable beneath her brow and the kitchen broad and dim.', ['the kitchen']).length, 0);
+  assert.equal(pressureOf('Behind her, the kitchen fills the background with unreadable soft shapes of its own colours.', ['the kitchen']).length, 0);
+  assert.ok(pressureOf('Dark shelves stay subdued, their edges still readable.', ['the shelves']).length);
+  assert.ok(pressureOf('Shelf edges remain faintly visible, with deep shadows between them.', ['the shelves']).length);
+});

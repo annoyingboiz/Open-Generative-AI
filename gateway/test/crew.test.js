@@ -558,6 +558,8 @@ test('trace: every run keeps its trace (resolved and failed); the prompt is byte
   for (const s of t.sentences) assert.equal(b.prompt.slice(s.span.start, s.span.end), s.text);
   const lb = t.passes.find((p) => p.pass === 'L:light-book');
   assert.equal(lb?.output?.schema, 'astra-light/1', 'the light book is recorded in the trace');
+  assert.equal(b.shotMap.contract.lightBook?.schema, 'astra-light/1', 'the contract references the light book');
+  assert.ok(/^sha256:/.test(b.shotMap.contract.lightBook.fingerprint));
   // Stage B step 3: the portrait records how a source gives light, never one hardness for the fixture; the edge of every
   // light is the code's (from its path); "mixed" is gone.
   const p1 = t.passes.find((p) => p.pass === 'P1:output').output;

@@ -182,7 +182,7 @@ const refId = (tag) => (tag ? `ref:${String(tag).replace(/^@/, '').toLowerCase()
 // Ids from the portrait already carry their namespace ("object:…", "light:…"); older ids get one.
 const nsId = (id, ns) => (id == null ? null : String(id).includes(':') ? String(id) : `${ns}:${id}`);
 
-export function buildContract({ requestId, typed, labels = [], roles = {}, analysis, director, plan, map, portrait = null, departments, prompt, look, panelLook, target }) {
+export function buildContract({ requestId, typed, labels = [], roles = {}, analysis, director, plan, map, portrait = null, departments, prompt, look, panelLook, target, lightBook = null }) {
   const A = analysis || {};
   const entities = A.scene?.entities || [];
   const entIds = new Set(entities.map((e) => e.id));
@@ -302,6 +302,9 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
     shots: [{ id: 'shot:1', time: { start: 0, end: target?.duration ?? null },
       camera: { placePosition: null, lookAtSubjectId: lookAt, shotSize: d.shot || null, height: null, angle: null, behaviour: null, movement: null, viewRelationToReference: null, focalMm: d.f ?? null, aperture: d.n ?? null },
       composition: null, depthPlanes: [], focus: { mode: map?.writerView?.focus?.mode || null, targetEntityId: focusTarget, targetSurfaceId: null, transitions: [] } }],
+    // The light book of this shot (astra-light/1) by reference: its claims, protection and what it removed (stage B).
+    lightBook: lightBook ? { schema: lightBook.schema, atlas: lightBook.atlas, fingerprint: `sha256:${createHash('sha256').update(JSON.stringify({ paths: lightBook.paths, claims: lightBook.claims })).digest('hex')}`,
+      claimIds: (lightBook.claims || []).map((c) => c.id), protection: lightBook.protection || null, removed: (lightBook.removed || []).length, pathIds: (lightBook.paths || []).map((p) => p.id) } : null,
     lightInventory: { sources, groups: (portrait?.groups || []).map((g) => ({ id: g.id, memberIds: g.memberIds, renderAsOnePhrase: g.renderAsOnePhrase })), cinematicAdditions, contributions, portraitFingerprint: portrait?.fingerprint || null, authorExclusive: portrait?.exclusive || null },
     atlas: { featureVector: null, candidates: [], selectedTechniqueIds: [], archetypes: director?.archetypes || [], selectionVersion: 'crew/3.2-words' },
     engine: { registryVersion: null, lookFingerprint, panelFingerprint: panelLook ? sha256(JSON.stringify(panelLook)) : null, panelSettings: panelLook || null, settings: look || null, phrases: [], suppressed: [], note: 'Step 1: engine phrases are still added at send time (look.js); they move before writing in step 4.' },

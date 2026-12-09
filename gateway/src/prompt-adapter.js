@@ -546,6 +546,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // Stage B step 2: the light book of this shot (paths, protected claims, pressure on the protected background) —
     // recorded only; it does not change the prompt yet.
     // Step 6: statements that push the protected background are taken out of the writer view before the writer sees it.
+    let lightBook = null;
     try {
       const { statements, backgroundNames } = statementsOf({ analysis, director, c1, c3, c4, map });
       const book = buildLightBook({ portrait, analysis, lightPlan: map.writerView.lightPlan || null, statements, backgroundNames, intents: director.lightIntents || null, contributions: (c1?.contributions || []).filter((c) => (map.retainedContributions || []).some((r) => r.id === c.id)) });
@@ -553,6 +554,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       // After the writer: a protected plan refuses a lifting sentence; a director intent alone only notes it.
       if (book.protection) map.check.protectedBackground = { names: [...backgroundNames, ...(map.sceneMap?.environment?.placeType ? [map.sceneMap.environment.placeType] : [])], soft: !book.protection.protected };
       addPass(trace, 'L:light-book', { output: book });
+      lightBook = book;
     } catch (error) {
       addPass(trace, 'L:light-book', { status: 'error', note: clean(error.message, 200) });
       // A protected plan without its light book would lose its protection: fail closed (Codex x160).
@@ -629,7 +631,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // The astra-scene/5 contract (spec step 1): provenance of every fact, department states, prompt hash. A broken
     // contract is our bug, never sent as a success.
     const roleMap = Object.fromEntries(Object.entries(setRoles).map(([k, v]) => [k.toLowerCase(), v]));
-    const contract = buildContract({ requestId, typed, labels: (Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => ({ tag: String(t?.tag || ''), label: String(t?.label || '') })), roles: roleMap, analysis, director, plan, map, portrait, departments, prompt: outW.prompt.trim(), look: cleanLook(body.look) || null, panelLook: cleanLook(body.panelLook), target: { model: String(body.model?.family || '').slice(0, 120) || null, provider: null, mode: ctx0.mode ? clean(ctx0.mode, 60) : null, duration: Number(ctx0.duration) || null, aspect: ctx0.aspect || null } });
+    const contract = buildContract({ requestId, typed, labels: (Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => ({ tag: String(t?.tag || ''), label: String(t?.label || '') })), roles: roleMap, analysis, director, plan, map, portrait, departments, lightBook, prompt: outW.prompt.trim(), look: cleanLook(body.look) || null, panelLook: cleanLook(body.panelLook), target: { model: String(body.model?.family || '').slice(0, 120) || null, provider: null, mode: ctx0.mode ? clean(ctx0.mode, 60) : null, duration: Number(ctx0.duration) || null, aspect: ctx0.aspect || null } });
     const cv = validateContract(contract, { portrait });
     if (cv.hard.length) fail(`the scene contract is broken: ${cv.hard[0]}`, { problems: cv.hard });
     contract.status.warnings = cv.soft;

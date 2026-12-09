@@ -385,8 +385,13 @@ export function checkWriterMap(prompt, map, registry) {
       // sentence cites the light (Lx) and states a direction (A-211: "Warm white from high behind at frame right warms one
       // shoulder" for "One shoulder catches a little warmth against the dim shelves").
       const parent = isResult ? id.split('-')[0] : null;
-      const withLight = Boolean(parent && m.ids.includes(parent) && DIR.test(sent));
-      ok = (!a.size && !isResult) || ((shared >= need || (withLight && sharedContent >= 1)) && (!isResult || !content.size || sharedContent >= 1)) || (/^L\d+$/.test(id) && DIR.test(sent) && /\b(?:light|lit|glow|sun|daylight|lamp|candle|neon|illuminat)\w*/i.test(sent));
+      // ... and that word is the result's own target, not a thing it is set against (Codex x179: "warms the dim shelves"
+      // for "One shoulder catches a little warmth against the dim shelves" shares only the backdrop).
+      // Only the plain backdrop words: "against / behind / beyond / past the X" (never "across her cheek").
+      const target = new Set([...stems(String(r.text).replace(/\b(?:against|behind|beyond|past)\b[^,;.]*/gi, ' '), { content: true })]);
+      const sharedTarget = [...target].filter((w) => b.has(w)).length;
+      const withLight = Boolean(parent && m.ids.includes(parent) && DIR.test(sent) && sharedTarget >= 1);
+      ok = (!a.size && !isResult) || ((shared >= need || withLight) && (!isResult || !content.size || (sharedContent >= 1 && (!target.size || sharedTarget >= 1)))) || (/^L\d+$/.test(id) && DIR.test(sent) && /\b(?:light|lit|glow|sun|daylight|lamp|candle|neon|illuminat)\w*/i.test(sent));
     }
     if (!ok) { hard.push(`the writer's map says "${sent.slice(0, 60)}" renders ${id}, which it does not say`); break; }
   }

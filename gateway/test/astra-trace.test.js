@@ -183,4 +183,6 @@ test('A-211: a long result is said when the sentence keeps its target and says i
   assert.ok(chk(['L2-1']).some((h) => /does not say/.test(h)), 'without its light the target alone is not enough for a long result');
   const u = 'Warm white from high behind at frame right warms the wall.';
   assert.ok(checkWriterMap(`Subject: x.\nStyle: ${u}`, [{ sentence: u, ids: ['L2', 'L2-1'] }], reg).hard.some((h) => /does not say/.test(h)), 'no content word of the result: refused');
+  const v = 'Warm white from high behind at frame right warms the dim shelves.';
+  assert.ok(checkWriterMap(`Subject: x.\nStyle: ${v}`, [{ sentence: v, ids: ['L2', 'L2-1'] }], reg).hard.some((h) => /does not say/.test(h)), 'only the backdrop shared: refused (Codex x179)');
 });

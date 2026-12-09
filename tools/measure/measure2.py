@@ -73,7 +73,9 @@ class Models2:
             if (bx[2] - bx[0]) * (bx[3] - bx[1]) > 0.7 * W * H:
                 continue
             m |= self.mask(pil, bx)
-        return m
+        # grown like v1 (1.5 % of the diagonal as a radius) so the subject's edge never feeds place features (Codex x179)
+        r = max(1, int(round(m1.DILATE * math.hypot(W, H))))
+        return self.cv2.dilate(m.astype(np.uint8), self.cv2.getStructuringElement(self.cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))).astype(bool)
 
     def features(self, img, ignore):
         """Patch features (last four blocks, each L2-normalised, averaged, normalised) and each patch's ignored share."""
@@ -252,9 +254,28 @@ def emitters(img, person, cv2):
     return out, int(bg.sum())
 
 
-def track(per_frame, n_frames):
+def shifts(imgs, persons, cv2):
+    """Background shift between consecutive samples (phase correlation on non-person pixels), in shares of the frame —
+    a lamp that moves with the camera stays one track (Codex x179)."""
+    out = [(0.0, 0.0)]
+    prev = None
+    for img, p in zip(imgs, persons):
+        g = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY).astype(np.float32)
+        g[p] = float(g[~p].mean()) if (~p).any() else 0.0
+        if prev is not None:
+            (dx, dy), _ = cv2.phaseCorrelate(prev, g)
+            out.append((dx / g.shape[1], dy / g.shape[0]))
+        prev = g
+    return out
+
+
+def track(per_frame, n_frames, moves=None):
     tracks = []
     for fi, ems in enumerate(per_frame):
+        mv = moves[fi] if moves else (0.0, 0.0)
+        for t in tracks:
+            if t["last"] == fi - 1:
+                t["c"] = [t["c"][0] + mv[0], t["c"][1] + mv[1]]
         for e in ems:
             best = None
             for t in tracks:
@@ -384,9 +405,10 @@ def main():
         from PIL import Image
         ref = np.asarray(Image.open(a.ref_place).convert("RGB"))
         ref_ig = M2.person_mask(ref)
-    frames, per_em = [], []
+    frames, per_em, persons = [], [], []
     for t, img in samples:
         person = M2.person_mask(img)
+        persons.append(person)
         row = {"t": round(t, 3), "personShare": round(float(person.mean()), 4)}
         if ref is not None:
             raw, d = place_raw(M2, ref, ref_ig, img, person)
@@ -394,7 +416,7 @@ def main():
         ems, nbg = emitters(img, person, cv2)
         row["emitters"] = ems; row["validBackground"] = nbg
         per_em.append(ems); frames.append(row)
-    tracks = track(per_em, len(frames))
+    tracks = track(per_em, len(frames), shifts([img for _, img in samples], persons, cv2))
     pers = [t for t in tracks if t["persistent"]]
     order = sorted(pers, key=lambda t: (-len(t["frames"]), -t["meanArea"]))
     allowed = order[: a.allowed_lights] if a.allowed_lights is not None else []

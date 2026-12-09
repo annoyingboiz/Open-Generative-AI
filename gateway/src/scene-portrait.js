@@ -127,7 +127,7 @@ const placed = (c, mode) => Boolean(c && c.bearing && (mode === 'incoming-direct
 // Absolute side words: a side of the frame or the room ("left", "right"), or a side of a person ("behind her", "in front
 // of him", "to her left"). Words that relate it to another thing ("beside the window", "behind the counter", "by her
 // bed") place it only through an anchor to a thing that is itself placed (Codex x172, x173).
-const SIDE_WORDS = /\b(?:frame|screen|camera)[ -](?:left|right)\b|\bon the (?:left|right)\b(?!\s+of)|\b(?:left|right)(?:-hand)?\s+(?:side|wall|corner)\b(?!\s+of)|\b(?:behind|in front of|beside|next to|opposite|across from|facing)\s+(?:her|him|them|me|us|you|the (?:woman|man|girl|boy|person|people|couple|child|subject))\b|\bto (?:her|his|their|my|your) (?:left|right)\b|(?:слева|справа)(?!\s+от)|за (?:ней|ним|ними|спиной)|перед (?:ней|ним|ними)|напротив (?:неё|нее|него|них)/i;
+const SIDE_WORDS = /\b(?:frame|screen|camera)[ -](?:left|right)\b|\bon the (?:left|right)\b(?!(?:-hand)?\s+(?:(?:side|wall|corner|end)\s+)?of\b)|\b(?:left|right)(?:-hand)?\s+(?:side|wall|corner)\b(?!\s+of\b)|\b(?:behind|in front of|beside|next to|opposite|across from|facing)\s+(?:her|him|them|me|us|you|the (?:woman|man|girl|boy|person|people|couple|child|subject))\b|\bto (?:her|his|their|my|your) (?:left|right)\b|(?:слева|справа)(?!\s+от)|за (?:ней|ним|ними|спиной)|перед (?:ней|ним|ними)|напротив (?:неё|нее|него|них)/i;
 const sidedBy = (...texts) => texts.some((t) => SIDE_WORDS.test(String(t || '')));
 const heightOnly = (c) => (c ? { bearing: null, radius: null, elevation: c.elevation || null } : null);
 const SKYWORDS = { sky: (q) => /\bsk(?:y|ies)\b/i.test(q) || tokens(q).some((w) => /^неб(?:о|а|е|у|ом|еса)$/.test(w)), sun: (q) => /\bsun(?:light|shine|ny|lit)?\b/i.test(q) || tokens(q).some((w) => /^солн(?:ц|ечн)/.test(w)) };
@@ -205,6 +205,8 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
   const seenLocal = new Set();
   const local = (id, what) => { const s = str(id, 40); if (!s) throw new ShotMapError(`portrait: ${what} without localId`); if (seenLocal.has(s)) throw new ShotMapError(`portrait: duplicate localId ${s}`); seenLocal.add(s); return s; };
   const place = raw.place && typeof raw.place === 'object' ? raw.place : {};
+  // The place itself never places anything (it is everywhere); a window or a wall seen on a picture does (Codex x175).
+  const placeLocal = str(place.objectLocalId, 40) || null;
   if (raw.version !== PORTRAIT_VERSION) throw new ShotMapError(`portrait: version ${str(raw.version, 30)}, expected ${PORTRAIT_VERSION}`);
   const objectsRaw = Array.isArray(raw.objects) ? raw.objects : [];
   const sourcesRaw = Array.isArray(raw.sources) ? raw.sources : [];
@@ -248,7 +250,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
   for (const o of objects) {
     if (o.kind !== 'person' || o.sceneCoord?.bearing || !o.anchor?.objectId) continue;
     const a = objects.find((x) => x.id === o.anchor.objectId);
-    const evidenced = a && a.kind !== 'architecture' && (a.refBox || sidedBy(a.authorQuote, a.anchor?.words));
+    const evidenced = a && a.localId !== placeLocal && (a.refBox || sidedBy(a.authorQuote, a.anchor?.words));
     if (evidenced && a.sceneCoord?.bearing && (a.sceneCoord.bearing === 'centre' || a.sceneCoord.radius)) o.sceneCoord = { bearing: a.sceneCoord.bearing, radius: a.sceneCoord.radius, elevation: o.sceneCoord?.elevation || 'level' };
   }
   // Sources.
@@ -276,7 +278,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     // object. The sun and the sky keep their incoming direction (their own rules decide it).
     const fixture = objects.find((o) => o.localId === objectLocalId);
     // A thing is placed by a picture box or its own absolute side words; the place itself (architecture) never places.
-    const placedObj = (id) => { const o = objects.find((x) => x.id === id); return Boolean(o && o.kind !== 'architecture' && (o.refBox || sidedBy(o.authorQuote, o.anchor?.words))); };
+    const placedObj = (id) => { const o = objects.find((x) => x.id === id); return Boolean(o && o.localId !== placeLocal && (o.refBox || sidedBy(o.authorQuote, o.anchor?.words))); };
     const nearPlaced = (a) => Boolean(a?.objectId && a.relation && placedObj(a.objectId));
     const sided = rec.seenIn.some((v) => v.refBox) || sidedBy(rec.authorQuote, rec.anchor?.words) || nearPlaced(rec.anchor)
       || Boolean(fixture && (fixture.refBox || sidedBy(fixture.authorQuote, fixture.anchor?.words) || nearPlaced(fixture.anchor)));

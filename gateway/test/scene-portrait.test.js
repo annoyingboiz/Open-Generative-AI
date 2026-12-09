@@ -373,6 +373,10 @@ test('Codex x172/x173: relational words place a source only through a placed thi
   const t5 = 'In a room at night, the reading lamp on the left wall is on.';
   const e = n(t5, [lamp({ sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } })], src({ authorQuote: 'the reading lamp on the left wall is on', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } }));
   assert.equal(e.sources[0].positionEvidence, 'side');
+  // "On the left side of the window" is relational (Codex x175).
+  const t6 = 'In a room at night, the reading lamp on the left side of the window is on.';
+  const f = n(t6, [w, lamp({ sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } })], src({ authorQuote: 'the reading lamp on the left side of the window is on', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } }));
+  assert.equal(f.sources[0].positionEvidence, 'height-only');
 });
 
 test('Codex x174: a person with no side stands where the placed thing they are anchored to stands', () => {
@@ -385,4 +389,14 @@ test('Codex x174: a person with no side stands where the placed thing they are a
   w.anchor = { relation: 'at', objectLocalId: table.localId, words: 'at the table' };
   const p = norm(raw);
   assert.equal(p.objects.find((o) => o.kind === 'person').sceneCoord.bearing, 'centre');
+  // A window seen on the picture places her too (an architecture object that is not the place itself — Codex x175).
+  const r2 = PORTRAIT();
+  const w2 = r2.objects.find((o) => o.kind === 'person');
+  const win = r2.objects.find((o) => o.kind === 'architecture' && o.refBox && o.localId !== r2.place?.objectLocalId);
+  if (win) {
+    win.sceneCoord = { bearing: 'axis-left', radius: 'near', elevation: 'level' };
+    w2.sceneCoord = { bearing: null, radius: null, elevation: 'level' };
+    w2.anchor = { relation: 'at', objectLocalId: win.localId, words: 'at the window' };
+    assert.equal(norm(r2).objects.find((o) => o.kind === 'person').sceneCoord.bearing, 'axis-left');
+  }
 });

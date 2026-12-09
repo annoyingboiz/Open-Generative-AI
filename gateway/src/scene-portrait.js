@@ -131,7 +131,16 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
   });
   // The same physical source twice (same kind, fixture and sighting) is a duplicate, not two sources.
   const physical = new Set();
-  for (const s of sources) { const k = `${s.cls}|${s.objectId || ''}|${s.refTag || ''}|${JSON.stringify(s.refBox)}|${s.objectId ? '' : s.coordKey}`; if (physical.has(k)) throw new ShotMapError(`portrait: duplicate source ${s.localId} (${s.kind})`); physical.add(k); }
+  // A repeated record of the same physical source is kept once (noted), not a failure of the whole pass (9.12 dry run:
+  // several "glass highlights" with no box failed scene A).
+  const dupNotes = [];
+  const dupOf = new Map();
+  for (let i = sources.length - 1; i >= 0; i -= 1) {
+    const x = sources[i];
+    const k = `${x.cls}|${x.objectId || ''}|${x.refTag || ''}|${JSON.stringify(x.refBox)}|${x.objectId ? '' : x.coordKey}`;
+    const y = sources.find((z, j) => j < i && `${z.cls}|${z.objectId || ''}|${z.refTag || ''}|${JSON.stringify(z.refBox)}|${z.objectId ? '' : z.coordKey}` === k);
+    if (y) { dupNotes.push(`${x.localId} (${x.kind}) repeats another source; kept once`); dupOf.set(x.localId, y); sources.splice(i, 1); }
+  }
   const srcRank = ranks(sources, (s) => `${s.cls}|${s.objectId || ''}|${s.refTag || ''}|${s.objectId ? '' : s.coordKey}`, (s) => s.refBox);
   for (const s of sources) {
     // State and free names are not part of the identity: switching a lamp off, or calling it another name, keeps its id.
@@ -142,6 +151,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
   // Groups keep every member (rendering as one phrase never merges sources).
   const groupsRaw = (Array.isArray(raw.groups) ? raw.groups : []).slice(0, 12);
   const srcId = new Map(sources.map((s) => [s.localId, s.id]));
+  for (const [loc, kept] of dupOf) srcId.set(loc, kept.id);
   const groups = groupsRaw.map((g) => {
     const members = [...new Set((Array.isArray(g?.members) ? g.members : []).map((m) => srcId.get(str(m, 40))))];
     if (members.some((m) => !m)) throw new ShotMapError(`portrait: group ${str(g?.localId, 40)} has an unknown member`);
@@ -170,7 +180,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     references: (Array.isArray(raw.references) ? raw.references : []).map((r) => ({ tag: tagOk(r?.tag), viewFrom: coord(r?.viewFrom), viewLookAt: pick(r?.viewLookAt, BEARINGS, null), confidence: num(r?.confidence) })).filter((r) => r.tag),
     sources: sources.map(({ coordKey, cls, ...s }) => ({ ...s, sourceClass: cls })),
     groups,
-    uncertainties: (Array.isArray(raw.uncertainties) ? raw.uncertainties : []).map((u) => str(u, 160)).filter(Boolean).slice(0, 12),
+    uncertainties: [...(Array.isArray(raw.uncertainties) ? raw.uncertainties : []).map((u) => str(u, 160)).filter(Boolean).slice(0, 12), ...dupNotes],
   };
   portrait.fingerprint = portraitFingerprint(portrait);
   return portrait;

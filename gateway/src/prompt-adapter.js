@@ -257,7 +257,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
 
   async function crewAdapt({ user, body, typed, memo, modelName, ctx, ctx0, tags, images, imagesNote, dirOk }) {
     const t0 = Date.now();
-    const deadline = t0 + 270_000;
+    const deadline = t0 + 330_000; // step 2 adds the portrait pass (9.12 dry run: up to 261 s)
     const timings = {};
     const nodeQueue = {};
     const mark = (k, a) => { timings[k] = { start: a - t0, end: Date.now() - t0, queue: nodeQueue[k] || 0 }; };

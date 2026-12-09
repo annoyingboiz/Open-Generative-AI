@@ -54,7 +54,8 @@ test('evidence rules: author needs an exact quote; a reference state needs a sig
   const sky = p.sources.find((s) => s.kind === 'sky');
   assert.deepEqual([sky.state, sky.stateAuthority, sky.renderPolicy, sky.objectId, sky.seenIn.length], ['uncertain', 'inferred-uncertain', 'result-only', null, 0]);
   const dup = PORTRAIT(); dup.sources.push({ ...dup.sources[0], localId: 'lampx' });
-  assert.throws(() => norm(dup), /same identity|duplicate/);
+  assert.equal(norm(dup).sources.length, 2, 'a repeated record of the same source is kept once');
+  assert.ok(norm(dup).uncertainties.some((u) => /kept once/.test(u)));
   const dang = PORTRAIT(); dang.sources[0].objectLocalId = 'nope';
   assert.throws(() => norm(dang), /unknown object/);
 });

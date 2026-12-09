@@ -289,7 +289,9 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
   if (loose.length) throw new ShotMapError(`portrait: sources without their object: ${loose.slice(0, 4).map((x) => `${x.localId} (${x.kind})`).join(', ')} — give each its objectLocalId (the lamp, window, screen… object)`);
   // A known fixture stays bound to a source that is on or off (Codex x145): a visible lamp whose state is unknown is not
   // turned into an unrelated inferred light.
-  const unlit = objects.filter((o) => o.kind === 'light-fixture' && o.evidence !== 'inferred' && !sources.some((x) => x.objectId === o.id && x.renderPolicy !== 'result-only'));
+  // A fixture seen in a picture has a state the picture shows; a fixture only the author names may have a source whose
+  // state stays uncertain (dry run 9.12, U1: "under the yellow street lamps" with no picture).
+  const unlit = objects.filter((o) => o.kind === 'light-fixture' && (o.evidence === 'reference' ? !sources.some((x) => x.objectId === o.id && x.renderPolicy !== 'result-only') : o.evidence === 'author' && !sources.some((x) => x.objectLocalId === o.localId)));
   if (unlit.length) throw new ShotMapError(`portrait: light-fixture objects without a source that is on or off: ${unlit.slice(0, 4).map((o) => `${o.localId} (${o.name})`).join(', ')} — give each its source, "on" or "off" as the author or the picture shows it`);
   // The same physical source twice (same kind, fixture and sighting) is a duplicate, not two sources.
   const physical = new Set();

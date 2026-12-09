@@ -241,7 +241,7 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
       anchor: ps.anchor ? { relation: ps.anchor.relation, objectId: ps.anchor.objectId || null, words: ps.anchor.words } : null,
       placePosition: { basisId: 'place:b1', coord: ps.sceneCoord || null, coordMode: ps.coordMode },
       visibleInReference: (ps.seenIn || []).map((v) => ({ ...v, observationId: obsOf(v) })),
-      physical: { colour: ps.colour || null, hardness: ps.hardness || null, size: ps.size || null, spread: null },
+      physical: { colour: ps.colour || null, hardness: null, size: ps.size || null, spread: null, family: ps.family || null, apertureSize: ps.apertureSize || null, atlas: 'light-atlas/1' },
       renderPolicy: ps.renderPolicy,
       cut: ps.cut || null, shots: { 'shot:1': { visible: sh ? sh.visible : null, disposition: sh?.disposition || null, visibilityConfidence: sh ? 0.9 : null, visibilityBasis: sh?.visibilityBasis || null, frameRegion: sh?.frameRegion || null, depth: sh?.depthRelation || null, visibleAppearance: null, contributionIds: [], noReachReason: coverage[ps.id] ?? null } },
       provenance: identity,
@@ -428,7 +428,7 @@ export function validateContract(c, { portrait = null } = {}) {
   }
   if (step2) for (const k of c.lightInventory?.contributions || []) for (const r of k.results || []) if (r.targetEntityId && !objIds.has(r.targetEntityId)) hard.push(`${k.id}: target ${r.targetEntityId} is not a thing of the scene`);
   if (portrait) {
-    const full = (x) => JSON.stringify([x.id, x.placePosition?.coord ?? x.sceneCoord ?? null, x.placePosition?.coordMode ?? x.coordMode ?? null, x.physical ? [x.physical.colour, x.physical.hardness, x.physical.size] : [x.colour ?? null, x.hardness ?? null, x.size ?? null], x.renderPolicy, (x.visibleInReference || x.seenIn || []).map((v) => [v.tag, v.refBox, v.observedState])]);
+    const full = (x) => JSON.stringify([x.id, x.placePosition?.coord ?? x.sceneCoord ?? null, x.placePosition?.coordMode ?? x.coordMode ?? null, x.physical ? [x.physical.colour, x.physical.hardness, x.physical.size, x.physical.family ?? null, x.physical.apertureSize ?? null] : [x.colour ?? null, x.hardness ?? null, x.size ?? null, x.family ?? null, x.apertureSize ?? null], x.renderPolicy, (x.visibleInReference || x.seenIn || []).map((v) => [v.tag, v.refBox, v.observedState])]);
     const a = portrait.sources.map(full).sort(); const b = (c.lightInventory?.sources || []).map(full).sort();
     if (JSON.stringify(a) !== JSON.stringify(b)) hard.push('lightInventory: the physical sources differ from the scene portrait');
   }

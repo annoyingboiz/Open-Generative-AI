@@ -3,7 +3,7 @@
 //   → C1 DP+gaffer, C2 design, C3 atmosphere, C4 colour (in parallel, one shared brief) → this file merges them
 //   under author > continuity > observation > department → resolveShot (shot-map.js) → writer → validator.
 // Nothing here reaches the video model directly: the writer view does, and the validator checks the prompt.
-import { pathsOf, pressureOf } from './astra-light.js';
+import { pathsOf, pressureOf, accumulate } from './astra-light.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -181,7 +181,7 @@ function sourceExtra(m, portrait, sourceShots, subjectCoord = null) {
     ...(p ? { anchor: p.anchor ? { relation: p.anchor.relation, objectId: p.anchor.objectId, words: p.anchor.words } : null, groupId: p.groupId, stateAuthority: p.stateAuthority, state: p.excludedByAuthor ? 'off' : p.state, renderPolicy: p.renderPolicy, ...(p.excludedByAuthor ? { authorExcluded: p.noReachReason } : {}) } : {}),
     // How its light reaches the subject (stage B): the paths of its emitting parts with their edge class, computed from
     // its family and the distances — the light department writes hardness only from these.
-    ...(p ? { family: p.family || 'unknown', lightPaths: pathsOf(p, { subjectCoord }).map((x) => ({ part: x.part, edge: x.edge, lightsTargets: x.lightsTargets, ...(x.weak ? { weak: true } : {}) })) } : {}),
+    ...(p ? { family: p.family || 'unknown', lightPaths: pathsOf(p, { subjectCoord, portrait }).map((x) => ({ part: x.part, edge: x.edge, lightsTargets: x.lightsTargets, ...(x.weak ? { weak: true } : {}) })) } : {}),
     ...(shot ? { shot: { visible: shot.visible, disposition: shot.disposition, frameRegion: shot.frameRegion } } : {}),
   };
 }
@@ -506,13 +506,13 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
   for (const t of map.check.lightPlan || []) if (!text.includes(t)) { hard.push('a light-plan sentence is not written word for word'); break; }
   // Stage B step 7: no sentence of the prompt may lift the protected background (brighter, more visible, more readable).
   if (map.check.protectedBackground) {
-    const mine = new Set(map.check.lightPlan || []);
-    for (const s of text.split(/(?<=[.!?])\s+|\n+/)) {
-      const t = s.trim();
-      if (!t || [...mine].some((m) => m.includes(t) || t.includes(m)) || (map.check.focusSentence && map.check.focusSentence.includes(t.replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, '')))) continue;
-      const hits = pressureOf(t.replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, ''), map.check.protectedBackground.names || []).filter((h) => h.kind !== 'light-material');
-      if (hits.length) { hard.push(`a sentence lifts the protected background (${hits.map((h) => h.kind).join(', ')}): "${t.slice(0, 120)}"`); break; }
-    }
+    // Only the exact bytes of the protected sentences and the focus sentence are skipped (Codex x160: a clause glued to
+    // a protected sentence is still read); dialogue {…} and on-screen text 【…】 are the author's words.
+    let rest = text.replace(/\{[^}]*\}/g, ' ').replace(/【[^】]*】/g, ' ');
+    for (const m of [...(map.check.lightPlan || []), map.check.focusSentence].filter(Boolean)) rest = rest.split(m).join(' ¦ ');
+    const sentences = rest.split(/(?<=[.!?])\s+|\n+|¦/).map((x) => x.trim().replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, '')).filter((x) => /\p{L}{3}/u.test(x));
+    const acc = accumulate(sentences.map((t) => ({ owner: 'E', field: 'prompt', text: t })), [{ id: 'claim:bg-below-face', backgroundNames: map.check.protectedBackground.names || [] }]);
+    if (acc.verdict === 'reject') hard.push(`a sentence lifts the protected background (${[...new Set(acc.pressures.flatMap((p) => p.hits.map((h) => h.kind)))].join(', ')}): "${acc.pressures[0].text.slice(0, 120)}"`);
   }
   const asPic = /\bas (?:in|on|seen in) the (?:[\p{L}]+ ){0,2}(?:picture|image|reference|photo)(?! (?:frame|booth|album))\b/iu;
   if (asPic.test(prose) && !asPic.test(author)) hard.push('"as in the picture" rebuilds the place picture');

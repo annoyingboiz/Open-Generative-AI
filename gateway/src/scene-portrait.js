@@ -508,7 +508,7 @@ export function checkCoverage(rawPlan, plan, portrait) {
   for (const c of Array.isArray(rawPlan?.contributions) ? rawPlan.contributions : []) {
     if (c?.emitterId && uncertain.has(String(c.emitterId))) problems.push(`${c.emitterId} is uncertain (result-only): it may only motivate an added light (motivationEmitterId of a creative-unseen contribution), never be its emitter`);
     // An inferred sky gives only weak light: soft, never the key (Denis 9.12, Codex x138).
-    if (c?.emitterId && sky.has(String(c.emitterId)) && (c.hardness !== 'soft' || !['fill', 'ambient', 'background'].includes(c.role) || Number(c.relativeStrength) > 0.35)) problems.push(`${c.emitterId} is an inferred sky: only weak light (hardness soft, role fill/ambient/background, relativeStrength ≤ 0.35)`);
+    if (c?.emitterId && sky.has(String(c.emitterId)) && (!['fill', 'ambient', 'background'].includes(c.role) || Number(c.relativeStrength) > 0.35)) problems.push(`${c.emitterId} is an inferred sky: only weak light (role fill/ambient/background, relativeStrength ≤ 0.35)`);
   }
   const kept = new Set(portrait.exclusive?.sourceIds || []);
   for (const s of portrait.sources) {

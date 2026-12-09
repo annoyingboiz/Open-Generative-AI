@@ -24,7 +24,12 @@ test('paths: a shaded lamp is two paths — its shade glows (lights nothing), it
   assert.equal(bulb[0].edge, 'crisp');
   const win = pathsOf({ id: 'light:w', family: 'unfilled-opening', apertureSize: 'area', sceneCoord: { bearing: 'axis-right', radius: 'mid', elevation: 'level' } });
   assert.equal(win[0].edge, 'broad');
-  assert.equal(pathsOf({ id: 'light:s', family: 'extended-sky-vault', coordMode: 'incoming-direction' })[0].edge, 'shadowless');
+  assert.equal(pathsOf({ id: 'light:s', family: 'extended-sky-vault', coordMode: 'incoming-direction' })[0].edge, 'broad', 'a sky has a direction: broad, never even');
+  assert.equal(pathsOf({ id: 'light:n', family: 'compact-bare-emitter' })[0].edge, 'unresolved', 'no place known → no guessed distance');
+  const viaObject = pathsOf({ id: 'light:o', family: 'compact-bare-emitter', objectId: 'object:x' }, { portrait: { objects: [{ id: 'object:x', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } }] } });
+  assert.equal(viaObject[0].edge, 'crisp', 'the fixture object gives the place');
+  assert.equal(pathsOf({ id: 'light:c', family: 'shielded-downward-emitter', apertureSize: 'extended', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } })[1].edge, 'unresolved', 'evidence contradicting the family prior is unresolved');
+  assert.equal(pathsOf({ id: 'light:t', family: 'linear-tube-emitter', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } })[0].edge, 'unresolved', 'a line whose axes disagree is unresolved');
   assert.equal(pathsOf({ id: 'light:u', family: 'no-such' })[0].edge, 'unresolved', 'an unknown family is unresolved, never guessed');
   assert.equal(edgeOf([0.8, 1.2]), 'unresolved', 'an interval across a class boundary is unresolved');
 });
@@ -92,4 +97,13 @@ test('background names count by their head noun: "readable above the rim" is not
   assert.equal(pressureOf('Faint reflected warmth keeps the shaded cheek readable above the rim.', names).length, 0);
   assert.equal(pressureOf('A faint warm wash reveals the underside of her chin.', names).length, 0);
   assert.ok(pressureOf('Shelf edges remain faintly visible.', names).length);
+});
+
+test('material cues are enforced within the budget: one stays, the rest go', () => {
+  const claims = protectedClaims({ background: 'B.', grade: 'G.' }, { backgroundNames: ['the café'] });
+  const st = [{ owner: 'C4', field: 'palette', text: 'cream', target: 'background' }, { owner: 'C4', field: 'palette', text: 'pale ivory', target: 'background' }];
+  const wv = { colour: { palette: ['cream', 'pale ivory', 'brown'] } };
+  const removed = enforceBackground(wv, accumulate(st, claims));
+  assert.deepEqual(wv.colour.palette, ['cream', 'brown']);
+  assert.equal(removed.length, 1);
 });

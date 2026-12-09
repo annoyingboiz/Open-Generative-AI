@@ -533,8 +533,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         c1 = again.value;
         timings.C1retry = { start: r0 - t0, end: Date.now() - t0 };
         ({ merged, plan, map } = await runD());
-        // The trace keeps the plan that was accepted, not only the first one (Codex x158).
-        addPass(trace, 'C1:output', { status: 'ok (after the lost-source correction)', output: c1, note: 'replaces the first C1 output' });
+        // The trace keeps the corrected plan with its verdict (Codex x158, x160).
+        addPass(trace, 'C1:output', { status: lostSources(c1, map).length ? 'invalid (the correction still lost a source)' : 'ok (accepted after the lost-source correction; supersedes the first C1 output)', output: c1 });
         if (lostSources(c1, map).length) { departments.C1 = { state: 'invalid', reason: 'a source lost all its results when the shot was placed' }; fail(`the light plan lost every result of ${lostSources(c1, map).map((p) => p.kind).join(', ')} when the shot was placed`); }
       }
     } catch (error) {
@@ -552,7 +552,11 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       book.removed = enforceBackground(map.writerView, book.pressure);
       if (book.claims.some((c) => c.id === 'claim:bg-below-face')) map.check.protectedBackground = { names: [...backgroundNames, ...(map.sceneMap?.environment?.placeType ? [map.sceneMap.environment.placeType] : [])] };
       addPass(trace, 'L:light-book', { output: book });
-    } catch (error) { addPass(trace, 'L:light-book', { status: 'error', note: clean(error.message, 200) }); }
+    } catch (error) {
+      addPass(trace, 'L:light-book', { status: 'error', note: clean(error.message, 200) });
+      // A protected plan without its light book would lose its protection: fail closed (Codex x160).
+      if (map.writerView.lightPlan) { departments.D = { state: 'failed', reason: 'the light book could not be built' }; fail(`resolving the shot: the light book could not be built (${clean(error.message, 120)})`); }
+    }
     addPass(trace, 'D:output', { output: { c1Final: c1, writerView: map.writerView, retainedContributions: map.retainedContributions, sourceShots: map.sourceShots, warnings: map.warnings, lightScheme: map.lightScheme || null } });
 
     // E — writer, F — checks; hard problems are never returned.

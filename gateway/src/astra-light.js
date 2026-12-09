@@ -31,15 +31,22 @@ export const OWNERS = {
 
 // ── Geometry ─────────────────────────────────────────────────────────────────────────────────────────────────────
 const ELEV_M = { below: -0.6, low: -0.2, level: 0, high: 1.0, overhead: 1.4, sky: 1000 };
-// Distance interval (metres) from a source to the subject: coarse positions are ±50 %.
-export function distanceToSubject(source, subjectCoord) {
-  if (source.coordMode === 'incoming-direction') return [1000, 1e9];
+// Where a source is: its own coordinate, else its fixture object's, else the object it is anchored to (P1 allows all
+// three — Codex x160). Unknown → null (never a guessed distance).
+export function sourceCoordOf(source, portrait = null) {
+  if (source?.sceneCoord?.bearing) return source.sceneCoord;
+  const obj = (id) => (portrait?.objects || []).find((o) => o.id === id);
+  return obj(source?.objectId)?.sceneCoord?.bearing ? obj(source.objectId).sceneCoord : obj(source?.anchor?.objectId)?.sceneCoord?.bearing ? obj(source.anchor.objectId).sceneCoord : null;
+}
+// Distance (metres) from a source to the subject: the central estimate d and its ±50 % band; null when unknown.
+export function distanceToSubject(source, subjectCoord, coord = source?.sceneCoord) {
+  if (source.coordMode === 'incoming-direction') return { d: 1e6, band: [1e3, 1e9] };
+  if (!coord?.bearing) return null;
   const sp = subjectCoord?.bearing ? scenePos(subjectCoord) : [0, 0];
-  const q = scenePos(source.sceneCoord || {});
-  const dz = ELEV_M[source.sceneCoord?.elevation || 'level'] ?? 0;
-  const d = Math.hypot(q[0] - sp[0], q[1] - sp[1], Math.min(dz, 50));
-  const base = Math.max(0.4, d || (source.sceneCoord?.radius === 'contact' ? 0.4 : 1.2));
-  return [base * 0.5, base * 1.5];
+  const q = scenePos(coord);
+  const dz = (ELEV_M[coord.elevation || 'level'] ?? 0) - (ELEV_M[subjectCoord?.elevation || 'level'] ?? 0);
+  const d = Math.max(0.4, Math.hypot(q[0] - sp[0], q[1] - sp[1], Math.min(dz, 50)));
+  return { d, band: [d * 0.5, d * 1.5] };
 }
 const deg = (rad) => (rad * 180) / Math.PI;
 const angular = (D, r) => deg(2 * Math.atan(D / (2 * r)));
@@ -55,33 +62,39 @@ export function edgeOf([lo, hi]) {
 export const APERTURE_M = { point: [0.001, 0.03], small: [0.03, 0.15], area: [0.15, 1], extended: [1, 5] };
 // Central estimate (geometric means of size and distance) with a ×1.5 band: a band that crosses a class boundary is
 // unresolved. Coarse positions make wider intervals meaningless (they would leave every path unresolved).
-export function edgeOfSize([dLo, dHi], [rLo, rHi]) {
-  const a = angular(Math.sqrt(dLo * dHi), Math.sqrt(rLo * rHi));
+export function edgeOfSize([dLo, dHi], d) {
+  const a = angular(Math.sqrt(dLo * dHi), d);
   return { edge: edgeOf([a / 1.5, a * 1.5]), angleDeg: Math.round(a * 100) / 100 };
 }
 
 // Paths of one portrait source: one per emitting part of its family; the shade's own glow is seen, it lights nothing.
-export function pathsOf(source, { subjectCoord = null } = {}) {
+export function pathsOf(source, { subjectCoord = null, portrait = null } = {}) {
   const fam = ATLAS.families[source.family] ? source.family : 'unknown';
   const F = ATLAS.families[fam];
-  const [rLo, rHi] = distanceToSubject(source, subjectCoord);
+  const dist = distanceToSubject(source, subjectCoord, sourceCoordOf(source, portrait));
+  const [rLo, rHi] = dist ? dist.band : [null, null];
   return F.parts.map((part) => {
     let edge = 'unresolved';
     let angleDeg = null;
-    if (part.distribution === 'environment') edge = 'shadowless';
+    // A sky has a direction (its open side): broad, never "even" (an even face is the failure the atlas warns about).
+    if (part.distribution === 'environment') edge = 'broad';
     else if (part.angularDeg) edge = edgeOf(part.angularDeg);
-    else if (part.sizeM) {
-      // A line is soft along, defined across: its width decides the edge. The portrait's observed size of the part that
-      // throws the light narrows the family's prior (never widens it).
-      const prior = part.lineWidthM || part.sizeM;
+    else if (part.sizeM && dist) {
+      // The portrait's observed size of the part that throws the light narrows the family's prior; evidence that
+      // contradicts the prior (no overlap) leaves the edge unresolved.
       const obs = !part.lineWidthM && !part.visibleOnly && APERTURE_M[source.apertureSize];
-      const D = obs ? [Math.max(prior[0], obs[0]), Math.min(prior[1], obs[1])] : prior;
-      ({ edge, angleDeg } = edgeOfSize(D[0] <= D[1] ? D : prior, [rLo, rHi]));
+      const D = obs ? [Math.max(part.sizeM[0], obs[0]), Math.min(part.sizeM[1], obs[1])] : part.sizeM;
+      if (D[0] > D[1]) edge = 'unresolved';
+      else if (part.lineWidthM) {
+        // A line is defined across and soft along: one edge only when both axes agree, else unresolved.
+        const across = edgeOfSize(part.lineWidthM, dist.d); const along = edgeOfSize(part.sizeM, dist.d);
+        edge = across.edge === along.edge ? across.edge : 'unresolved'; angleDeg = across.angleDeg;
+      } else ({ edge, angleDeg } = edgeOfSize(D, dist.d));
     }
     return {
       id: `path:${source.id}:${part.part}`, sourceId: source.id, family: fam, part: part.part, edge, angleDeg,
       throw: part.throw || 'unknown', lightsTargets: !part.visibleOnly, weak: Boolean(part.weak), secondary: Boolean(part.secondary),
-      distanceM: [Math.round(rLo * 10) / 10, Math.round(rHi * 10) / 10],
+      distanceM: rLo == null ? null : [Math.round(rLo * 10) / 10, Math.round(rHi * 10) / 10],
     };
   });
 }
@@ -96,7 +109,7 @@ export function contributionEdge(c, portrait, { subjectCoord = null } = {}) {
   const sid = c.kind === 'creative-unseen' ? c.motivationEmitterId : c.emitterId;
   const src = (portrait?.sources || []).find((s) => s.id === sid);
   if (!src) return 'unresolved';
-  const lit = pathsOf(src, { subjectCoord }).filter((p) => p.lightsTargets);
+  const lit = pathsOf(src, { subjectCoord, portrait }).filter((p) => p.lightsTargets);
   const edges = [...new Set(lit.map((p) => p.edge))];
   return edges.length === 1 ? edges[0] : 'unresolved';
 }
@@ -118,9 +131,9 @@ export function protectedClaims(lightPlan, { backgroundNames = [] } = {}) {
 // Statements that push a protected background up (brighter or more readable). Weights are renderer-response data from
 // Gate 1 (Codex x153 §4.6), not physics; the limit is what one protected background tolerates.
 export const PRESSURE = [
-  { kind: 'detail-legibility', weight: 3, re: /\b(?:legible|readable|readability|crisp detail|in detail|clearly visible|clear detail)\b/i },
-  { kind: 'faint-visibility', weight: 2, re: /\b(?:(?:faintly|softly|dimly|still|partly|partially) (?:visible|readable|seen|lit)|remain(?:s)? (?:faintly |softly )?visible|stay(?:s)? visible|keep(?:s)? (?:their |its )?(?:shape|detail|outline)s?|outlines? (?:stay|remain|show)|edges? (?:remain|stay|show|catch))\b/i },
-  { kind: 'lift', weight: 2, re: /\b(?:lift(?:s|ed)?|brighten(?:s|ed)?|illuminat(?:es|ed)|reveal(?:s|ed)?|lit up|washes?|fills? (?:the )?(?:room|background|shelves|wall))\b/i },
+  { kind: 'detail-legibility', weight: 3, re: /\b(?:legible|readable|readability|discernible|crisp detail|in detail|clearly visible|clear detail)\b/i },
+  { kind: 'faint-visibility', weight: 2, re: /\b(?:visible, (?:though|but|if) (?:faint|dim)|(?:faintly|softly|dimly|still|partly|partially) (?:visible|readable|seen|lit)|remain(?:s)? (?:faintly |softly )?visible|stay(?:s)? visible|keep(?:s)? (?:their |its )?(?:shape|detail|outline)s?|outlines? (?:stay|remain|show)|edges? (?:remain|stay|show|catch))\b/i },
+  { kind: 'lift', weight: 2, re: /\b(?:lift(?:s|ed|ing)?|brighten(?:s|ed|ing)?|illuminat(?:es|ed|ing)|reveal(?:s|ed|ing)?|lit up|washes?|fills? (?:the )?(?:room|background|shelves|wall))\b/i },
   { kind: 'light-material', weight: 1, re: /\b(?:cream|white|pale|ivory|beige|plaster|light[- ](?:wood|wall|walls|stone))\b/i },
   { kind: 'uncontrolled-soft-spill', weight: 1, re: /\b(?:soft (?:key|fill|wash|spill)|even(?:ly)? (?:lit|light)|wrap(?:s|ping)? (?:around )?the (?:room|background))\b/i },
 ];
@@ -174,7 +187,7 @@ export function accumulate(statements, claims, { limit = 1 } = {}) {
 export function buildLightBook({ portrait = null, analysis = null, lightPlan = null, statements = [], backgroundNames = [] } = {}) {
   const subject = analysis?.scene?.entities?.find((e) => e.id === analysis?.shot?.camera?.lookAtEntityId) || analysis?.scene?.entities?.find((e) => e.kind === 'person') || null;
   const sources = (portrait?.sources || []).filter((s) => s.state !== 'off');
-  const paths = sources.flatMap((s) => pathsOf(s, { subjectCoord: subject?.sceneCoord || null }));
+  const paths = sources.flatMap((s) => pathsOf(s, { subjectCoord: subject?.sceneCoord || null, portrait }));
   const claims = protectedClaims(lightPlan, { backgroundNames });
   const pressure = accumulate(statements, claims);
   return { schema: LIGHT_SCHEMA, atlas: ATLAS.version, owners: OWNERS, paths, claims, pressure, backgroundNames };
@@ -209,7 +222,14 @@ export function statementsOf({ analysis = null, director = null, c1 = null, c3 =
 export function enforceBackground(writerView, pressure) {
   const removed = [];
   if (!pressure || pressure.verdict === 'no protected background') return removed;
+  // Everything with legibility, visibility or lift goes; light-material cues stay only within the budget (the first
+  // one point), the rest go too (Codex x160: the budget is enforced, not only recorded).
   const bad = new Set(pressure.pressures.filter((p) => p.hits.some((h) => h.kind !== 'light-material')).map((p) => p.text));
+  let budget = pressure.limit ?? 1;
+  for (const p of pressure.pressures.filter((q) => q.hits.every((h) => h.kind === 'light-material' || h.kind === 'uncontrolled-soft-spill'))) {
+    if (budget >= p.weight) budget -= p.weight; else bad.add(p.text);
+  }
+  if (writerView.colour?.palette) writerView.colour.palette = writerView.colour.palette.filter((w) => (bad.has(w) ? (removed.push({ where: 'colour palette', text: w, why: 'light material beyond the background budget' }), false) : true));
   if (!bad.size) return removed;
   const take = (where, text) => { removed.push({ where, text, why: 'pushes the protected background brighter or more readable' }); };
   for (const l of writerView.lightingResults || []) l.results = (l.results || []).filter((r) => (bad.has(r) ? (take('light result', r), false) : true));

@@ -395,3 +395,15 @@ test('x136: a director that leaves out a light-source object of the portrait is 
   assert.equal(dir.length, 2);
   assert.match(dir[1].prompt, /shot\.entities needs a record for every light-source object/);
 });
+
+test('x137: a source whose every result is dropped when the shot is placed sends the light department back once; still lost → invalid C1', async () => {
+  const lost = () => { const c = C1(); c.contributions = c.contributions.map((k) => (k.emitterId === 'lamp' ? { ...k, targetResults: [{ entityId: 'nobody', effect: 'Warm light on nothing.' }] } : k)); return c; };
+  let llm = crewLlm(ANSWERS({ 'crew-light': [lost(), C1()] }));
+  const r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY());
+  assert.equal(r.shotMap.status, 'resolved');
+  const lc = llm.calls.filter((c) => c.purpose === 'crew-light');
+  assert.equal(lc.length, 2);
+  assert.match(lc[1].prompt, /LOST ALL RESULTS OF/);
+  llm = crewLlm(ANSWERS({ 'crew-light': lost() }));
+  await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, BODY()), (e) => e instanceof AdaptError && e.details.shotMap.departments.C1.state === 'invalid');
+});

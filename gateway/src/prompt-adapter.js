@@ -389,7 +389,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       if (JSON.stringify(analysis.scene.emitters) !== before) portraitWarnings.push({ id: 'portrait-wins', note: 'The previous shot tried to change a light source of this shot; the portrait was kept.' });
       analysis.scene.emitters = JSON.parse(before);
     }
-    const sourcesMatch = () => { const a = new Map(analysis.scene.emitters.map((m) => [m.id, m])); return portrait.sources.length === a.size && portrait.sources.every((p) => { const m = a.get(p.id); return m && (p.state === 'off') === (m.state === 'off') && (m.entityId || null) === (p.renderPolicy === 'result-only' ? null : p.objectId || null); }); };
+    const sourcesMatch = () => { const a = new Map(analysis.scene.emitters.map((m) => [m.id, m])); return portrait.sources.length === a.size && portrait.sources.every((p) => { const m = a.get(p.id); return m && (p.state === 'off' || Boolean(p.excludedByAuthor)) === (m.state === 'off') && (m.entityId || null) === (p.renderPolicy === 'result-only' ? null : p.objectId || null); }); };
     if (!sourcesMatch()) { departments.B = { state: 'invalid', reason: 'the scene sources differ from the portrait' }; fail('the scene sources differ from the portrait'); }
     const director = normalizeDirector(raw, analysis, { surveys, crewHits });
     if (director.blocking.subjectSpotEntityId) analysis.shot.supportEntityId = director.blocking.subjectSpotEntityId;
@@ -411,8 +411,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const dept = async (node, fn) => { const a = Date.now(); try { const v = await fn(); mark(node, a); departments[node] = v ? { state: 'ok' } : { state: 'invalid', reason: 'empty answer' }; return v; } catch (error) { mark(node, a); timings[node].failed = clean(error.message, 120); departments[node] = { state: stateOf(error), reason: clean(error.message, 160) }; log?.warn?.(`crew ${node}: ${error.message}`); return null; } };
     const directorText = dirOk ? directorLayer(dirOk, [typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n')) : '';
     // Light, air and colour only (Denis 7.12: no set dressing — nothing is added to the author's scene).
-    const [c1, c3, c4] = await Promise.all([
-      dept('C1', async () => (await twice('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure']), 'crew-light', (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); pl.sourceCoverage = checkCoverage(j, pl, portrait); pl.contributions = pl.contributions.slice(0, 16); return { ...pl, audit }; }, [], 6000)).value),
+    const c1Norm = (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); pl.sourceCoverage = checkCoverage(j, pl, portrait); pl.contributions = pl.contributions.slice(0, 16); return { ...pl, audit }; };
+    const c1Run = (extra = '') => twice('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', c1Norm, [], 6000);
+    let [c1, c3, c4] = await Promise.all([
+      dept('C1', async () => (await c1Run()).value),
       dept('C3', async () => (await twice('C3', atmosPrompt(), briefMsg(['grammar']), 'crew-atmosphere', normalizeAtmos, [], 3000)).value),
       dept('C4', async () => (await twice('C4', colourPrompt(), briefMsg(['colourLens']), 'crew-colour', normalizeColour, [], 3000)).value),
     ]);
@@ -437,7 +439,22 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       return { merged, plan, map };
     };
     let merged; let plan; let map;
-    try { ({ merged, plan, map } = await runD()); } catch (error) {
+    // A source that is on lost every result while the shot was placed (unknown target, invalid path, a result naming
+    // something out of frame) and the light plan gave no reason: the light department is asked once more with the
+    // reasons, then the shot is placed again; still lost → the light plan is invalid (Codex x137 blocker 3).
+    const lostSources = (pl, mp) => portrait.sources.filter((p) => p.state === 'on' && !p.excludedByAuthor && !pl?.sourceCoverage?.[p.id]
+      && (pl?.contributions || []).some((c) => c.emitterId === p.id) && !(mp?.retainedContributions || []).some((r) => r.emitterId === p.id));
+    try {
+      ({ merged, plan, map } = await runD());
+      const lost = lostSources(c1, map);
+      if (lost.length) {
+        const why = (map.warnings || []).map((w) => w.note).slice(0, 4).join(' ');
+        const again = await c1Run(`\n\nYOUR PREVIOUS PLAN LOST ALL RESULTS OF: ${lost.map((p) => `${p.id} (${p.kind})`).join(', ')}. Why: ${why || 'its targets or paths are not in this shot'}. Give each of them a contribution whose targets and path are things of this shot, or a specific noReachReason.`).catch((error) => { departments.C1 = { state: stateOf(error), reason: clean(error.message, 160) }; fail(`the light department: ${error.message}`); });
+        c1 = again.value;
+        ({ merged, plan, map } = await runD());
+        if (lostSources(c1, map).length) { departments.C1 = { state: 'invalid', reason: 'a source lost all its results when the shot was placed' }; fail(`the light plan lost every result of ${lostSources(c1, map).map((p) => p.kind).join(', ')} when the shot was placed`); }
+      }
+    } catch (error) {
       if (error instanceof AdaptError) throw error;
       departments.D = { state: 'failed', reason: clean(error.message, 160) };
       fail(`resolving the shot: ${error.message}`);

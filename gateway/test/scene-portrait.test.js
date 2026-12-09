@@ -109,8 +109,37 @@ test('x136: a free rename keeps ids; a picture state must match a sighting; an u
   const sky = p.sources.find((s) => s.kind === 'sky');
   assert.equal(sky.stateAuthority, 'inferred-uncertain');
   const cov = p.sources.map((s) => ({ emitterId: s.id, noReachReason: 'r' }));
-  assert.throws(() => checkCoverage({ contributions: [{ emitterId: sky.id }], sourceCoverage: cov }, { contributions: [{ emitterId: sky.id }] }, p), /may only motivate/);
+  // Denis 9.12: an uncertain sky may light weakly (never a fixture); an assumed lamp may only motivate.
+  assert.doesNotThrow(() => checkCoverage({ contributions: [{ emitterId: sky.id }], sourceCoverage: cov }, { contributions: [{ emitterId: sky.id }] }, p));
+  const lampInf = PORTRAIT(); lampInf.sources.push({ localId: 'l9', kind: 'desk lamp', coordMode: 'position', sceneCoord: { bearing: 'axis-right', radius: 'near', elevation: 'level' }, state: 'on', stateEvidence: 'inferred' });
+  const pl = norm(lampInf); const l9 = pl.sources.find((x) => x.kind === 'desk lamp');
+  assert.throws(() => checkCoverage({ contributions: [{ emitterId: l9.id }], sourceCoverage: pl.sources.map((x) => ({ emitterId: x.id, noReachReason: 'r' })) }, { contributions: [{ emitterId: l9.id }] }, pl), /may only motivate/);
   assert.equal(internalLeak('warm light from contribution:c1', null), 'contribution:c1');
   assert.equal(internalLeak('soft light: warm and low', null), null);
   assert.equal(internalLeak(`glow of ${a.sources[0].id}`, a), a.sources[0].id);
+});
+
+test('x137: "only light" keeps the named sources and keeps the others physically on but out of this shot; one display noun per group; common nouns get "the"', async () => {
+  const { portraitScene } = await import('../src/scene-portrait.js');
+  const typed = 'Evening café from @image2: the woman from @image1 sips her coffee. The pendant lamp is the only light.';
+  const raw = PORTRAIT();
+  assert.throws(() => normalizePortrait(raw, { typed, tags: TAGS }), /authorExclusive/);
+  raw.authorExclusive = { quote: 'The pendant lamp is the only light.', sourceLocalIds: ['lamp'] };
+  const p = normalizePortrait(raw, { typed, tags: TAGS });
+  const win = p.sources.find((x) => x.kind === 'window');
+  assert.equal(win.state, 'on', 'the window keeps its physical state');
+  assert.ok(win.excludedByAuthor && /only light/.test(win.noReachReason));
+  assert.equal(portraitScene(p).emitters.find((e) => e.id === win.id).state, 'off', 'but it does not light this shot');
+  assert.throws(() => checkCoverage({ contributions: [{ emitterId: win.id }], sourceCoverage: [] }, { contributions: [{ emitterId: win.id }] }, p), /kept out of this shot/);
+  // Display nouns.
+  const two = PORTRAIT();
+  two.objects.push({ localId: 'pendant2', kind: 'light-fixture', name: 'Ceiling Pendant', evidence: 'reference', refTag: '@image2', refBox: [0.85, 0.05, 0.95, 0.2] });
+  two.sources.push({ ...two.sources[0], localId: 'lamp2', kind: 'ceiling pendant', objectLocalId: 'pendant2', seenIn: [{ tag: '@image2', refBox: [0.85, 0.05, 0.95, 0.2], observedState: 'on' }] });
+  two.groups = [{ localId: 'g1', members: ['lamp', 'lamp2'] }];
+  const q = norm(two);
+  assert.equal(new Set(q.sources.filter((x) => x.sourceClass === 'fixture').map((x) => x.displayKind)).size, 1, 'one noun for the group');
+  assert.equal(q.objects.find((o) => o.localId === 'pendant2').name, 'the ceiling pendant');
+  // A repeat with another state is refused, a compatible one merged.
+  const bad = PORTRAIT(); bad.sources.push({ ...bad.sources[0], localId: 'lampx', state: 'off', seenIn: [{ ...bad.sources[0].seenIn[0], observedState: 'off' }] });
+  assert.throws(() => norm(bad), /different states/);
 });

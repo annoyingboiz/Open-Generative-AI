@@ -751,7 +751,8 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   for (const job of resolved.check.referenceJobs || []) if (!norm(text).includes(norm(job))) errors.push('the place reference sentence is not written word for word');
   if (resolved.check.perspective && !norm(text).includes(norm(resolved.check.perspective))) errors.push('the perspective sentence is not written word for word');
   const lr = resolved.check.lightResults;
-  if (lr.length && lr.filter(has).length < Math.ceil(lr.length / 2)) errors.push('the light results are mostly missing');
+  if (lr.length && !lr.some(has)) errors.push('no light result is written'); // hard (Codex x137: one A prompt had none)
+  else if (lr.length && lr.filter(has).length < Math.ceil(lr.length / 2)) errors.push('the light results are mostly missing');
   if (/\b\d+(?:[.,]\d+)?\s?(?:[:–-]\s?\d+(?:[.,]\d+)?\s?)?:\s?1\b/.test(text)) errors.push('a contrast ratio number');
   for (const f of resolved.check.facts) {
     if (f.verbatim && f.original && !text.includes(f.original)) { errors.push(`the author's words are not kept: "${f.original.slice(0, 60)}"`); continue; }

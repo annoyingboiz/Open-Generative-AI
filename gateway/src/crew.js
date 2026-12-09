@@ -177,7 +177,7 @@ function sourceExtra(m, portrait, sourceShots) {
   const shot = sourceShots?.[m.id];
   if (!p && !shot) return {};
   return {
-    ...(p ? { anchor: p.anchor ? { relation: p.anchor.relation, objectId: p.anchor.objectId, words: p.anchor.words } : null, groupId: p.groupId, stateAuthority: p.stateAuthority, state: p.state, renderPolicy: p.renderPolicy } : {}),
+    ...(p ? { anchor: p.anchor ? { relation: p.anchor.relation, objectId: p.anchor.objectId, words: p.anchor.words } : null, groupId: p.groupId, stateAuthority: p.stateAuthority, state: p.excludedByAuthor ? 'off' : p.state, renderPolicy: p.renderPolicy, ...(p.excludedByAuthor ? { authorExcluded: p.noReachReason } : {}) } : {}),
     ...(shot ? { shot: { visible: shot.visible, disposition: shot.disposition, frameRegion: shot.frameRegion } } : {}),
   };
 }
@@ -486,7 +486,9 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
   // Proven rules (proven-rules.md): the low-key sentences word for word; never "as in the picture" (it rebuilds the
   // place picture sharp, 12.56 C2).
   const flat = (t) => String(t || '').toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
-  for (const t of map.check.lightPlan || []) if (!flat(text).includes(flat(t))) soft.push('a light-plan sentence is not written word for word');
+  // Hard since step 2 (Codex x137): the protected 12.59 sentences are the tested low key; a paraphrase is rewritten once,
+  // then refused.
+  for (const t of map.check.lightPlan || []) if (!flat(text).includes(flat(t))) { hard.push('a light-plan sentence is not written word for word'); break; }
   const asPic = /\bas (?:in|on|seen in) the (?:[\p{L}]+ ){0,2}(?:picture|image|reference|photo)(?! (?:frame|booth|album))\b/iu;
   if (asPic.test(prose) && !asPic.test(author)) hard.push('"as in the picture" rebuilds the place picture');
   if (map.check.atmosphereMedium && !(MEDIUM_WORDS[map.check.atmosphereMedium] || [map.check.atmosphereMedium]).some(has)) soft.push(`the ${map.check.atmosphereMedium} is missing`);
@@ -496,7 +498,7 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
 }
 // Which of the shot map's own problems are hard (spec §1.1): the author's facts and tags, out-of-frame names,
 // equipment, numbers; the rest (length, counts) are soft.
-export const isHardProblem = (p) => /^place tag|as in the picture|equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
+export const isHardProblem = (p) => /^place tag|no light result is written|light-plan sentence|as in the picture|equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
 
 // The author's facts come from the director pass: a fact whose "original" words are not in what the author typed
 // (or a picture tag's label) is not the author's — a picture's text cannot make itself an author fact.

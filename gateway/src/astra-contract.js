@@ -260,12 +260,6 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
     const s = sources.find((x) => x.id === k.sourceId);
     if (s && k.retained) s.shots['shot:1'].contributionIds.push(k.id);
   }
-  // A source the light plan used whose results were all dropped while the shot was placed (out-of-frame names, invalid
-  // paths): recorded as such, not as an unexplained active source.
-  for (const src of sources) {
-    const sh = src.shots['shot:1'];
-    if (src.state === 'on' && !sh.contributionIds.length && !sh.noReachReason && contributions.some((k) => k.sourceId === src.id && !k.retained)) sh.noReachReason = 'its light results were dropped when the shot was placed (see the warnings)';
-  }
   const d = map?.debug || {};
   const reviewed = String(prompt ?? '');
   const lookFingerprint = sha256(JSON.stringify(look || null));

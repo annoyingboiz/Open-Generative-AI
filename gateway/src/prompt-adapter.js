@@ -648,6 +648,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       if (!shotMapApplies({ family: memo.id, kind, direction: dirOk, json, mode: ctx0.mode, text: typed })) {
         throw new AdaptError('Auto-direct does not support camera moves, focus pulls, several shots or this mode yet. Nothing was generated; turn Auto-direct off to send your own prompt.', 424, { shotMap: { status: 'failed', reason: 'unsupported by Astra yet (camera move, focus pull, several shots, JSON or mode)' } });
       }
+      // The portrait must see the attached pictures (Codex x144): a text model that cannot, or a model list that is
+      // not known yet, is a clear refusal — never a portrait from names only.
+      if (wanted.length && !images.length) throw new AdaptError(`Auto-direct needs a text model that sees pictures for the attached references (${imagesNote || 'the pictures were not sent'}). Nothing was generated; choose such a model or try again.`, 424, { shotMap: { status: 'failed', reason: 'the reference pictures could not be sent to the portrait' } });
       return crewAdapt({ user, body, typed, memo, modelName, ctx, ctx0, tags, images, imagesNote, dirOk });
     }
     let r = await ask();

@@ -184,3 +184,19 @@ test('x143: a known source has boxed sightings and a place', () => {
   const np = PORTRAIT(); const s0 = np.sources[1]; delete s0.sceneCoord; s0.anchor = null; s0.objectLocalId = null;
   assert.throws(() => norm(np), /has no place/);
 });
+
+test('x144: a generic noun names a source only when unambiguous (English and Russian); a light fixture needs its source; an empty coordinate is no place', () => {
+  const g1 = PORTRAIT(); g1.sources[0] = { ...g1.sources[0], state: 'off', stateEvidence: 'author', authorQuote: 'The lamp is off' };
+  assert.equal(norm(g1, `${TYPED} The lamp is off.`).sources.find((s) => s.kind === 'pendant lamp').state, 'off');
+  const g2 = PORTRAIT(); g2.sources[0] = { ...g2.sources[0], state: 'off', stateEvidence: 'author', authorQuote: 'Лампа выключена' };
+  assert.equal(norm(g2, `${TYPED} Лампа выключена.`).sources.find((s) => s.kind === 'pendant lamp').state, 'off');
+  // Two lamps and "the lamp": ambiguous.
+  const g3 = PORTRAIT(); g3.objects.push({ ...g3.objects[3], localId: 'pendant2', refBox: [0.5, 0.05, 0.6, 0.2] });
+  g3.sources.push({ ...g3.sources[0], localId: 'lamp2', objectLocalId: 'pendant2', seenIn: [{ tag: '@image2', refBox: [0.5, 0.05, 0.6, 0.2], observedState: 'on' }] });
+  g3.sources[0] = { ...g3.sources[0], state: 'off', stateEvidence: 'author', authorQuote: 'The lamp is off' };
+  assert.throws(() => norm(g3, `${TYPED} The lamp is off.`), /unambiguously/);
+  const f = PORTRAIT(); f.sources = f.sources.filter((s) => s.localId !== 'lamp');
+  assert.throws(() => norm(f), /light-fixture objects without a source record/);
+  const e = PORTRAIT(); const w = e.sources[1]; w.sceneCoord = {}; w.objectLocalId = null; w.anchor = null;
+  assert.throws(() => norm(e), /has no place/);
+});

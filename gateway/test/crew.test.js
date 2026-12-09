@@ -474,3 +474,10 @@ test('x142: a panel camera move is refused before any model call; the author\'s 
   const r2 = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY({ debug: true }));
   assert.equal(r2.shotMap.raw.analysis.scene.references.find((x) => x.tag === '@image2').role, 'place');
 });
+
+test('x144: attached references with a text model that cannot see pictures are refused before any call', async () => {
+  const llm = crewLlm(ANSWERS());
+  llm.quickList = async () => ({ default: 'chatgpt:test', models: [{ id: 'chatgpt:test', vision: false }] });
+  await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, BODY()), (e) => e instanceof AdaptError && e.status === 424 && /sees pictures/.test(e.message));
+  assert.equal(llm.calls.length, 0);
+});

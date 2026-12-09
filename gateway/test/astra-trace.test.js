@@ -202,3 +202,12 @@ test('E-213: the fixed "in the frame from the first frame to the last" sentence 
   assert.deepEqual(checkWriterMap(p, [{ sentence: t, ids: ['Y1'] }], reg).hard, []);
   assert.ok(checkWriterMap(p, [{ sentence: t, ids: ['Y2'] }], reg).hard.length, 'not for a layer that is not alive');
 });
+
+test('Codex x181: "behind her chair" is the backdrop; a preposition is never a content word', async () => {
+  const { claimRegistry, checkWriterMap } = await import('../src/astra-trace.js');
+  const reg = claimRegistry({ lightingResults: [{ direction: 'from behind the subject', results: ['A soft rim outlines her hair behind her chair.', 'Warm light behind her.'] }] });
+  const chk = (t, ids) => checkWriterMap(`Subject: x.\nStyle: ${t}`, [{ sentence: t, ids }], reg).hard;
+  assert.ok(chk('From behind the subject the lamp warms her chair.', ['L1', 'L1-1']).some((h) => /does not say/.test(h)), 'only the backdrop chair');
+  assert.deepEqual(chk('From behind the subject a soft rim outlines her hair.', ['L1', 'L1-1']), []);
+  assert.ok(chk('A cool blue lamp glows behind the sofa.', ['L1', 'L1-2']).some((h) => /does not say/.test(h)), '"behind" is not a shared word');
+});

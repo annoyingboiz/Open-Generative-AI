@@ -325,7 +325,7 @@ export function applyWriterMap(attribution, map, registry) {
 // by its sentence. Words match by their stem (five letters), and a light-result needs fewer shared stems when it is
 // short, so a faithful paraphrase passes (x163: no false refusal of synonyms). Hard problems.
 const LIGHT_IDS = /^(?:L\d+(?:-\d+)?|P\d|COL|AIR|EXPO|U\d+|SURF\d+|S-.+)$/;
-const STOP = /^(?:from|with|into|that|this|frame|direction|hardness|colour|color|results|medium|zones|physics|palette|contrast|skin|finish|null|their|there|which|while|about|under|over|than|then|very|more|less|stays?|keeps?|remains?)$/;
+const STOP = /^(?:from|with|into|onto|that|this|frame|direction|hardness|colour|color|results|medium|zones|physics|palette|contrast|skin|finish|null|their|there|which|while|about|under|over|than|then|very|more|less|stays?|keeps?|remains?|behind|against|beyond|past|above|below|across|toward|towards|beside|beneath|around|along|through|near)$/;
 const stem = (w) => w.slice(0, 5);
 const LIGHTISH = /\b(?:light|lit|lights|lighting|glow\w*|shad\w*|dark\w*|dim\w*|bright\w*|shin\w*|illumin\w*|candle\w*|lamp\w*|sun\w*|daylight|neon|haze|hazy|silhouett\w*|focus\w*|sharp\w*|blur\w*|soft\w*|black\w*|glare|reflect\w*|highlight\w*)\b/i;
 const STOP3 = /^(?:her|his|its|the|and|but|for|are|one|two|all|any|out|off|she|him|who|has|had|was|own|yet)$/;
@@ -392,7 +392,7 @@ export function checkWriterMap(prompt, map, registry) {
       // Only the plain backdrop words: "against / behind / beyond / past the X" (never "across her cheek").
       // The backdrop phrase is the preposition with a pronoun ("behind her"), or with a short noun phrase that ends the
       // clause ("against the dim shelves."), never the rest of the sentence (Codex x180: "behind her form warm bokeh").
-      const target = new Set([...stems(String(r.text).replace(/\b(?:against|behind|beyond|past)\s+(?:(?:her|him|them|it|me|us|you)\b|(?:(?:the|a|an|his|her|their|its)\s+)?(?:[\w'-]+\s+){0,2}[\w'-]+(?=\s*(?:[,;.]|$)))/gi, ' '), { content: true })]);
+      const target = new Set([...stems(String(r.text).replace(/\b(?:against|behind|beyond|past)\s+(?:(?:(?:the|a|an|his|her|their|its|my|your|our)\s+)?(?:[\w'-]+\s+)?[\w'-]+(?=\s*(?:[,;.]|$))|(?:her|him|them|it|me|us|you)(?=\s*(?:[,;.]|$)|\s+(?:and|while|as|but)\b))/gi, ' '), { content: true })]);
       const sharedTarget = [...target].filter((w) => b.has(w)).length;
       const withLight = Boolean(parent && m.ids.includes(parent) && DIR.test(sent) && sharedTarget >= 1);
       ok = (!a.size && !isResult) || ((shared >= need || withLight) && (!isResult || !content.size || (sharedContent >= 1 && (!target.size || sharedTarget >= 1)))) || (/^L\d+$/.test(id) && DIR.test(sent) && /\b(?:light|lit|glow|sun|daylight|lamp|candle|neon|illuminat)\w*/i.test(sent));

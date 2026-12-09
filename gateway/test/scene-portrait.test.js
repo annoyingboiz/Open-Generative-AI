@@ -78,11 +78,11 @@ test('checkCoverage: every source accounted once; on → a contribution or a rea
   const ok = checkCoverage({ contributions: [{ emitterId: lamp }], sourceCoverage: [{ emitterId: lamp }, { emitterId: win, noReachReason: 'outside the shot' }] }, { contributions: [{ emitterId: lamp }] }, p);
   assert.deepEqual(ok, { [lamp]: null, [win]: 'outside the shot' });
   assert.throws(() => checkCoverage({ contributions: [], sourceCoverage: [{ emitterId: lamp }, { emitterId: win }] }, { contributions: [] }, p), /give it a contribution or a specific noReachReason/);
-  assert.throws(() => checkCoverage({ contributions: [], sourceCoverage: [{ emitterId: lamp, noReachReason: 'x' }] }, { contributions: [] }, p), /missing/);
+  assert.throws(() => checkCoverage({ contributions: [], sourceCoverage: [{ emitterId: lamp, noReachReason: 'its light does not reach this shot' }] }, { contributions: [] }, p), /missing/);
   assert.throws(() => checkCoverage({ contributions: [{ emitterId: 'lamp' }], sourceCoverage: [] }, { contributions: [] }, p), /not a source id/);
   const off = PORTRAIT(); off.sources[0].state = 'off'; off.sources[0].seenIn[0].observedState = 'off';
   const po = norm(off);
-  assert.throws(() => checkCoverage({ contributions: [{ emitterId: po.sources[0].id }], sourceCoverage: po.sources.map((s) => ({ emitterId: s.id, noReachReason: 'r' })) }, { contributions: [{ emitterId: po.sources[0].id }] }, po), /is off but lights something/);
+  assert.throws(() => checkCoverage({ contributions: [{ emitterId: po.sources[0].id }], sourceCoverage: po.sources.map((s) => ({ emitterId: s.id, noReachReason: 'its light does not reach this shot' })) }, { contributions: [{ emitterId: po.sources[0].id }] }, po), /is off but lights something/);
 });
 
 test('internal tokens: durable ids and digit local keys, never ordinary words; topology ignores names', () => {
@@ -108,15 +108,15 @@ test('x136: a free rename keeps ids; a picture state must match a sighting; an u
   const p = norm(inf);
   const sky = p.sources.find((s) => s.kind === 'sky');
   assert.equal(sky.stateAuthority, 'inferred-uncertain');
-  const cov = p.sources.map((s) => ({ emitterId: s.id, noReachReason: 'r' }));
+  const cov = p.sources.map((s) => ({ emitterId: s.id, noReachReason: 'its light does not reach this shot' }));
   // Denis 9.12: an uncertain sky may light weakly (never a fixture); an assumed lamp may only motivate.
   const cov2 = cov.map((x) => (x.emitterId === sky.id ? { emitterId: sky.id, noReachReason: null } : x));
   assert.doesNotThrow(() => checkCoverage({ contributions: [{ emitterId: sky.id, hardness: 'soft', role: 'fill' }], sourceCoverage: cov2 }, { contributions: [{ emitterId: sky.id }] }, p));
-  assert.throws(() => checkCoverage({ contributions: [{ emitterId: sky.id, hardness: 'hard', role: 'key' }], sourceCoverage: cov2 }, { contributions: [{ emitterId: sky.id }] }, p), /only weak, soft light/);
+  assert.throws(() => checkCoverage({ contributions: [{ emitterId: sky.id, hardness: 'hard', role: 'key' }], sourceCoverage: cov2 }, { contributions: [{ emitterId: sky.id }] }, p), /only weak light/);
   assert.throws(() => checkCoverage({ contributions: [{ emitterId: sky.id }], sourceCoverage: cov }, { contributions: [{ emitterId: sky.id }] }, p), /not both/);
   const lampInf = PORTRAIT(); lampInf.sources.push({ localId: 'l9', kind: 'desk lamp', coordMode: 'position', sceneCoord: { bearing: 'axis-right', radius: 'near', elevation: 'level' }, state: 'on', stateEvidence: 'inferred' });
   const pl = norm(lampInf); const l9 = pl.sources.find((x) => x.kind === 'desk lamp');
-  assert.throws(() => checkCoverage({ contributions: [{ emitterId: l9.id }], sourceCoverage: pl.sources.map((x) => ({ emitterId: x.id, noReachReason: 'r' })) }, { contributions: [{ emitterId: l9.id }] }, pl), /may only motivate/);
+  assert.throws(() => checkCoverage({ contributions: [{ emitterId: l9.id }], sourceCoverage: pl.sources.map((x) => ({ emitterId: x.id, noReachReason: 'its light does not reach this shot' })) }, { contributions: [{ emitterId: l9.id }] }, pl), /may only motivate/);
   assert.equal(internalLeak('warm light from contribution:c1', null), 'contribution:c1');
   assert.equal(internalLeak('soft light: warm and low', null), null);
   assert.equal(internalLeak(`glow of ${a.sources[0].id}`, a), a.sources[0].id);

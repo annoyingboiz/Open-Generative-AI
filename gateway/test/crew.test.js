@@ -291,7 +291,7 @@ test('12.58: an evening interior gets the low key — background by its light, t
   // A source Astra only supposed is never named in the guard: no guard, no low key (step 2: an inferred source in the
   // portrait is uncertain and result-only — never a fixture).
   const supposed = () => { const p = PORTRAIT(); p.sources = p.sources.map((x) => ({ ...x, stateEvidence: 'inferred', seenIn: [] })); return p; };
-  const none = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-portrait': supposed(), 'crew-light': { ...C1(), contributions: [], sourceCoverage: [{ emitterId: 'lamp', noReachReason: 'uncertain' }, { emitterId: 'win', noReachReason: 'uncertain' }] } })) }).adapt({ id: 1 }, BODY({ debug: true }));
+  const none = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-portrait': supposed(), 'crew-light': { ...C1(), contributions: [], sourceCoverage: [{ emitterId: 'lamp', noReachReason: 'only a supposed source, not seen' }, { emitterId: 'win', noReachReason: 'only a supposed source, not seen' }] } })) }).adapt({ id: 1 }, BODY({ debug: true }));
   assert.equal(none.shotMap.raw.writerView.lightPlan, undefined);
   const llm = crewLlm(ANSWERS({ 'crew-director': SEEN(DIRECTOR()) }));
   const r = await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY({ debug: true }));

@@ -222,7 +222,7 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
       visibleInReference: (ps.seenIn || []).map((v) => ({ ...v, observationId: obsOf(v) })),
       physical: { colour: ps.colour || null, hardness: ps.hardness || null, size: ps.size || null, spread: null },
       renderPolicy: ps.renderPolicy,
-      shots: { 'shot:1': { visible: sh ? sh.visible : null, disposition: sh?.disposition || null, visibilityConfidence: sh ? 0.9 : null, visibilityBasis: sh?.visibilityBasis || null, frameRegion: sh?.frameRegion || null, depth: sh?.depthRelation || null, visibleAppearance: null, contributionIds: [], noReachReason: coverage[ps.id] ?? null } },
+      cut: ps.cut || null, shots: { 'shot:1': { visible: sh ? sh.visible : null, disposition: sh?.disposition || null, visibilityConfidence: sh ? 0.9 : null, visibilityBasis: sh?.visibilityBasis || null, frameRegion: sh?.frameRegion || null, depth: sh?.depthRelation || null, visibleAppearance: null, contributionIds: [], noReachReason: coverage[ps.id] ?? null } },
       provenance: identity,
     };
   }) : (A.scene?.emitters || []).map((m) => {
@@ -301,7 +301,7 @@ export function validateContract(c, { portrait = null } = {}) {
     '': ['schema', 'requestId', 'target', 'author', 'references', 'place', 'subjects', 'stableObjects', 'shots', 'lightInventory', 'atlas', 'engine', 'departments', 'assembly', 'status'],
     author: ['originalText', 'facts', 'verbatimSpans', 'explicitNegatives', 'unresolvedConflicts'],
     place: ['id', 'basis', 'insideOutside', 'scaleClass', 'materials', 'stableObjectIds', 'uncertainties'],
-    lightInventory: ['sources', 'groups', 'cinematicAdditions', 'contributions'],
+    lightInventory: ['sources', 'groups', 'cinematicAdditions', 'contributions', 'authorExclusive'],
     atlas: ['featureVector', 'candidates', 'selectedTechniqueIds', 'selectionVersion'],
     engine: ['registryVersion', 'lookFingerprint', 'settings', 'phrases', 'suppressed'],
     assembly: ['writerDraft', 'reviewedPrompt', 'providerPrompt', 'authorFactCoverage', 'sourceMentionPlan', 'enginePhraseCoverage', 'promptHash', 'reviewedLookFingerprint', 'providerBytesHash'],

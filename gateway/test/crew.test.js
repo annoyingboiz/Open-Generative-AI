@@ -517,3 +517,13 @@ test('x147: pictures need their labels, unique and known', async () => {
     assert.equal(llm.calls.length, 0);
   }
 });
+
+test('x149: an ambiguous author naming stops Astra with a question for the author, never a retry', async () => {
+  const two = () => { const p = PORTRAIT(); p.objects.push({ ...p.objects.find((o) => o.localId === 'pendant'), localId: 'pendant2', refBox: [0.5, 0.05, 0.6, 0.2] });
+    p.sources.push({ ...p.sources[0], localId: 'lamp2', objectLocalId: 'pendant2', seenIn: [{ tag: '@image2', refBox: [0.5, 0.05, 0.6, 0.2], observedState: 'on' }] });
+    p.sources[0] = { ...p.sources[0], state: 'off', stateEvidence: 'author', authorQuote: 'The lamp is off' }; return p; };
+  const llm = crewLlm(ANSWERS({ 'crew-portrait': two() }));
+  await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, BODY({ prompt: `${PROMPT} The lamp is off.` })), (e) => e instanceof AdaptError && e.status === 424 && e.details.shotMap.status === 'needs_author' && /Say which one/.test(e.message));
+  assert.equal(llm.calls.filter((c) => c.purpose === 'crew-portrait').length, 1);
+  assert.equal(llm.calls.filter((c) => c.purpose === 'crew-director').length, 0);
+});

@@ -8,7 +8,7 @@ import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMap
 import { writerPrompt } from './shot-map-prompts.js';
 import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
-import { normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak } from './scene-portrait.js';
+import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak } from './scene-portrait.js';
 import { exactAuthorFacts, buildContract, validateContract, newRequestId, authorSentences } from './astra-contract.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -309,6 +309,12 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       ({ value: portrait } = await twice('P1', portraitPrompt(), `AUTHOR TEXT:\n${typed}\n\nREFERENCES (data):\n${JSON.stringify(refList)}`, 'crew-portrait', (j) => normalizePortrait(j, { typed, tags: refList }), pics.map((p) => p.url).filter(Boolean), 12000, 0.1));
     } catch (error) {
       if (error instanceof AdaptError) throw error;
+      // The author's words name one thing where several fit: only the author can say which (Denis 9.12) — a clear
+      // question, nothing generated, no retry.
+      if (error instanceof AuthorAmbiguity) {
+        departments.P1 = { state: 'invalid', reason: 'the author text is ambiguous' };
+        throw new AdaptError(error.message, 424, { shotMap: { status: 'needs_author', reason: clean(error.message, 200), requestId, departments } });
+      }
       departments.P1 = { state: stateOf(error), reason: clean(error.message, 160) };
       mark('P1', p0);
       fail(`the scene portrait: ${error.message}`);

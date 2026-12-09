@@ -956,6 +956,11 @@ export function useDzCreateEngine({ apiKey, onGenerationStart, onGenerationEnd, 
         } else {
           // Auto-direct failed: nothing is generated and nothing is paid; the author decides (try again, or turn
           // Auto-direct off to send the typed prompt). Spec step 1: a failed Astra is never a silent typed-prompt clip.
+          // Astra needs the author to say which thing they mean (several fit): their question, as it is.
+          if (j.shotMap?.status === "needs_author" || j.details?.shotMap?.status === "needs_author") {
+            onGenerationError?.(`Auto-direct needs a detail from you; nothing was generated. ${String(j.error || "").slice(0, 300)}`, { status: r.status });
+            return;
+          }
           const why = (j.lostTags || []).length ? `it dropped ${j.lostTags.join(", ")}` : r.ok && !complete ? "the shot plan was not complete" : String(j.error || j.message || `error ${r.status}`).slice(0, 240);
           onGenerationError?.(`Auto-direct did not change your prompt and nothing was generated (${why}). Try again, or turn Auto-direct off to send your own prompt.`, { status: r.status });
           return;

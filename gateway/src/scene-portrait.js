@@ -24,9 +24,9 @@ const tagOf = (t) => { const s = String(t || '').trim(); return /^@[a-z][a-z0-9_
 // Sun and sky are natural sources only by a positive list of their own names (Codex x147, x148): anything else that
 // mentions daylight or the sun ("daylight projector", "sun-shaped wall light", "skylight") is a made thing.
 const SKY_ADJ = '(?:clear|open|overcast|cloudy|grey|gray|blue|bright|pale|white|evening|morning|night|dusk|dawn|twilight|sunset|sunrise|winter|summer|stormy|hazy|dark|warm|cool)';
-export const NATURAL = { sun: new RegExp('^(?:the )?(?:(?:low|high|bright|warm|setting|rising|evening|morning|midday|afternoon|winter|summer) )?(?:sun|sunlight|sunshine|direct sunlight)$'),
+export const NATURAL = { moon: /^(?:the )?(?:(?:full|half|crescent|pale|bright|low|rising|setting) )?(?:moon|moonlight|starlight|stars|starry sky)$/, sun: new RegExp('^(?:the )?(?:(?:low|high|bright|warm|setting|rising|evening|morning|midday|afternoon|winter|summer) )?(?:sun|sunlight|sunshine|direct sunlight)$'),
   sky: new RegExp(`^(?:the )?(?:(?:${SKY_ADJ} ){0,2}(?:sky|skies)|daylight|natural daylight|overcast|overcast daylight)$`) };
-export const naturalClass = (kind) => { const k = String(kind || '').toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim(); return NATURAL.sun.test(k) ? 'sun' : NATURAL.sky.test(k) ? 'sky' : null; };
+export const naturalClass = (kind) => { const k = String(kind || '').toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim(); return NATURAL.sun.test(k) ? 'sun' : NATURAL.sky.test(k) ? 'sky' : NATURAL.moon.test(k) ? 'night-sky' : null; };
 const SOURCE_CLASSES = [['opening', /\bwindow|skylight|door(?:way)?|opening|arch\b|glazing|curtain/], ['flame', /\bcandle|fire|flame|torch|lantern|fireplace/], ['screen', /\bscreen|monitor|tv\b|television|display|sign|neon|billboard|phone|laptop/], ['fixture', /lamp|light|bulb|pendant|chandelier|sconce|spot|fixture|led|tube|fluorescent|strip|fairy|string|headlight|torch/], ['reflection', /reflect|glint|mirror|water/]];
 export const sourceClass = (k) => { const t = String(k || '').toLowerCase(); return naturalClass(t) || (SOURCE_CLASSES.find(([, re]) => re.test(t)) || ['other'])[0]; };
 const kindKey = (k) => String(k || '').toLowerCase().replace(/^(?:the|a|an)\s+/, '').replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().replace(/\s+/g, ' ').replace(/(?:ies)$/, 'y').replace(/(?<!s)s$/, '');
@@ -141,15 +141,33 @@ function quoteNamesSource(quote, src, obj) {
 // names specifically; otherwise the candidates of its narrowest generic noun, singular or plural. Uncertain (inferred)
 // sources are never candidates.
 const PLURAL_GENERIC = (w) => /^(?:lamps|lights)$/.test(w) || /^ламп(?:ы|ами|ах)$/.test(w) || /^светильник(?:и|ами|ах|ов)$/.test(w);
+// The author's words are ambiguous (one thing named, several fit): only the author can say which — Astra stops and
+// asks, it never picks one (Denis 9.12). Not a model error, so it is never retried.
+export class AuthorAmbiguity extends Error {}
+const objName = (o) => tokens(o?.name).filter((w) => !/^(?:the|a|an)$/.test(w)).join(' ');
 function nameCandidates(quote, sources, objects) {
   const known = sources.filter((x) => x.state !== 'uncertain');
   const objOf = (x) => objects.find((o) => (x.objectId && o.id === x.objectId) || (x.objectLocalId && o.localId === x.objectLocalId));
-  const specific = known.filter((x) => quoteNamesSource(quote, { kind: x.kind, sourceClass: x.cls }, objOf(x)));
-  if (specific.length) return { specific: true, set: specific };
+  const q = ` ${tokens(quote).join(' ')} `;
+  // A full object name in the quote ("the left table lamp") picks that object before any kind word does.
+  const exact = known.filter((x) => { const k = objName(objOf(x)); return k.includes(' ') && q.includes(` ${k} `); });
+  const specific = exact.length ? exact : known.filter((x) => quoteNamesSource(quote, { kind: x.kind, sourceClass: x.cls }, objOf(x)));
+  if (specific.length) {
+    const words = new Set(specific.flatMap((x) => [...wordsOf(x.kind, objOf(x)?.name, canonicalKind(x.kind, x.cls))]));
+    const plural = tokens(quote).some((w) => PLURAL_GENERIC(w) || (w.endsWith('es') && words.has(w.slice(0, -2))) || (w.endsWith('s') && words.has(w.slice(0, -1)))
+      || (/[ыи]$/.test(w) && [...words].some((n) => n.length > 3 && /[а-яё]/.test(n) && w.startsWith(n.slice(0, -1)))));
+    return { specific: true, plural, set: specific };
+  }
   const g = GENERIC.find((x) => tokens(quote).some(x.word));
   if (!g) return { specific: false, set: [], generic: false };
   return { specific: false, generic: true, plural: tokens(quote).filter(g.word).some(PLURAL_GENERIC), set: known.filter((x) => g.of(x)) };
 }
+const ambiguous = (quote, set) => new AuthorAmbiguity(`Your text says "${str(quote, 80)}", but the scene has ${set.length} of them (${set.map((x) => x.kind).join(', ')}). Say which one — for example where it is — and try again.`);
+// What the author's words say about a source's state: "off" words, "on" words, or nothing (then the claim stands on the
+// quote naming it). Both or neither → no polarity (Codex x149).
+const OFF_WORDS = /\b(?:off|unlit|switched off|turned off|not (?:lit|on|burning|glowing|shining))\b|выключ|не гор|не свет|погас/i;
+const ON_WORDS = /\b(?:is on|are on|turned on|switched on|lit|glows?|glowing|burns?|burning|shines?|shining)\b|включ|горит|горят|светит|светят/i;
+const polarityOf = (q) => { const off = OFF_WORDS.test(q); const on = ON_WORDS.test(q.replace(OFF_WORDS, ' ')); return off && !on ? 'off' : on && !off ? 'on' : null; };
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
 function quoteNamesObject(quote, obj) {
@@ -245,11 +263,16 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     rec.cls = sourceClass(rec.kind);
     return rec;
   });
-  for (const r of sources.filter((x) => x.genericClaim)) {
+  // Every author state claim through the one resolver (Codex x149): the quote names it, one thing for a singular, the
+  // whole set for a plural, and its words agree with the state.
+  for (const r of sources.filter((x) => x.stateAuthority === 'author')) {
     const n = nameCandidates(r.authorQuote, sources, objects);
+    if (!n.set.includes(r)) throw new ShotMapError(`portrait: source ${r.localId} (${r.kind}) is set by the author, but "${str(r.authorQuote, 60)}" does not name it`);
+    if (!n.plural && n.set.length > 1) throw ambiguous(r.authorQuote, n.set);
     const claimed = n.set.filter((x) => x.stateAuthority === 'author' && sameWords(x.authorQuote, r.authorQuote));
-    const ok = n.generic && n.set.includes(r) && (n.plural ? sameSet(claimed, n.set) : n.set.length === 1);
-    if (!ok) throw new ShotMapError(`portrait: source ${r.localId} (${r.kind}) is set by the author, but "${str(r.authorQuote, 60)}" does not name it${n.generic ? ' unambiguously' : ''}`);
+    if (n.plural && !sameSet(claimed, n.set)) throw new ShotMapError(`portrait: "${str(r.authorQuote, 60)}" sets every one of ${n.set.map((x) => x.localId).join(', ')} — give each the same author claim`);
+    const pol = polarityOf(r.authorQuote);
+    if (pol && pol !== r.state) throw new ShotMapError(`portrait: source ${r.localId}: the author's words "${str(r.authorQuote, 60)}" say ${pol}, not ${r.state}`);
     delete r.genericClaim;
   }
   // Every light fixture of the place is a source record (Codex x144): a lamp object without its source would vanish
@@ -329,7 +352,8 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     const n = nameCandidates(quote, sources, objects);
     for (const x of keptNow) if (!n.set.includes(x)) throw new ShotMapError(`authorExclusive: "${str(quote, 80)}" does not name ${x.localId} (${x.kind})`);
     // A generic noun: singular keeps its one candidate; plural keeps every candidate (Codex x148).
-    if (n.generic && (n.plural ? !sameSet(keptNow, n.set) : n.set.length !== 1)) throw new ShotMapError(`authorExclusive: "${str(quote, 80)}" ${n.plural ? `keeps every source it names: ${n.set.map((x) => x.localId).join(', ')}` : 'names more than one source — it does not say which one'}`);
+    if (!n.plural && n.set.length > 1) throw ambiguous(quote, n.set);
+    if (n.plural && !sameSet(keptNow, n.set)) throw new ShotMapError(`authorExclusive: "${str(quote, 80)}" keeps every source it names: ${n.set.map((x) => x.localId).join(', ')}`);
     const plural = /\b[a-z]+(?:s|es)\b\s+(?:are|alone|light)\b|\bthe\s+\w+\s+\w*s\b|\S+ы\b|\S+и\b/i.test(q) && !/\bis the only\b/i.test(q);
     if (plural) for (const x of sources) if (!named.has(x.id) && x.state !== 'uncertain' && keptNow.some((k) => k.cls === x.cls && canonicalKind(k.kind, k.cls) === canonicalKind(x.kind, x.cls))) throw new ShotMapError(`authorExclusive: the quote uses a plural — keep ${x.localId} (${x.kind}) as well`);
     exclusive = { quote, span, sourceIds: [...named].sort() };
@@ -351,7 +375,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     exclusive,
     place: { insideOutside: pick(place.insideOutside, ['interior', 'exterior', 'mixed'], null), scale: str(place.scale, 30) || null,
       // The object that is the place itself (its walls and surroundings) — the background of any shot (Codex x148).
-      objectId: (() => { const l = str(place.objectLocalId, 40); if (!l) return null; const id = objId.get(l); const o = objects.find((x) => x.localId === l); if (!id || o?.kind !== 'architecture') throw new ShotMapError('portrait: place.objectLocalId must be an architecture object of this portrait'); return id; })(),
+      objectId: (() => { const l = str(place.objectLocalId, 40); if (!l) throw new ShotMapError('portrait: place.objectLocalId is missing — the place itself is one architecture object'); const id = objId.get(l); const o = objects.find((x) => x.localId === l); if (!id || o?.kind !== 'architecture') throw new ShotMapError('portrait: place.objectLocalId must be an architecture object of this portrait'); return id; })(),
       basis: (() => {
         const b = place.basis && typeof place.basis === 'object' ? place.basis : null;
         if (!b) return null;

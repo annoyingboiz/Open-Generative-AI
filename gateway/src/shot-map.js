@@ -501,7 +501,8 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   }
 
   // 5. Writer view: words only; nothing out of frame; no room anchors.
-  const offNames = items.filter((x) => x.state !== 'visible').map((x) => x.e.name.toLowerCase());
+  // The place itself is never out of frame: every shot is inside it (its object only names where we are).
+  const offNames = items.filter((x) => x.state !== 'visible' && x.e.id !== A.scene.environment.placeObjectId).map((x) => x.e.name.toLowerCase());
   const anchors = [...A.scene.entities.map((e) => e.anchor), ...A.scene.emitters.map((m) => m.anchor)].filter(Boolean).map((a) => a.toLowerCase());
   // A quiet thing by its whole name ("lamplight" is not "the lamp"; "the bar" is found; Codex x121).
   const wholeName = (s, nm) => { const w = nm.replace(/^(?:the|a|an) /, ''); return w.length > 1 && new RegExp(`(?<![\\p{L}\\p{N}])${esc(w)}(?:s|es)?(?![\\p{L}\\p{N}])`, 'iu').test(s); };

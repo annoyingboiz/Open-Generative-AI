@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizePortrait, applyPortrait, checkCoverage, internalTokens, sourceTopologySignature, portraitFingerprint } from '../src/scene-portrait.js';
+import { AuthorAmbiguity, normalizePortrait, applyPortrait, checkCoverage, internalTokens, sourceTopologySignature, portraitFingerprint } from '../src/scene-portrait.js';
 import { PORTRAIT } from './crew-fixtures.js';
 
 const TYPED = 'Evening café from @image2: the woman from @image1 in a light linen shirt sips her steaming coffee. Ещё кофе?';
@@ -158,7 +158,7 @@ test('x138: the "only light" quote must say so and name the kept sources; a plur
   two.objects.push({ localId: 'pendant2', kind: 'light-fixture', name: 'the pendant lamp', evidence: 'reference', refTag: '@image2', refBox: [0.85, 0.05, 0.95, 0.2] });
   two.sources.push({ ...two.sources[0], localId: 'lamp2', objectLocalId: 'pendant2', seenIn: [{ tag: '@image2', refBox: [0.85, 0.05, 0.95, 0.2], observedState: 'on' }] });
   const n = (raw) => normalizePortrait(raw, { typed, tags: TAGS });
-  assert.throws(() => n({ ...two, authorExclusive: { quote: 'The pendant lamps are the only light.', sourceLocalIds: ['lamp'] } }), /plural/);
+  assert.throws(() => n({ ...two, authorExclusive: { quote: 'The pendant lamps are the only light.', sourceLocalIds: ['lamp'] } }), /keeps every source it names/);
   assert.throws(() => n({ ...two, authorExclusive: { quote: 'The pendant lamps are the only light.', sourceLocalIds: ['win'] } }), /does not name/);
   assert.throws(() => n({ ...two, authorExclusive: { quote: 'the woman', sourceLocalIds: ['lamp', 'lamp2'] } }), /does not say/);
   const p = n({ ...two, authorExclusive: { quote: 'The pendant lamps are the only light.', sourceLocalIds: ['lamp', 'lamp2'] } });
@@ -194,7 +194,7 @@ test('x144: a generic noun names a source only when unambiguous (English and Rus
   const g3 = PORTRAIT(); g3.objects.push({ ...g3.objects[3], localId: 'pendant2', refBox: [0.5, 0.05, 0.6, 0.2] });
   g3.sources.push({ ...g3.sources[0], localId: 'lamp2', objectLocalId: 'pendant2', seenIn: [{ tag: '@image2', refBox: [0.5, 0.05, 0.6, 0.2], observedState: 'on' }] });
   g3.sources[0] = { ...g3.sources[0], state: 'off', stateEvidence: 'author', authorQuote: 'The lamp is off' };
-  assert.throws(() => norm(g3, `${TYPED} The lamp is off.`), /unambiguously/);
+  assert.throws(() => norm(g3, `${TYPED} The lamp is off.`), (e) => e instanceof AuthorAmbiguity && /Say which one/.test(e.message));
   const f = PORTRAIT(); f.sources = f.sources.filter((s) => s.localId !== 'lamp');
   assert.throws(() => norm(f), /light-fixture objects without a source/);
   const e = PORTRAIT(); const w = e.sources[1]; w.sceneCoord = {}; w.objectLocalId = null; w.anchor = null;
@@ -206,7 +206,7 @@ test('x145: generic words are whole words (рассвет is not свет); a Cy
   assert.throws(() => norm(r1, `${TYPED} Она пьёт кофе на рассвете.`), /does not name it/);
   const two = () => { const p = PORTRAIT(); p.objects[3].name = 'светильник'; p.objects.push({ ...p.objects[3], localId: 'pendant2', refBox: [0.5, 0.05, 0.6, 0.2] }); p.sources.push({ ...p.sources[0], localId: 'lamp2', objectLocalId: 'pendant2', seenIn: [{ tag: '@image2', refBox: [0.5, 0.05, 0.6, 0.2], observedState: 'on' }] }); return p; };
   const c1 = two(); c1.sources[0] = { ...c1.sources[0], state: 'off', stateEvidence: 'author', authorQuote: 'Светильник выключен' };
-  assert.throws(() => norm(c1, `${TYPED} Светильник выключен.`), /unambiguously/);
+  assert.throws(() => norm(c1, `${TYPED} Светильник выключен.`), AuthorAmbiguity);
   const c2 = two(); for (const s of [c2.sources[0], c2.sources[2]]) Object.assign(s, { state: 'off', stateEvidence: 'author' });
   c2.sources[0].authorQuote = 'The lamps are off.'; c2.sources[2].authorQuote = 'The lamps are off';
   assert.deepEqual(norm(c2, `${TYPED} The lamps are off.`).sources.filter((s) => s.kind === 'pendant lamp').map((s) => s.state), ['off', 'off']);
@@ -249,7 +249,7 @@ test('x148: one resolver — a singular generic keeps exactly one candidate, a p
   const lamps = () => { const p = PORTRAIT(); p.objects.push({ localId: 'tl', kind: 'light-fixture', name: 'the table lamp', evidence: 'reference', refTag: '@image2', refBox: [0.1, 0.5, 0.15, 0.6] });
     p.sources.push({ localId: 'tls', kind: 'table lamp', objectLocalId: 'tl', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'level' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [0.1, 0.5, 0.15, 0.6], observedState: 'on' }] }); return p; };
   const one = lamps(); one.authorExclusive = { quote: 'The lamp is the only light', sourceLocalIds: ['lamp'] };
-  assert.throws(() => norm(one, `${TYPED} The lamp is the only light.`), /names more than one source/);
+  assert.throws(() => norm(one, `${TYPED} The lamp is the only light.`), AuthorAmbiguity);
   const some = lamps(); some.authorExclusive = { quote: 'The lamps are the only light', sourceLocalIds: ['lamp'] };
   assert.throws(() => norm(some, `${TYPED} The lamps are the only light.`), /keeps every source it names/);
   const all = lamps(); all.authorExclusive = { quote: 'The lamps are the only light', sourceLocalIds: ['lamp', 'tls'] };
@@ -261,4 +261,24 @@ test('x148: one resolver — a singular generic keeps exactly one candidate, a p
   assert.equal(pp.place.objectId, pp.objects.find((o) => o.localId === 'window').id);
   const bad = PORTRAIT(); bad.place.objectLocalId = 'table';
   assert.throws(() => norm(bad), /place.objectLocalId must be an architecture object/);
+});
+
+test('x149: a specific name shared by two sources asks the author; a full object name picks one; the words must agree with the state; moonlight needs no object; the place object is required', () => {
+  const twoTable = () => { const p = PORTRAIT();
+    for (const [id, nm, x] of [['t1', 'the left table lamp', 0.1], ['t2', 'the right table lamp', 0.8]]) {
+      p.objects.push({ localId: id, kind: 'light-fixture', name: nm, evidence: 'reference', refTag: '@image2', refBox: [x, 0.5, x + 0.05, 0.6] });
+      p.sources.push({ localId: `${id}s`, kind: 'table lamp', objectLocalId: id, sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'level' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [x, 0.5, x + 0.05, 0.6], observedState: 'on' }] });
+    } return p; };
+  const amb = twoTable(); amb.sources[2] = { ...amb.sources[2], state: 'off', stateEvidence: 'author', authorQuote: 'The table lamp is off' };
+  assert.throws(() => norm(amb, `${TYPED} The table lamp is off.`), AuthorAmbiguity);
+  const pick = twoTable(); pick.sources[3] = { ...pick.sources[3], state: 'off', stateEvidence: 'author', authorQuote: 'The right table lamp is off' };
+  assert.equal(norm(pick, `${TYPED} The right table lamp is off.`).sources.filter((s) => s.kind === 'table lamp').map((s) => s.state).sort().join(), 'off,on');
+  const inv = PORTRAIT(); inv.sources[0] = { ...inv.sources[0], state: 'on', stateEvidence: 'author', authorQuote: 'The pendant lamp is off' };
+  assert.throws(() => norm(inv, `${TYPED} The pendant lamp is off.`), /say off, not on/);
+  const inv2 = PORTRAIT(); inv2.sources[0] = { ...inv2.sources[0], state: 'off', stateEvidence: 'author', authorQuote: 'Подвесная лампа горит' };
+  assert.throws(() => norm(inv2, `${TYPED} Подвесная лампа горит.`), /say on, not off/);
+  const moon = PORTRAIT(); moon.sources.push({ localId: 'mn', kind: 'moonlight', coordMode: 'incoming-direction', sceneCoord: { bearing: 'axis-left', elevation: 'high' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [0, 0, 0.2, 0.2], observedState: 'on' }] });
+  assert.ok(norm(moon).sources.some((s) => s.kind === 'moonlight'));
+  const noPlace = PORTRAIT(); delete noPlace.place.objectLocalId;
+  assert.throws(() => norm(noPlace), /place.objectLocalId is missing/);
 });

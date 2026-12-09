@@ -49,12 +49,13 @@ export const planOf = (over = {}) => ({
 // remap the director's and departments' answers to the portrait's durable ids (`portraitIds`).
 export const PORTRAIT = () => ({
   version: 'scene-portrait/1',
-  place: { insideOutside: 'interior', scale: 'medium room', basis: { fromObjectLocalId: 'window', toObjectLocalId: 'shelves', confidence: 0.8 } },
+  place: { objectLocalId: 'room', insideOutside: 'interior', scale: 'medium room', basis: { fromObjectLocalId: 'window', toObjectLocalId: 'shelves', confidence: 0.8 } },
   objects: [
     { localId: 'woman', kind: 'person', name: 'the woman', evidence: 'author', authorQuote: 'the woman', refTag: '@image1', sceneCoord: { bearing: 'centre', radius: 'contact', elevation: 'level' }, surfaces: ['face', 'hair'] },
     { localId: 'table', kind: 'prop', name: 'the wooden table edge', evidence: 'reference', refTag: '@image2', refBox: [0.3, 0.6, 0.7, 0.9], surfaces: ['tabletop'] },
     { localId: 'shelves', kind: 'architecture', name: 'the wall shelves', evidence: 'reference', refTag: '@image2', refBox: [0.35, 0.2, 0.65, 0.55] },
     { localId: 'pendant', kind: 'light-fixture', name: 'the pendant lamp', evidence: 'reference', refTag: '@image2', refBox: [0.7, 0.05, 0.8, 0.2], anchor: { relation: 'above', objectLocalId: 'shelves', words: 'over the counter' } },
+    { localId: 'room', kind: 'architecture', name: 'the café', evidence: 'reference', refTag: '@image2', refBox: [0, 0, 1, 1] },
     { localId: 'window', kind: 'architecture', name: 'the arched window', evidence: 'reference', refTag: '@image2', refBox: [0.0, 0.1, 0.2, 0.7], sceneCoord: { bearing: 'axis-left', radius: 'mid', elevation: 'level' } },
   ],
   references: [{ tag: '@image2', viewFrom: { bearing: 'axis-back', radius: 'far', elevation: 'level' }, viewLookAt: 'axis-forward', confidence: 0.8 }],

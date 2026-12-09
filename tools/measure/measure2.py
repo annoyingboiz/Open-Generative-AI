@@ -30,14 +30,14 @@ import numpy as np  # noqa: E402
 PROFILE = "director-measure/2"
 INHERITS = "director-measure/1@8a5f50f"
 DINO_DIR = sorted(glob.glob("/mnt/ml-data/director-measure/models/hf/hub/models--facebook--dinov2-large/snapshots/*"))
-CALIB = HERE / "calibration-v2.json"
+CALIB = Path(os.environ.get("MEASURE_V2_CALIB", "/mnt/ml-data/director-measure/v2/calibration-v2.json"))
 EPS = 1e-6
 # place likeness
 MAX_SIDE, PATCH = 518, 14
 MASKED_PATCH = 0.20           # a patch with more than this share of person pixels is not used
 SIGMAS = (0, 1, 2, 3, 4, 6, 8, 12)
 RANSAC_T, LOCAL_R = 0.04, 0.08   # shares of the picture diagonal
-MIN_INLIERS, MIN_CELLS = 12, 6
+MIN_INLIERS, MIN_CELLS, MIN_SPREAD = 12, 6, 4   # inliers spread over >= 4 of 16 cells (a person and a near table often cover the lower half)
 # stray lights
 CORE_EV, HALO_EV, MIN_Y = 3.0, 1.5, 0.08
 SURROUND_R, BG_DILATE = 0.03, 0.02
@@ -182,7 +182,7 @@ def place_raw(M2, ref, ref_ig, frame, fr_ig):
     fpos = np.array([pf[iff[mutual[t][0]]] for t in top])[inl]
     spread = len(set((np.minimum((fpos[:, 0] * 4).astype(int), 3) + 4 * np.minimum((fpos[:, 1] * 4).astype(int), 3)).tolist()))
     diag.update({"mutual": len(mutual), "inliers": int(inl.sum()), "inlierCells": spread})
-    if inl.sum() < MIN_INLIERS or spread < MIN_CELLS:
+    if inl.sum() < MIN_INLIERS or spread < MIN_SPREAD:
         return 0.0, {**diag, "reason": "geometry not consistent over the frame"}
     def local(Fa, qa, va, Fb, qb, vb, Hab):
         proj = cv2.perspectiveTransform(qa[None].astype(np.float32), Hab)[0]
@@ -286,6 +286,69 @@ def summary(v):
     return {"median": round(float(np.median(v)), 4), "p05": round(float(np.percentile(v, 5)), 4), "p95": round(float(np.percentile(v, 95)), 4), "n": len(v)}
 
 
+def controls(ref, rng, cv2):
+    """Transformed copies of a picture: viewpoint (perspective, zoom, shift, quadrant parallax), exposure, blur, white
+    balance, compression — the changes a faithful clip may show (Codex x176)."""
+    H, W = ref.shape[:2]
+    out = []
+    for k in range(12):
+        x = ref.astype(np.float32)
+        q = 0.04
+        src = np.float32([[0, 0], [W, 0], [W, H], [0, H]])
+        dst = src + rng.uniform(-q, q, (4, 2)).astype(np.float32) * [W, H]
+        x = cv2.warpPerspective(x, cv2.getPerspectiveTransform(src, dst), (W, H), borderMode=cv2.BORDER_REFLECT)
+        z = rng.uniform(0.90, 1.12); tx, ty = rng.uniform(-0.08, 0.08, 2) * [W, H]
+        A = cv2.getRotationMatrix2D((W / 2, H / 2), 0, z); A[:, 2] += [tx, ty]
+        x = cv2.warpAffine(x, A, (W, H), borderMode=cv2.BORDER_REFLECT)
+        if k % 3 == 0:   # mild quadrant parallax
+            for (y0, y1, x0, x1) in ((0, H // 2, 0, W // 2), (0, H // 2, W // 2, W), (H // 2, H, 0, W // 2), (H // 2, H, W // 2, W)):
+                d = rng.uniform(-0.02, 0.02, 2) * [W, H]
+                M = np.float32([[1, 0, d[0]], [0, 1, d[1]]])
+                x[y0:y1, x0:x1] = cv2.warpAffine(x, M, (W, H), borderMode=cv2.BORDER_REFLECT)[y0:y1, x0:x1]
+        v = m1.scene_linear(np.clip(x, 0, 255) / 255.0) * 2 ** rng.uniform(-4, 1)
+        v = v * np.array([1 + rng.uniform(-0.15, 0.15), 1, 1 + rng.uniform(-0.15, 0.15)], np.float32)
+        x = enc(v)
+        s = rng.choice([0, 2, 4, 6, 8, 12]) * min(H, W) / 480.0
+        if s:
+            x = cv2.GaussianBlur(x, (0, 0), s)
+        okj, buf = cv2.imencode(".jpg", cv2.cvtColor(x, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, int(rng.integers(30, 80))])
+        out.append(cv2.cvtColor(cv2.imdecode(buf, 1), cv2.COLOR_BGR2RGB))
+    return out
+
+
+def swap_quadrants(img):
+    H, W = img.shape[:2]; h, w = H // 2, W // 2
+    x = img.copy(); a = img[:h, :w].copy(); b = img[h:2 * h, w:2 * w].copy()
+    x[:h, :w] = b; x[h:2 * h, w:2 * w] = a
+    return x
+
+
+def calibrate(M2, ref_path, positives, negatives, out_path):
+    """P05 of the positive controls (the place picture transformed, and real re-renders of the same place) and N95 of the
+    negative controls (other places, and the place with two quadrants swapped), each through the same transforms. Real
+    clips are never used to set it; they are the acceptance test."""
+    from PIL import Image
+    cv2 = M2.cv2
+    rng = np.random.default_rng(20261210)
+    load = lambda p: np.asarray(Image.open(p).convert("RGB"))
+    ref = load(ref_path); rig = M2.person_mask(ref)
+    pos_imgs = [("synthetic", x) for x in controls(ref, rng, cv2)] + [(p, x) for p in positives for x in [load(p)] + controls(load(p), rng, cv2)[:3]]
+    neg_imgs = [("swapped", x) for x in [swap_quadrants(ref)] + controls(swap_quadrants(ref), rng, cv2)[:5]] + [(p, x) for p in negatives for x in [load(p)] + controls(load(p), rng, cv2)[:3]]
+    def score(items):
+        rows = []
+        for name, x in items:
+            ig = M2.person_mask(x)
+            r, d = place_raw(M2, ref, rig, x, ig)
+            rows.append({"from": name, "raw": round(r, 4), "reason": d.get("reason")})
+        return rows
+    P, N = score(pos_imgs), score(neg_imgs)
+    p05, n95 = float(np.percentile([r["raw"] for r in P], 5)), float(np.percentile([r["raw"] for r in N], 95))
+    cal = {"profile": PROFILE, "reference": ref_path, "P05": round(p05, 4), "N95": round(n95, 4), "ready": p05 > n95,
+           "threshold": round((p05 + n95) / 2, 4) if p05 > n95 else None, "positives": P, "negatives": N, "seed": 20261210}
+    Path(out_path).write_text(json.dumps(cal, indent=1))
+    print(json.dumps({"P05": cal["P05"], "N95": cal["N95"], "ready": cal["ready"], "nPos": len(P), "nNeg": len(N)}))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("video")
@@ -297,10 +360,15 @@ def main():
     ap.add_argument("--label", default=None)
     ap.add_argument("--generation", default=None)
     ap.add_argument("--raw-only", action="store_true", help="calibration: write raw place scores, no mapping")
+    ap.add_argument("--calibrate", action="store_true", help="write calibration-v2.json: video = the place picture")
+    ap.add_argument("--positives", nargs="*", default=[], help="calibration: real re-renders of the same place")
+    ap.add_argument("--negatives", nargs="*", default=[], help="calibration: pictures of other places")
     a = ap.parse_args()
     t0 = time.time()
     cv2 = __import__("cv2")
     M2 = Models2(a.device)
+    if a.calibrate:
+        return calibrate(M2, a.video, a.positives, a.negatives, a.out)
     if a.video.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):      # a still (calibration controls)
         from PIL import Image
         samples, info, assumed = [(0.0, np.asarray(Image.open(a.video).convert("RGB")))], {}, {}
@@ -348,7 +416,7 @@ def main():
     out = {"profile": PROFILE, "inherits": INHERITS, "label": a.label, "video": {"path": str(a.video), "probe": info, "colour": assumed},
            "reference": {"place": a.ref_place}, "links": {"generation": a.generation}, "allowedLights": a.allowed_lights,
            "provenance": {"code": str(code), "git": git, "device": a.device, "dinov2": M2.dino_dir, "seconds": round(time.time() - t0, 1),
-                          "recipe": {"maxSide": MAX_SIDE, "maskedPatch": MASKED_PATCH, "sigmas": SIGMAS, "ransac": RANSAC_T, "local": LOCAL_R, "minInliers": MIN_INLIERS, "minCells": MIN_CELLS,
+                          "recipe": {"maxSide": MAX_SIDE, "maskedPatch": MASKED_PATCH, "sigmas": SIGMAS, "ransac": RANSAC_T, "local": LOCAL_R, "minInliers": MIN_INLIERS, "minCells": MIN_CELLS, "minSpread": MIN_SPREAD,
                                      "coreEv": CORE_EV, "haloEv": HALO_EV, "minY": MIN_Y, "surround": SURROUND_R, "bgDilate": BG_DILATE, "maxDiam": MAX_DIAM, "maxAspect": MAX_ASPECT, "minSolidity": MIN_SOLID, "trackR": TRACK_R}},
            "clip": clip, "frames": frames}
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)

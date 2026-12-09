@@ -434,7 +434,7 @@ export function placeAsWash(v, check, analysis) {
     // A layer merged with other things keeps them (Codex x169: a required sign at the same depth is not lost); the place
     // goes to a wash layer of its own.
     const rest = l.names.filter((n) => n !== name);
-    if (rest.length) { out.push({ ...l, names: rest }); if (l.names[0] === name) keep.push(rest[0]); }
+    if (rest.length) { out.push({ ...l, names: rest }); keep.push(...rest); }
     out.push({ names: [name], where: 'behind the focus', looks: l.looks, byColour: true, part: name });
   }
   if (changed) v.layers = out;

@@ -20,13 +20,13 @@ test('paths: a shaded lamp is two paths — its shade glows (lights nothing), it
   assert.equal(p[0].lightsTargets, false);
   assert.equal(p[1].lightsTargets, true);
   for (const x of p) assert.ok(['crisp', 'defined', 'broad', 'shadowless', 'unresolved'].includes(x.edge));
-  const bulb = pathsOf({ id: 'light:b', family: 'compact-bare-emitter', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } });
+  const bulb = pathsOf({ id: 'light:b', family: 'compact-bare-emitter', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } }, { subjectCoord: { bearing: 'centre' } });
   assert.equal(bulb[0].edge, 'crisp');
-  const win = pathsOf({ id: 'light:w', family: 'unfilled-opening', apertureSize: 'area', sceneCoord: { bearing: 'axis-right', radius: 'mid', elevation: 'level' } });
+  const win = pathsOf({ id: 'light:w', family: 'unfilled-opening', apertureSize: 'area', sceneCoord: { bearing: 'axis-right', radius: 'mid', elevation: 'level' } }, { subjectCoord: { bearing: 'centre' } });
   assert.equal(win[0].edge, 'broad');
   assert.equal(pathsOf({ id: 'light:s', family: 'extended-sky-vault', coordMode: 'incoming-direction' })[0].edge, 'broad', 'a sky has a direction: broad, never even');
   assert.equal(pathsOf({ id: 'light:n', family: 'compact-bare-emitter' })[0].edge, 'unresolved', 'no place known → no guessed distance');
-  const viaObject = pathsOf({ id: 'light:o', family: 'compact-bare-emitter', objectId: 'object:x' }, { portrait: { objects: [{ id: 'object:x', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } }] } });
+  const viaObject = pathsOf({ id: 'light:o', family: 'compact-bare-emitter', objectId: 'object:x' }, { subjectCoord: { bearing: 'centre' }, portrait: { objects: [{ id: 'object:x', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } }] } });
   assert.equal(viaObject[0].edge, 'crisp', 'the fixture object gives the place');
   assert.equal(pathsOf({ id: 'light:c', family: 'shielded-downward-emitter', apertureSize: 'extended', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } })[1].edge, 'unresolved', 'evidence contradicting the family prior is unresolved');
   assert.equal(pathsOf({ id: 'light:t', family: 'linear-tube-emitter', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } })[0].edge, 'unresolved', 'a line whose axes disagree is unresolved');
@@ -70,10 +70,11 @@ test('the portrait is asked how a source gives light (family, aperture), never i
 
 test('contribution edge: direct light takes its source path edge; bounce is broad; unknown source unresolved (no word)', () => {
   const portrait = { sources: [{ id: 'light:b', family: 'compact-bare-emitter', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'high' } }, { id: 'light:w', family: 'unfilled-opening', apertureSize: 'area', sceneCoord: { bearing: 'axis-right', radius: 'mid', elevation: 'level' } }] };
-  assert.equal(contributionEdge({ kind: 'direct', emitterId: 'light:b' }, portrait), 'crisp');
-  assert.equal(contributionEdge({ kind: 'creative-unseen', motivationEmitterId: 'light:w' }, portrait), 'broad');
-  assert.equal(contributionEdge({ kind: 'bounce', emitterId: 'light:b' }, portrait), 'broad');
+  assert.equal(contributionEdge({ kind: 'direct', emitterId: 'light:b' }, portrait, { subjectCoord: { bearing: 'centre' } }), 'crisp');
+  assert.equal(contributionEdge({ kind: 'creative-unseen', motivationEmitterId: 'light:w' }, portrait, { subjectCoord: { bearing: 'centre' } }), 'broad');
+  assert.equal(contributionEdge({ kind: 'bounce', emitterId: 'light:b' }, portrait, { subjectCoord: { bearing: 'centre' } }), 'broad');
   assert.equal(contributionEdge({ kind: 'direct', emitterId: 'light:x' }, portrait), 'unresolved');
+  assert.equal(contributionEdge({ kind: 'direct', emitterId: 'light:b' }, portrait), 'unresolved', 'an unplaced subject: no distance, no edge (Codex x173)');
   assert.equal(EDGE_WORDS.unresolved, null);
 });
 

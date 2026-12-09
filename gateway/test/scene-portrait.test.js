@@ -344,3 +344,22 @@ test('Codex x171: a source position needs evidence — a guessed side is dropped
   assert.equal(c.sources[0].sceneCoord.bearing, 'axis-forward');
   assert.equal(c.sources[0].positionEvidence, 'side');
 });
+
+test('Codex x172/x173: relational words place a source only through a placed thing; a source with no height and no anchor is not placed', () => {
+  const n = (typed, objects, src) => normalizePortrait({ version: PORTRAIT().version, place: { objectLocalId: 'o1', insideOutside: 'interior', scale: 'medium room' }, objects: [{ localId: 'o1', kind: 'architecture', name: 'the room', evidence: 'author', authorQuote: 'room', sceneCoord: { bearing: 'centre', radius: 'contact', elevation: 'level' } }, ...objects], sources: [src] }, { typed, tags: [{ tag: 'image1' }] });
+  const lamp = (extra = {}) => ({ localId: 'o3', kind: 'light-fixture', name: 'the reading lamp', evidence: 'author', authorQuote: 'reading lamp', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'level' }, ...extra });
+  const src = (extra = {}) => ({ localId: 's1', kind: 'reading lamp', objectLocalId: 'o3', state: 'on', stateEvidence: 'author', sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'level' }, family: 'unknown', ...extra });
+  // Beside a window nothing places: a height only.
+  const t1 = 'In a room at night, the reading lamp beside the window is on.';
+  const w = { localId: 'o4', kind: 'architecture', name: 'the window', evidence: 'author', authorQuote: 'window' };
+  const a = n(t1, [w, lamp({ anchor: { relation: 'beside', objectLocalId: 'o4', words: 'beside the window' } })], src({ authorQuote: 'the reading lamp beside the window is on' }));
+  assert.equal(a.sources[0].positionEvidence, 'height-only');
+  // By her bed, the bed seen on a picture: placed.
+  const t2 = 'In a room at night, the reading lamp by her bed is on. @image1';
+  const bed = { localId: 'o5', kind: 'prop', name: 'the bed', evidence: 'reference', refTag: '@image1', refBox: [0.1, 0.5, 0.6, 0.9] };
+  const b = n(t2, [bed, lamp({ anchor: { relation: 'by', objectLocalId: 'o5', words: 'by her bed' } })], src({ authorQuote: 'the reading lamp by her bed is on' }));
+  assert.equal(b.sources[0].positionEvidence, 'side');
+  // No height, no anchor, nothing: not placed (no fail-open).
+  const t3 = 'In a room, the reading lamp is on.';
+  assert.throws(() => n(t3, [lamp({ sceneCoord: null })], src({ authorQuote: 'the reading lamp is on', sceneCoord: null })), /has no place/);
+});

@@ -253,7 +253,8 @@ export function frameDirection(sourceCoord, camCoord, { subject = null, mode = '
   const sp = subject ? scenePos(subject) : [0, 0];
   // A position without its distance is not a position (Codex x171: a null radius became "mid" and a guessed side): the
   // light is said by its height only.
-  if (!sourceCoord?.bearing || sourceCoord.bearing === 'centre' || (mode !== 'incoming-direction' && !sourceCoord.radius)) return { words: ['overhead', 'sky', 'high'].includes(sourceCoord?.elevation) ? 'from above' : null, rel: null };
+  // A side needs the subject and the camera placed too (Codex x172/x173): default geometry never makes a side.
+  if (!sourceCoord?.bearing || sourceCoord.bearing === 'centre' || (mode !== 'incoming-direction' && (!sourceCoord.radius || !subject?.bearing || !camCoord?.bearing))) return { words: ['overhead', 'sky', 'high'].includes(sourceCoord?.elevation) ? 'from above' : null, rel: null };
   const L = (() => { const q = scenePos(sourceCoord, mode); return [q[0] - sp[0], q[1] - sp[1]]; })();
   if (Math.hypot(...L) < 1e-6) return { words: null, rel: null };
   const r = wrap(angleOf(L) - angleOf(viewOf(camCoord, sp)));

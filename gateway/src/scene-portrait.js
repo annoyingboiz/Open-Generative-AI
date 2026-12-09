@@ -124,9 +124,10 @@ const placed = (c, mode) => Boolean(c && c.bearing && (mode === 'incoming-direct
 // A horizontal position (bearing, distance) is a fact only with evidence (Gate 1c E, Codex x171): a sighting on a
 // picture, or words of the author (or of an anchor) that say a side or a direction. "On the ceiling" says a height only.
 // Without it only the height stays and the light is said by its height ("from above") — never a guessed side.
-const SIDE_WORDS = /\b(?:left|right|behind|front|beside|next to|opposite|across|facing|in the corner|far end|back of|side of)\b|слева|справа|сзади|позади|за (?:ней|ним|спиной)|перед|напротив|рядом|в углу/i;
-// "Near / by / at the window" places it only as well as that other thing is placed (Codex x171).
-const NEAR_WORDS = /\b(?:near|by the|at the|over the|above the|under the)\b|возле|у окна|у двери|над столом/i;
+// Absolute side words: a side of the frame or the room ("left", "right"), or a side of a person ("behind her", "in front
+// of him", "to her left"). Words that relate it to another thing ("beside the window", "behind the counter", "by her
+// bed") place it only through an anchor to a thing that is itself placed (Codex x172, x173).
+const SIDE_WORDS = /\b(?:left|right)\b|\b(?:behind|in front of|beside|next to|opposite|across from|facing|to the (?:left|right) of)\s+(?:her|him|them|me|us|you|the (?:woman|man|girl|boy|person|people|couple|child|subject))\b|слева|справа|за (?:ней|ним|ними|спиной)|перед (?:ней|ним|ними)|напротив (?:неё|нее|него|них)/i;
 const sidedBy = (...texts) => texts.some((t) => SIDE_WORDS.test(String(t || '')));
 const heightOnly = (c) => (c ? { bearing: null, radius: null, elevation: c.elevation || null } : null);
 const SKYWORDS = { sky: (q) => /\bsk(?:y|ies)\b/i.test(q) || tokens(q).some((w) => /^неб(?:о|а|е|у|ом|еса)$/.test(w)), sun: (q) => /\bsun(?:light|shine|ny|lit)?\b/i.test(q) || tokens(q).some((w) => /^солн(?:ц|ечн)/.test(w)) };
@@ -265,14 +266,19 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     // A horizontal position needs evidence (Codex x171): the source's own sighting or side words, or those of its fixture
     // object. The sun and the sky keep their incoming direction (their own rules decide it).
     const fixture = objects.find((o) => o.localId === objectLocalId);
+    // A thing is placed by a picture box or its own absolute side words; the place itself (architecture) never places.
     const placedObj = (id) => { const o = objects.find((x) => x.id === id); return Boolean(o && o.kind !== 'architecture' && (o.refBox || sidedBy(o.authorQuote, o.anchor?.words))); };
-    const nearPlaced = (a, ...t) => Boolean(a?.objectId && placedObj(a.objectId) && t.some((x) => NEAR_WORDS.test(String(x || ''))));
-    const sided = rec.seenIn.some((v) => v.refBox) || sidedBy(rec.authorQuote, rec.anchor?.words) || nearPlaced(rec.anchor, rec.anchor?.words, rec.authorQuote)
-      || Boolean(fixture && (fixture.refBox || sidedBy(fixture.authorQuote, fixture.anchor?.words) || nearPlaced(fixture.anchor, fixture.anchor?.words, fixture.authorQuote)));
+    const nearPlaced = (a) => Boolean(a?.objectId && a.relation && placedObj(a.objectId));
+    const sided = rec.seenIn.some((v) => v.refBox) || sidedBy(rec.authorQuote, rec.anchor?.words) || nearPlaced(rec.anchor)
+      || Boolean(fixture && (fixture.refBox || sidedBy(fixture.authorQuote, fixture.anchor?.words) || nearPlaced(fixture.anchor)));
     rec.positionEvidence = rec.coordMode === 'incoming-direction' ? 'direction' : sided ? 'side' : 'height-only';
     if (rec.positionEvidence === 'height-only') {
       rec.sceneCoord = heightOnly(rec.sceneCoord);
-      if (fixture && fixture.kind === 'light-fixture' && !fixture.refBox && !sidedBy(fixture.authorQuote, fixture.anchor?.words)) { fixture.sceneCoord = heightOnly(fixture.sceneCoord); fixture.positionEvidence = 'height-only'; }
+      if (fixture && fixture.kind === 'light-fixture' && !fixture.refBox && !sidedBy(fixture.authorQuote, fixture.anchor?.words)) {
+        fixture.sceneCoord = heightOnly(fixture.sceneCoord);
+        // Height-only is a place only when a height or an anchor is known (Codex x172: no fail-open).
+        if (fixture.sceneCoord?.elevation || fixture.anchor?.relation) fixture.positionEvidence = 'height-only';
+      }
     }
     // A known source is placed (Codex x143): every sighting has its box, and the source has a place coordinate, an
     // anchor, or a fixture that has one — else it is not known enough to be the picture's or the author's. A known

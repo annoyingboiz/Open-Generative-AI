@@ -43,3 +43,15 @@ test('store: a trace is read only by its owner; a clip link records what was add
   assert.equal(store.ofGeneration('gen_1'), 'r1');
   assert.deepEqual(sendTimeAdditions('A.', 'A.'), []);
 });
+
+test('attribution: a paraphrased light result is traced to its contribution through the composite field; the colour line to the colourist', () => {
+  const wv = { lightingResults: [
+    { direction: 'from frame right, high above', hardness: 'hard', colour: 'warm white', results: ['Her frame-right cheekbone brightens; a short shadow shapes her nose.'] },
+    { direction: 'from behind and to frame right of the subject, high above', hardness: 'soft', colour: 'warm white', results: ['Shelf tops pick up faint warmth; the gaps stay dark.'] },
+  ], colour: { palette: ['brown', 'cream'], contrast: 'Moderate contrast keeps the shift across her cheeks gentle but distinct.' }, style: { parameters: { colour: 'warm amber highlights, natural skin' } } };
+  const p = 'Style: Soft warm white from high rear right barely warms the dark shelves. Brown and cream, moderate contrast, natural skin, amber highlights, no haze.';
+  const a = attribute(p, { writerView: wv, retained: [{ id: 'c1', emitterId: 'light:a' }, { id: 'c2', emitterId: 'light:b' }], contributions: [{ id: 'c2', role: 'practical-accent', hardness: 'soft' }] });
+  assert.equal(a.sentences[0].sources[0].path, 'writerView.lightingResults[1]');
+  assert.equal(a.sentences[0].sources[0].detail.emitterId, 'light:b');
+  assert.equal(a.sentences[1].sources[0].owner, 'C4');
+});

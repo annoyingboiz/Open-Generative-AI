@@ -49,13 +49,13 @@ export function ownerOfPath(path, ctx = {}) {
   const p = String(path);
   if (/^writerView\.lightPlan\./.test(p)) return { owner: 'code:light-scheme', rule: `crew.js night scheme (${ctx.lightScheme || 'low key'})` };
   if (/^writerView\.focus\./.test(p)) return { owner: 'code:focus-resolver', rule: 'shot-map focus sentence (optics + layers)' };
-  if (/^writerView\.frame\./.test(p)) return { owner: 'code:framing', rule: 'look framing (shot size)' };
+  if (/^writerView\.frame(\.|$)/.test(p)) return { owner: 'code:framing', rule: 'look framing (shot size)' };
   if (/^writerView\.references\[/.test(p)) return { owner: 'code:place-line', rule: 'reference role line (place)' };
   if (/^writerView\.layers\[/.test(p)) return { owner: 'D:resolver', rule: 'layers from the director’s entities and the shot geometry' };
   if (/^writerView\.lightingResults\[/.test(p)) return { owner: 'C1', rule: 'light department contribution' };
   if (/^writerView\.style\.parameters\./.test(p)) return { owner: 'B', rule: 'director style parameter' };
   if (/^writerView\.style\./.test(p)) return { owner: 'B', rule: 'director style' };
-  if (/^writerView\.colour\./.test(p)) return { owner: 'C4', rule: 'colourist' };
+  if (/^writerView\.colour(\.|$)/.test(p)) return { owner: 'C4', rule: 'colourist' };
   if (/^writerView\.atmosphere/.test(p)) return { owner: 'C3', rule: 'atmosphere department' };
   if (/^writerView\.(subject|action|sceneFacts|authorLight|authorFraming|dialogue)/.test(p)) return { owner: 'author', rule: 'the author’s words (B fact)' };
   if (/^writerView\.intent\./.test(p)) return { owner: 'B', rule: 'director intent' };
@@ -87,6 +87,12 @@ const containment = (small, big) => { const A = words(small); if (!A.length) ret
 // their inputs. A sentence with no matching field is the writer's own words.
 export function attribute(prompt, { writerView = {}, retained = [], contributions = [], facts = [], styleParameters = {}, lightScheme = null } = {}) {
   const fields = leaves(writerView).filter((l) => !/\.(?:id|entityId|tag|role|where|direction|hardness|colour)$/.test(l.path) || /lightPlan|focus|frame/.test(l.path));
+  // Composite fields: a writer renders a light result, a layer or the colour as one sentence from several parts.
+  const join = (...xs) => xs.flat().filter((x) => typeof x === 'string' && x.trim()).join(' ');
+  (writerView.lightingResults || []).forEach((l, i) => fields.push({ path: `writerView.lightingResults[${i}]`, text: join(l.hardness, l.colour, l.direction, l.results || []) }));
+  (writerView.layers || []).forEach((l, i) => fields.push({ path: `writerView.layers[${i}]`, text: join(l.names || [], l.where, l.region, l.looks, l.visiblePart, l.share) }));
+  if (writerView.colour) fields.push({ path: 'writerView.colour', text: join(writerView.colour.palette || [], writerView.colour.contrast, writerView.colour.skin, writerView.style?.parameters?.colour, writerView.atmosphere ? '' : 'no haze') });
+  if (writerView.frame) fields.push({ path: 'writerView.frame', text: join(writerView.frame.framedSubject, writerView.frame.region, writerView.frame.height, writerView.frame.angle, writerView.frame.behavior) });
   const sents = splitSentences(prompt);
   const byContribution = (path) => {
     const i = Number((/lightingResults\[(\d+)\]/.exec(path) || [])[1]);
@@ -98,10 +104,15 @@ export function attribute(prompt, { writerView = {}, retained = [], contribution
   const out = sents.map((s, idx) => {
     const body = s.block ? s.text.slice(s.block.length + 1).trim() : s.text;
     const scored = fields.map((f) => {
-      const exact = body === f.text.trim() || body === `${f.text.trim()}.` || s.text.includes(f.text.trim());
-      const score = exact ? 1 : Math.max(jaccard(body, f.text), 0.9 * containment(f.text, body));
-      return { ...f, score, exact };
-    }).filter((f) => f.score >= 0.34).sort((a, b) => b.score - a.score).slice(0, 4);
+      const ft = f.text.trim().replace(/[.;:]+$/, '');
+      const bt = body.replace(/[.;:]+$/, '');
+      // Exact: the sentence is that field (or that field is mostly this sentence) — a short name inside a long
+      // sentence is not a match.
+      const exact = bt === ft || (ft.includes(bt) && bt.length >= 12) || (bt.includes(ft) && ft.length >= 0.6 * bt.length);
+      // How much of the field the sentence says, and how much of the sentence the field explains (long sentences only).
+      const score = exact ? 1 : Math.max(jaccard(body, f.text), 0.9 * containment(f.text, body) * Math.min(1, f.text.length / Math.max(1, body.length) * 1.5), words(body).length >= 5 ? 0.75 * containment(body, f.text) : 0);
+      return { ...f, score, exact, len: ft.length };
+    }).filter((f) => f.score >= 0.34).sort((a, b) => b.score - a.score || b.len - a.len).slice(0, 4);
     const top = scored[0] || null;
     const method = !top ? 'writer-own' : top.exact ? 'exact' : top.score >= 0.6 ? 'close' : 'loose';
     const sources = scored.map((f) => {

@@ -125,7 +125,8 @@ export const PRESSURE = [
   { kind: 'uncontrolled-soft-spill', weight: 1, re: /\b(?:soft (?:key|fill|wash|spill)|even(?:ly)? (?:lit|light)|wrap(?:s|ping)? (?:around )?the (?:room|background))\b/i },
 ];
 const DARKENING = /\b(?:dark(?:er|ens?)?|deep(?:er)? shadow|shadowed|falls? (?:off|away|into)|near[- ]black|black|dim(?:mer)?|silhouett)/i;
-const BG_WORDS = /\b(?:background|behind (?:her|him|them|the subject)|far (?:wall|side)|corners?|the room)\b/i;
+// "behind her" is also a light direction ("light from behind her"), so it is not a background word.
+const BG_WORDS = /\b(?:background|far (?:wall|side)|corners?|the room)\b/i;
 
 // Does a statement talk about the protected background? By the background's own names (the place and the things
 // behind the focus) or by plain background words.
@@ -172,7 +173,7 @@ export function buildLightBook({ portrait = null, analysis = null, lightPlan = n
   const paths = sources.flatMap((s) => pathsOf(s, { subjectCoord: subject?.sceneCoord || null }));
   const claims = protectedClaims(lightPlan, { backgroundNames });
   const pressure = accumulate(statements, claims);
-  return { schema: LIGHT_SCHEMA, atlas: ATLAS.version, owners: OWNERS, paths, claims, pressure };
+  return { schema: LIGHT_SCHEMA, atlas: ATLAS.version, owners: OWNERS, paths, claims, pressure, backgroundNames };
 }
 
 // Every light statement the passes made for this shot, with its owner and, where the record says it, its target:
@@ -181,7 +182,8 @@ export function buildLightBook({ portrait = null, analysis = null, lightPlan = n
 export function statementsOf({ analysis = null, director = null, c1 = null, c3 = null, c4 = null, map = null } = {}) {
   const ents = analysis?.scene?.entities || [];
   const F = map?.debug?.F || 0;
-  const behind = new Set((map?.debug?.items || []).filter((x) => x.z?.[0] > F).map((x) => x.id));
+  // Things clearly behind the focus (never a person), plus the place itself.
+  const behind = new Set((map?.debug?.items || []).filter((x) => x.z?.[0] > F * 1.15 && ents.find((e) => e.id === x.id)?.kind !== 'person').map((x) => x.id));
   const placeId = analysis?.scene?.environment?.placeObjectId;
   if (placeId) behind.add(placeId);
   const out = [];
@@ -193,7 +195,25 @@ export function statementsOf({ analysis = null, director = null, c1 = null, c3 =
   if (c3?.result) out.push({ owner: 'C3', field: 'result', text: c3.result });
   if (c3?.zones?.far) out.push({ owner: 'C3', field: 'zones.far', text: c3.zones.far, target: 'background' });
   for (const k of ['curve', 'blacks', 'highlights', 'skin', 'finish']) if (c4?.[k]) out.push({ owner: 'C4', field: k, text: c4[k] });
-  for (const p of c4?.paletteUse || []) out.push({ owner: 'C4', field: 'palette', text: p, target: 'background' });
+  for (const p of c4?.paletteUse || []) out.push({ owner: 'C4', field: 'palette', text: p });
   const backgroundNames = [...behind].map((id) => ents.find((e) => e.id === id)?.name).filter(Boolean);
   return { statements: out, backgroundNames };
+}
+
+// Stage B step 6: before the writer, every statement that pushes the protected background is taken out of the writer
+// view (recorded with its reason, never silently). Returns what was removed.
+export function enforceBackground(writerView, pressure) {
+  const removed = [];
+  if (!pressure || pressure.verdict === 'no protected background') return removed;
+  const bad = new Set(pressure.pressures.filter((p) => p.hits.some((h) => h.kind !== 'light-material')).map((p) => p.text));
+  if (!bad.size) return removed;
+  const take = (where, text) => { removed.push({ where, text, why: 'pushes the protected background brighter or more readable' }); };
+  for (const l of writerView.lightingResults || []) l.results = (l.results || []).filter((r) => (bad.has(r) ? (take('light result', r), false) : true));
+  writerView.lightingResults = (writerView.lightingResults || []).filter((l) => (l.results || []).length);
+  for (const k of ['contrast', 'skin', 'shadows', 'highlights', 'finish']) if (writerView.colour?.[k] && bad.has(writerView.colour[k])) { take(`colour ${k}`, writerView.colour[k]); delete writerView.colour[k]; }
+  for (const [k, v] of Object.entries(writerView.style?.parameters || {})) if (bad.has(v)) { take(`style ${k}`, v); delete writerView.style.parameters[k]; }
+  if (writerView.atmosphere?.zones) writerView.atmosphere.zones = writerView.atmosphere.zones.filter((z) => (bad.has(z.replace(/^[^:]+:\s*/, '')) ? (take('atmosphere zone', z), false) : true));
+  if (writerView.atmosphere?.result && bad.has(writerView.atmosphere.result)) { take('atmosphere', writerView.atmosphere.result); writerView.atmosphere.result = null; }
+  if (writerView.exposure && bad.has(writerView.exposure)) { take('exposure', writerView.exposure); delete writerView.exposure; }
+  return removed;
 }

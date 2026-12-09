@@ -82,7 +82,7 @@ export function atmosPrompt() {
   return [
     'You are the special-effects and atmosphere supervisor of one shot.',
     ...commonRules, NO_NEW_THINGS,
-    'Air only from the author\'s words: their weather (rain, fog, snow, wind), an action that makes it (a car drives past → dust, an explosion or fire → smoke, a kettle boils → steam, frost → breath) or the medium named ("haze", "dust"). Never because of the kind of place (a café or a kitchen alone makes no haze). If the author gives none of these, medium "none" — clean air (glossy looks keep the distance bright and saturated). Haze lowers contrast with distance (the far wall first, the near face last); beams, shafts and streaks show only with light from behind or the side (give revealedByEmitterId); rain needs wet receiving surfaces; dust settles after the event.',
+    'Air only from the author\'s words: their weather (rain, fog, snow, wind), an action that makes it (a car drives past → dust, an explosion or fire → smoke, a kettle boils → steam, frost → breath) or the medium named ("haze", "dust"). Never because of the kind of place (a café or a kitchen alone makes no haze). If the author gives none of these, medium "none" — clean air. The air is yours; how bright or readable the background is, is not (the light department\'s). Haze lowers contrast with distance (the far wall first, the near face last); beams, shafts and streaks show only with light from behind or the side (give revealedByEmitterId); rain needs wet receiving surfaces; dust settles after the event.',
     `Media: ${JSON.stringify(PRODUCTION.atmosphere)}`,
     'Audit: medium, density (by depth: near the camera, around the subject, far behind; a longer view from farther back looks through more air), revealer, motion (wind, plume, source behaviour), receiving-surfaces (wet, dusty, contact).',
     'Answer: {"version":"atmos-plan/1",' + auditShape('C3') + ',"medium":"none|haze|smoke|fog|steam|dust|rain|wet-down|breath|ash","motivation":"…","revealedByEmitterId":null,"zones":{"near":null,"middle":"…","far":"…"},"physics":["…"],"result":"…"}',
@@ -95,6 +95,7 @@ export function colourPrompt() {
     'You are the colourist of one shot.',
     ...commonRules, NO_NEW_THINGS,
     'A grade refines what was shot: it cannot create a light direction, a reflection, depth or an object. Use only colours from the brief\'s palette (or the added accent); protect skin, product and whites. A film look is contrast in the mids with a soft toe and shoulder, not crushed blacks.',
+    'How bright, visible or readable the background or any of its things is, is not yours: it belongs to the light department and the shot\'s plan. Never write that shadows, shelves, edges or outlines stay readable, visible or legible. Palette entries are colour words only (cream, amber, wood brown) — never a material (no plaster, stone or tile).',
     'Audit: palette (3–5 colour words of the scene), curve, blacks, highlights, protected (skin, product, whites), finish (grain, halation or none — restrained).',
     'Answer: {"version":"colour-plan/1",' + auditShape('C4') + ',"paletteUse":["…"],"curve":"…","blacks":"…","highlights":"…","skin":"…","finish":"…"}',
   ].join('\n');

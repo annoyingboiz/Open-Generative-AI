@@ -10,7 +10,7 @@ import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, produc
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
 import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak } from './scene-portrait.js';
 import { createTrace, addPass, attribute, finishTrace } from './astra-trace.js';
-import { buildLightBook, statementsOf, contributionEdge, EDGE_WORDS } from './astra-light.js';
+import { buildLightBook, statementsOf, contributionEdge, EDGE_WORDS, enforceBackground } from './astra-light.js';
 import { exactAuthorFacts, buildContract, validateContract, newRequestId, authorSentences } from './astra-contract.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -471,9 +471,11 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // C1, C3, C4 in parallel on the same brief. Each is required: a failed department stops Auto-direct with an explicit
     // status instead of a reduced prompt (spec step 1, G20). They still run to the end together, so the status names
     // every department that failed.
-    const briefMsg = (cols, extra = '') => `PRODUCTION BRIEF (data):\n${JSON.stringify(brief)}\n\nARCHETYPES (data):\n${JSON.stringify(archetypeSlice(director.archetypes, cols))}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}${extra}`;
+    // Stage B (Codex x158, D14): the departments get no scene archetypes and no old director layer — both named kinds of
+    // places and pushed background, bounce and readability on their own.
+    const briefMsg = (cols, extra = '') => `PRODUCTION BRIEF (data):\n${JSON.stringify(brief)}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}${extra}`;
     const dept = async (node, fn) => { const a = Date.now(); try { const v = await fn(); mark(node, a); departments[node] = v ? { state: 'ok' } : { state: 'invalid', reason: 'empty answer' }; return v; } catch (error) { mark(node, a); timings[node].failed = clean(error.message, 120); departments[node] = { state: stateOf(error), reason: clean(error.message, 160) }; log?.warn?.(`crew ${node}: ${error.message}`); return null; } };
-    const directorText = dirOk ? directorLayer(dirOk, [typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n')) : '';
+    const directorText = '';
     // Light, air and colour only (Denis 7.12: no set dressing — nothing is added to the author's scene).
     // Stage B: the edge of every light is the code's, from its source's path (the department's own hard/soft is kept as
     // proposedHardness in the trace only).
@@ -543,9 +545,13 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     departments.D = { state: 'ok' };
     // Stage B step 2: the light book of this shot (paths, protected claims, pressure on the protected background) —
     // recorded only; it does not change the prompt yet.
+    // Step 6: statements that push the protected background are taken out of the writer view before the writer sees it.
     try {
       const { statements, backgroundNames } = statementsOf({ analysis, director, c1, c3, c4, map });
-      addPass(trace, 'L:light-book', { output: buildLightBook({ portrait, analysis, lightPlan: map.writerView.lightPlan || null, statements, backgroundNames }) });
+      const book = buildLightBook({ portrait, analysis, lightPlan: map.writerView.lightPlan || null, statements, backgroundNames });
+      book.removed = enforceBackground(map.writerView, book.pressure);
+      if (book.claims.some((c) => c.id === 'claim:bg-below-face')) map.check.protectedBackground = { names: [...backgroundNames, ...(map.sceneMap?.environment?.placeType ? [map.sceneMap.environment.placeType] : [])] };
+      addPass(trace, 'L:light-book', { output: book });
     } catch (error) { addPass(trace, 'L:light-book', { status: 'error', note: clean(error.message, 200) }); }
     addPass(trace, 'D:output', { output: { c1Final: c1, writerView: map.writerView, retainedContributions: map.retainedContributions, sourceShots: map.sourceShots, warnings: map.warnings, lightScheme: map.lightScheme || null } });
 

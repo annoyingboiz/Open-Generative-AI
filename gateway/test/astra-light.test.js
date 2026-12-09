@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ATLAS, FAMILIES, pathsOf, edgeOf, pressureOf, accumulate, protectedClaims, buildLightBook, contributionEdge, EDGE_WORDS } from '../src/astra-light.js';
+import { ATLAS, FAMILIES, pathsOf, edgeOf, pressureOf, accumulate, protectedClaims, buildLightBook, contributionEdge, EDGE_WORDS, enforceBackground } from '../src/astra-light.js';
+import { paletteWords } from '../src/crew.js';
 import { portraitPrompt, lightPrompt } from '../src/crew-prompts.js';
 
 const PLACE_WORDS = /\b(?:caf[eé]|bar|kitchen|restaurant|office|bedroom|street|park|church|club|shop|hotel|classroom|studio|garage|warehouse)\b/i;
@@ -69,4 +70,18 @@ test('contribution edge: direct light takes its source path edge; bounce is broa
   assert.equal(contributionEdge({ kind: 'bounce', emitterId: 'light:b' }, portrait), 'broad');
   assert.equal(contributionEdge({ kind: 'direct', emitterId: 'light:x' }, portrait), 'unresolved');
   assert.equal(EDGE_WORDS.unresolved, null);
+});
+
+test('before the writer: the Gate 1 phrases are taken out of the writer view with a reason; the face results and palette colours stay', () => {
+  const names = ['the shelves', 'the café'];
+  const claims = protectedClaims({ background: 'B.', grade: 'G.' }, { backgroundNames: names });
+  const wv = { lightingResults: [{ results: ['Warm light grazes her cheekbone.'] }, { results: ['A narrow highlight follows her shoulder.', 'Shelf edges remain faintly visible, with deep shadows between them.'] }],
+    colour: { palette: ['cream', 'brown'], contrast: 'Gentle midtone contrast.', shadows: 'Dark shelves stay subdued, their edges still readable.' }, style: { parameters: { contrast: 'gentle', colour: 'warm' } } };
+  const statements = [...wv.lightingResults.flatMap((l) => l.results.map((r) => ({ owner: 'C1', field: 'r', text: r }))), { owner: 'C4', field: 'blacks', text: wv.colour.shadows }];
+  const removed = enforceBackground(wv, accumulate(statements, claims));
+  assert.deepEqual(removed.map((r) => r.where).sort(), ['colour shadows', 'light result']);
+  assert.deepEqual(wv.lightingResults.flatMap((l) => l.results), ['Warm light grazes her cheekbone.', 'A narrow highlight follows her shoulder.']);
+  assert.deepEqual(wv.colour.palette, ['cream', 'brown']);
+  assert.equal(paletteWords('cream plaster'), 'cream');
+  assert.equal(paletteWords('wood brown'), 'wood brown');
 });

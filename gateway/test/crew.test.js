@@ -189,6 +189,10 @@ test('crew words become looks; the words never reach the prompt; negatives only 
   // The protected light-plan sentences are checked byte for byte: case, quotes and spacing count (Codex x158).
   const lp = { ...map, check: { ...map.check, lightPlan: ["Only the café's own two pendant lamps may glow in the frame; no other light source is visible in the frame."] } };
   assert.ok(!validateCrew("Clean air. Only the café's own two pendant lamps may glow in the frame; no other light source is visible in the frame.", lp).hard.some((p) => /light-plan/.test(p)));
+  // Stage B step 7: a sentence that lifts the protected background is a hard problem; the protected sentences are not.
+  const pb = { ...lp, check: { ...lp.check, protectedBackground: { names: ['the shelves', 'café'] } } };
+  assert.ok(validateCrew("Only the café's own two pendant lamps may glow in the frame; no other light source is visible in the frame. Shelf edges remain faintly visible.", pb).hard.some((p) => /lifts the protected background/.test(p)));
+  assert.ok(!validateCrew("Only the café's own two pendant lamps may glow in the frame; no other light source is visible in the frame. Warm light grazes her cheekbone.", pb).hard.some((p) => /lifts the protected/.test(p)));
   for (const bad of ["Only the café’s own two pendant lamps may glow in the frame; no other light source is visible in the frame.", "Only the café's own two pendant lamps may glow in the frame;  no other light source is visible in the frame.", "only the café's own two pendant lamps may glow in the frame; no other light source is visible in the frame."]) assert.ok(validateCrew(bad, lp).hard.some((p) => /light-plan/.test(p)), bad);
   assert.ok(validateCrew('Smoke drifts behind her.', map).hard.some((p) => /author said/.test(p)));
   assert.ok(validateCrew('A framed photograph of her son sits on the table.', map).hard.some((p) => /photograph/.test(p)));
@@ -377,9 +381,14 @@ test('step 2: portrait first; the director gets it; a failed portrait stops ever
   assert.ok(win.provenance.observationId);
   const lamp = c.lightInventory.sources.find((s) => s.id === ids.get('lamp'));
   assert.equal(lamp.anchor.words, 'over the counter', 'the anchor reaches the contract');
-  const brief = JSON.parse(llm.calls.find((c2) => c2.purpose === 'crew-light').prompt.match(/PRODUCTION BRIEF \(data\):\n(.*)\n\nARCHETYPES/)[1]);
+  const brief = JSON.parse(llm.calls.find((c2) => c2.purpose === 'crew-light').prompt.match(/PRODUCTION BRIEF \(data\):\n(.*)\n\nAPP LOOK/)[1]);
   assert.equal(brief.sourceGraph.find((s) => s.id === ids.get('lamp')).anchor.words, 'over the counter', 'the light department sees the anchor');
   assert.ok(brief.sourceGraph.every((s) => s.shot && s.shot.disposition));
+  // Stage B: the departments get no director light prose, no scene archetypes, no old director layer.
+  assert.ok(Object.keys(brief.styleParameters).every((k) => ['contrast', 'colour'].includes(k)), JSON.stringify(brief.styleParameters));
+  assert.equal(brief.archetypes, undefined);
+  for (const pur of ['crew-light', 'crew-colour', 'crew-atmosphere']) assert.ok(!/ARCHETYPES/.test(llm.calls.find((c2) => c2.purpose === pur).prompt), pur);
+  assert.ok(brief.sourceGraph.every((s) => Array.isArray(s.lightPaths)), 'every source comes with its light paths');
   // A failed portrait: no director, no departments, no writer.
   const llm2 = crewLlm(ANSWERS({ 'crew-portrait': 'not json' }));
   await assert.rejects(createPromptAdapter({ llm: llm2 }).adapt({ id: 1 }, BODY()), (e) => e instanceof AdaptError && e.details.shotMap.departments.P1.state === 'invalid' && e.details.shotMap.departments.B.state === 'pending');

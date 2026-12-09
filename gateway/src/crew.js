@@ -3,7 +3,7 @@
 //   → C1 DP+gaffer, C2 design, C3 atmosphere, C4 colour (in parallel, one shared brief) → this file merges them
 //   under author > continuity > observation > department → resolveShot (shot-map.js) → writer → validator.
 // Nothing here reaches the video model directly: the writer view does, and the validator checks the prompt.
-import { pathsOf } from './astra-light.js';
+import { pathsOf, pressureOf } from './astra-light.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -205,10 +205,17 @@ export function productionBrief(analysis, director, { surveys = [], look = {}, a
     atmosphereIntent: director.brief.atmosphereIntent,
     surfaces: director.brief.surfaces,
     blocking: director.blocking, intent: director.intent,
-    archetypes: director.archetypes, lightingSchool: director.lightingSchool,
-    styles: director.styles, styleParameters: Object.fromEntries(Object.entries(director.styleParameters).map(([k, v]) => [k, v.value])),
+    lightingSchool: director.lightingSchool,
+    // Stage B (Codex x158): the director's light prose (key hardness, fill, separation, background) is not passed on —
+    // the light department alone owns light results; kinds of places (archetypes) are not passed to the departments (D14).
+    styles: director.styles, styleParameters: Object.fromEntries(Object.entries(director.styleParameters).filter(([k]) => DIRECTOR_KEEPS.includes(k)).map(([k, v]) => [k, v.value])),
   };
 }
+// What of the director's style parameters other passes may see (stage B): contrast and colour intent only.
+export const DIRECTOR_KEEPS = ['contrast', 'colour'];
+// Surface materials are observations, never palette words (Gate 1: "cream plaster" lifted the background).
+const SURFACE_MATERIALS = /\b(?:plaster|stucco|concrete|tiles?|tiled|stone|brick|marble|paint(?:ed)?|wallpaper|walls?|plasterwork|render|drywall)\b/gi;
+export const paletteWords = (p) => String(p || '').replace(SURFACE_MATERIALS, ' ').replace(/\s+/g, ' ').trim();
 // Only the archetypes the director chose, with the department's own columns (keeps each prompt short).
 export function archetypeSlice(ids, cols) {
   return PRODUCTION.archetypes.filter((a) => ids.includes(a.id)).map((a) => Object.fromEntries([['id', a.id], ['name', a.name], ...cols.filter((c) => a[c]).map((c) => [c, a[c]])]));
@@ -300,7 +307,8 @@ export function mergeCrew(analysis, director, brief, { atmos = null, colour = nu
     const allowed = new Set([...brief.palette.physical, ...brief.palette.protected, authorText, ...analysis.scene.entities.map((e) => e.name)].join(' ').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2));
     const keep = (v, k) => { if (!v) return null; if (DIRECTION_RE.test(v)) { dropped.push({ by: 'colour', what: `${k}: ${v}`, why: 'a grade cannot make light directions or reflections' }); return null; } return vetoed(v) ? null : v; };
     const paletteUse = colour.paletteUse.filter((c) => { const ok = c.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2).every((w) => allowed.has(w) || /^(?:warm|cool|deep|pale|soft|neutral|dark|light|muted|rich|clean|dirty|natural|skin|tones?|whites?|blacks?|near|subdued|faint|slight|bright|dim|low|high|dusty|burnt|warmish|coolish|greyish|grayish)$/.test(w)); if (!ok) dropped.push({ by: 'colour', what: c, why: 'a colour the scene does not have' }); return ok; });
-    col = { curve: keep(colour.curve, 'curve'), blacks: keep(colour.blacks, 'blacks'), highlights: keep(colour.highlights, 'highlights'), skin: keep(colour.skin, 'skin'), finish: keep(colour.finish, 'finish'), palette: paletteUse };
+    col = { curve: keep(colour.curve, 'curve'), blacks: keep(colour.blacks, 'blacks'), highlights: keep(colour.highlights, 'highlights'), skin: keep(colour.skin, 'skin'), finish: keep(colour.finish, 'finish'),
+      palette: [...new Set(paletteUse.map((p) => { const w = paletteWords(p); if (w !== p) dropped.push({ by: 'colour', what: `palette: ${p}`, why: 'a surface material is not a colour (kept as its colour words)' }); return w; }).filter(Boolean))] };
   }
   return { surfaces, atmosphere, colour: col, dropped };
 }
@@ -344,6 +352,8 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   // The light department's exposure check: what the brightest parts keep (8.12: counted, never passed on).
   const exp = exposure?.status === 'use' ? pass(exposure.result, 'light', 'exposure') : null;
   if (exp) v.exposure = exp;
+  // The director's light prose is the light department's to say (stage B): only contrast and colour stay.
+  if (v.style?.parameters) for (const k of Object.keys(v.style.parameters)) if (!DIRECTOR_KEEPS.includes(k)) delete v.style.parameters[k];
   // The light plan by scheme (universal method, 8.12). The night interior is the proven low key (12.58–12.59); the
   // background is said by its light, not by its colours; the place's own lit sources may glow, with no place and no list
   // (a list rebuilds the picture sharp, 12.56); the colourist's sentence replaces "readable shadows".
@@ -494,6 +504,16 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
   // then refused.
   // Byte for byte (Codex x158): case, quotes and spacing count.
   for (const t of map.check.lightPlan || []) if (!text.includes(t)) { hard.push('a light-plan sentence is not written word for word'); break; }
+  // Stage B step 7: no sentence of the prompt may lift the protected background (brighter, more visible, more readable).
+  if (map.check.protectedBackground) {
+    const mine = new Set(map.check.lightPlan || []);
+    for (const s of text.split(/(?<=[.!?])\s+|\n+/)) {
+      const t = s.trim();
+      if (!t || [...mine].some((m) => m.includes(t) || t.includes(m)) || (map.check.focusSentence && map.check.focusSentence.includes(t.replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, '')))) continue;
+      const hits = pressureOf(t.replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, ''), map.check.protectedBackground.names || []).filter((h) => h.kind !== 'light-material');
+      if (hits.length) { hard.push(`a sentence lifts the protected background (${hits.map((h) => h.kind).join(', ')}): "${t.slice(0, 120)}"`); break; }
+    }
+  }
   const asPic = /\bas (?:in|on|seen in) the (?:[\p{L}]+ ){0,2}(?:picture|image|reference|photo)(?! (?:frame|booth|album))\b/iu;
   if (asPic.test(prose) && !asPic.test(author)) hard.push('"as in the picture" rebuilds the place picture');
   if (map.check.atmosphereMedium && !(MEDIUM_WORDS[map.check.atmosphereMedium] || [map.check.atmosphereMedium]).some(has)) soft.push(`the ${map.check.atmosphereMedium} is missing`);
@@ -503,7 +523,7 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
 }
 // Which of the shot map's own problems are hard (spec §1.1): the author's facts and tags, out-of-frame names,
 // equipment, numbers; the rest (length, counts) are soft.
-export const isHardProblem = (p) => /^place tag|no light result is written|key light result is missing|light-plan sentence|as in the picture|equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
+export const isHardProblem = (p) => /lifts the protected background|^place tag|no light result is written|key light result is missing|light-plan sentence|as in the picture|equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
 
 // The author's facts come from the director pass: a fact whose "original" words are not in what the author typed
 // (or a picture tag's label) is not the author's — a picture's text cannot make itself an author fact.

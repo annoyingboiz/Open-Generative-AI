@@ -370,7 +370,9 @@ export function checkWriterMap(prompt, map, registry) {
     const sent = String(m.sentence || '');
     let ok = true;
     // The protected plan and the focus sentence: the sentence is (part of) their exact text.
-    if (/^P\d$/.test(id) || id === 'FOCUS') ok = r.text.includes(bare(sent).replace(/[.]+$/, '')) || bare(sent).includes(r.text.replace(/[.]+$/, ''));
+    // The writer's own fixed sentence for a layer that is alive (the memo prescribes it) says that layer (E-213).
+    if (/^Y\d+$/.test(id) && /"alive":true/.test(r.text) && /^It is in the frame from the first frame to the last\.?$/.test(bare(sent))) ok = true;
+    else if (/^P\d$/.test(id) || id === 'FOCUS') ok = r.text.includes(bare(sent).replace(/[.]+$/, '')) || bare(sent).includes(r.text.replace(/[.]+$/, ''));
     else if (/^(?:L\d+(?:-\d+)?|COL|AIR|FRAME|Y\d+|V\d+)$/.test(id)) {
       // A result made only of quality words ("Warm glow.") is matched on those words, never on nothing (x165).
       // A result needs one shared content word (what or where); quality words then count toward the rest, so "pale

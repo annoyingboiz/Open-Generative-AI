@@ -193,3 +193,12 @@ test('Codex x180: the backdrop phrase is short — "behind her" alone, or a shor
   const t = 'Warm bokeh dots the background.';
   assert.deepEqual(checkWriterMap(`Subject: x.\nStyle: ${t}`, [{ sentence: t, ids: ['L1-1'] }], reg).hard, []);
 });
+
+test('E-213: the fixed "in the frame from the first frame to the last" sentence says its alive layer', async () => {
+  const { claimRegistry, checkWriterMap } = await import('../src/astra-trace.js');
+  const reg = claimRegistry({ layers: [{ names: ['the man'], where: 'in front of the focus', looks: 'out of focus, a soft shape of its own colours', alive: true }, { names: ['the shelf'], where: 'behind the focus', looks: 'soft' }] });
+  const t = 'It is in the frame from the first frame to the last.';
+  const p = `Subject: x.\nFraming: ${t}`;
+  assert.deepEqual(checkWriterMap(p, [{ sentence: t, ids: ['Y1'] }], reg).hard, []);
+  assert.ok(checkWriterMap(p, [{ sentence: t, ids: ['Y2'] }], reg).hard.length, 'not for a layer that is not alive');
+});

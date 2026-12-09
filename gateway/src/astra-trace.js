@@ -330,8 +330,10 @@ const stem = (w) => w.slice(0, 5);
 const LIGHTISH = /\b(?:light|lit|lights|lighting|glow\w*|shad\w*|dark\w*|dim\w*|bright\w*|shin\w*|illumin\w*|candle\w*|lamp\w*|sun\w*|daylight|neon|haze|hazy|silhouett\w*|focus\w*|sharp\w*|blur\w*|soft\w*|black\w*|glare|reflect\w*|highlight\w*)\b/i;
 const STOP3 = /^(?:her|his|its|the|and|but|for|are|one|two|all|any|out|off|she|him|who|has|had|was|own|yet)$/;
 // Words that describe a light's quality, not what it does or where: one of them alone never says a result (x164 #2).
-const GENERIC = /^(?:warm|cool|cold|soft|hard|brigh|dark|deep|faint|gentl|golde|light|lit|subtl|stron|weak|pale|rich|low|high|glow|warmt|tone|tones)$/;
-const stems = (t, { content = false } = {}) => new Set(words(t).filter((w) => w.length > 2 && !STOP.test(w) && !STOP3.test(w)).map(stem).filter((w) => !content || !GENERIC.test(w)));
+const GENERIC = /^(?:warm\w*|cool\w*|cold\w*|soft\w*|hard\w*|bright\w*|dark\w*|deep\w*|faint\w*|gentl\w*|golden|gold|light|lights|lit|lighting|subtl\w*|strong\w*|weak\w*|pale\w*|rich\w*|low|lower|high|higher|glow\w*|tones?|toned|hue|hues)$/;
+// A few target words that say the same thing (x165): one class stem for each group.
+const SAME = new Map(Object.entries({ visage: 'face', features: 'face', mug: 'cup', lip: 'rim', locks: 'hair', brow: 'foreh', brows: 'foreh', forehead: 'foreh' }));
+const stems = (t, { content = false } = {}) => new Set(words(t).filter((w) => w.length > 2 && !STOP.test(w) && !STOP3.test(w) && (!content || !GENERIC.test(w))).map((w) => SAME.get(w) || stem(w)));
 // Each written occurrence of a sentence needs its own map entry (x164 #3): entries are used up in order.
 function pairSentences(sents, map) {
   const bare = (x) => String(x || '').trim().replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, '');
@@ -370,11 +372,12 @@ export function checkWriterMap(prompt, map, registry) {
     // The protected plan and the focus sentence: the sentence is (part of) their exact text.
     if (/^P\d$/.test(id) || id === 'FOCUS') ok = r.text.includes(bare(sent).replace(/[.]+$/, '')) || bare(sent).includes(r.text.replace(/[.]+$/, ''));
     else if (/^(?:L\d+(?:-\d+)?|COL|AIR|FRAME|Y\d+|V\d+)$/.test(id)) {
-      const result = /^L\d+-\d+$/.test(id);
+      // A result made only of quality words ("Warm glow.") is matched on those words, never on nothing (x165).
+      const result = /^L\d+-\d+$/.test(id) && stems(r.text, { content: true }).size > 0;
       const a = stems(r.text, { content: result }); const b = stems(sent, { content: result });
       const shared = [...a].filter((w) => b.has(w)).length;
-      const need = result ? (a.size >= 5 ? 2 : 1) : 1;
-      ok = !a.size || shared >= need || (/^L\d+$/.test(id) && DIR.test(sent) && /\b(?:light|lit|glow|sun|daylight|lamp|candle|neon|illuminat)\w*/i.test(sent));
+      const need = result ? (a.size >= 5 ? 2 : 1) : /^L\d+-\d+$/.test(id) ? Math.min(2, a.size) : 1;
+      ok = (!a.size && !/^L\d+-\d+$/.test(id)) || shared >= need || (/^L\d+$/.test(id) && DIR.test(sent) && /\b(?:light|lit|glow|sun|daylight|lamp|candle|neon|illuminat)\w*/i.test(sent));
     }
     if (!ok) { hard.push(`the writer's map says "${sent.slice(0, 60)}" renders ${id}, which it does not say`); break; }
   }

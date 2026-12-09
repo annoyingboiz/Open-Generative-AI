@@ -154,3 +154,13 @@ test('x164: a quality word alone never says a result; each written occurrence ne
   assert.ok(checkWriterMap(p4, one, reg).hard.some((h) => /no decision/.test(h)));
   assert.deepEqual(checkWriterMap(p4, [...one, ...one], reg).hard, []);
 });
+
+test('x165: a quality-only result is matched on its own words; quality variants never prove a result; same-target words pass', async () => {
+  const { claimRegistry, checkWriterMap } = await import('../src/astra-trace.js');
+  const reg = claimRegistry({ lightingResults: [{ direction: 'from frame right', results: ['Warm glow.', 'A glowing face.', 'Warm light grazes her face.'] }], colour: { palette: ['blue'] } });
+  const chk = (t, ids) => checkWriterMap(`Subject: x.\nStyle: ${t}`, [{ sentence: t, ids }], reg).hard;
+  assert.ok(chk('Blue tones shape the frame.', ['COL', 'L1-1']).some((h) => /does not say/.test(h)), 'nothing in common with a quality-only result');
+  assert.deepEqual(chk('A warm glow from frame right.', ['L1', 'L1-1']), []);
+  assert.ok(chk('Glowing signs recede behind her.', ['L1-2']).some((h) => /does not say/.test(h)), 'glowing alone');
+  assert.deepEqual(chk('A golden glow skims her visage.', ['L1-3']), [], 'visage = face');
+});

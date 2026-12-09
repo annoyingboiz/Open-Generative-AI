@@ -751,7 +751,7 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   }
   // The view's own content has to be there: the focus sentence, every layer, every visible source, most light results.
   const words = text.split(/\s+/).filter(Boolean).length;
-  if (words < 50 || words > 330) errors.push(`length ${words} words (about 120–220)`);
+  if (words < 50 || words > 330) errors.push(words > 330 ? `length ${words} words: at most 330 — shorten your own words (merge or cut descriptive phrases), keep every sentence the view gives word for word` : `length ${words} words (about 120–220)`);
   const norm = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
   const has = (phrase) => { const ws = norm(phrase).split(' ').filter((w) => w.length > 3 && !/^(?:the|with|from|that|this|their|into|only|stay|stays)$/.test(w)); return !ws.length || ws.filter((w) => norm(text).includes(w)).length >= Math.ceil(ws.length * 0.6); };
   if (resolved.check.focusSentence && !norm(text).includes(norm(resolved.check.focusSentence))) errors.push('the focus sentence is not written word for word');

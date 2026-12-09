@@ -557,9 +557,9 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     // Only one the author wants seen (presence required), never a person Astra found on a place picture (Codex x111).
     const alive = front && ['person', 'animal'].includes(x.e.kind) && x.s?.presence === 'required';
     const extra = front ? { ...(x.s?.visiblePart ? { visiblePart: x.s.visiblePart } : {}), ...(shareWords(x.s?.frameShare) ? { share: shareWords(x.s.frameShare) } : {}), ...(x.s?.faceOrientation ? { facing: x.s.faceOrientation } : {}), ...(alive ? { alive: true } : {}) } : {};
-    // The place itself is always the wash, wherever its depth anchor lands (Codex x167: at or across the focus, or behind
-    // with a weak blur, it was still a readable named layer).
-    const byColour = !front && !named && (placeItself || (x.z[0] > F && (LEVEL_RANK[x.request] >= 3 || quiet(x))));
+    // (Its anchor at or in front of the focus is left as it is here — a deep-focus or day shot may want it readable; the
+    // night plan makes it the wash in crew.js placeAsWash, Codex x167/x168.)
+    const byColour = !front && !named && x.z[0] > F && (LEVEL_RANK[x.request] >= 3 || quiet(x));
     const last = layers[layers.length - 1];
     // Merged only with the same place in the frame (a wash is one wash wherever it is) and nothing of its own.
     const sameSpot = byColour ? last?.byColour : (last?.region || null) === (x.s?.screenRegion || null);

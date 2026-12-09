@@ -368,6 +368,7 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   const lk = lightPlan(v, analysis, { lightsBehind, authorText: (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
   if (lk) {
     v.lightPlan = lk;
+    if (lk.replacesLayer) placeAsWash(v, map.check, analysis);
     if (v.colour) { delete v.colour.shadows; delete v.colour.highlights; }
     delete v.exposure;
     // The plan says how the background stands to the face: a style value saying it otherwise goes (Codex x120).
@@ -412,6 +413,20 @@ const singular = (w) => (/(?:ss|us|is)$/.test(w) ? w : w.replace(/ies$/, 'y').re
 // win; a bright look the author asked for switches the plan off. The night interior is the proven low key (12.59: 6/6);
 // the other schemes come from the corpus (12.55: practicals, deep blacks and fall-off went with cinematic frames; a day
 // exterior with the sun behind and to the side, not a front sun) and are tested together (12.61).
+// A night plan replaces the place's own layer with its background sentence: the place itself is that wash wherever its
+// depth anchor landed (at, across or in front of the focus) and however its blur was asked (Gate 1b E, Codex x167/x168).
+export function placeAsWash(v, check, analysis) {
+  const id = analysis?.scene?.environment?.placeObjectId;
+  const ent = id ? analysis.scene.entities.find((e) => e.id === id) : null;
+  const name = ent?.name || ent?.names?.[0] || null;
+  if (!name) return false;
+  let changed = false;
+  for (const l of v.layers || []) {
+    if (!l.byColour && (l.names || []).includes(name)) { l.byColour = true; l.part = name; changed = true; }
+  }
+  if (changed && check?.layerNames) check.layerNames = check.layerNames.filter((n) => n !== name);
+  return changed;
+}
 export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } = {}) {
   const env = analysis.scene.environment;
   if (v.focus?.mode === 'deep') return null;

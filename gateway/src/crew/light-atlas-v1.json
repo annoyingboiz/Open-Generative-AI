@@ -4,164 +4,577 @@
   "families": {
     "distant-solar-disk": {
       "describe": "the sun itself (direct sunlight)",
-      "parts": [{ "part": "disk", "angularDeg": [0.5, 0.56], "distribution": "directional", "throw": "distant" }],
-      "colour": "near-white daylight, warmer when low", "temporal": "stable",
-      "failures": ["oversized disk", "shadows in several directions", "sunlight turned into an even wash", "warm rim with no direct path"]
+      "parts": [
+        {
+          "part": "disk",
+          "angularDeg": [
+            0.5,
+            0.56
+          ],
+          "distribution": "directional",
+          "throw": "distant"
+        }
+      ],
+      "colour": "near-white daylight, warmer when low",
+      "temporal": "stable",
+      "failures": [
+        "oversized disk",
+        "shadows in several directions",
+        "sunlight turned into an even wash",
+        "warm rim with no direct path"
+      ]
     },
     "extended-sky-vault": {
       "describe": "open sky (no direct sun) or the sky seen through an opening from outside",
-      "parts": [{ "part": "sky", "angularDeg": [60, 180], "distribution": "environment", "throw": "distant" }],
-      "colour": "cooler than direct sun", "temporal": "slow",
-      "failures": ["flat fill from every direction", "blue painted onto every surface", "sky treated as a point source"]
+      "parts": [
+        {
+          "part": "sky",
+          "angularDeg": [
+            60,
+            180
+          ],
+          "distribution": "environment",
+          "throw": "distant"
+        }
+      ],
+      "colour": "cooler than direct sun",
+      "temporal": "slow",
+      "failures": [
+        "flat fill from every direction",
+        "blue painted onto every surface",
+        "sky treated as a point source"
+      ]
     },
     "cloud-vault": {
       "describe": "overcast sky",
-      "parts": [{ "part": "cloud", "angularDeg": [90, 180], "distribution": "environment", "throw": "distant" }],
-      "colour": "neutral to cool white", "temporal": "slow",
-      "failures": ["perfectly flat faces", "grey fog added", "no difference between open and blocked sides"]
+      "parts": [
+        {
+          "part": "cloud",
+          "angularDeg": [
+            90,
+            180
+          ],
+          "distribution": "environment",
+          "throw": "distant"
+        }
+      ],
+      "colour": "neutral to cool white",
+      "temporal": "slow",
+      "failures": [
+        "perfectly flat faces",
+        "grey fog added",
+        "no difference between open and blocked sides"
+      ]
     },
     "lunar-disk": {
       "describe": "the moon",
-      "parts": [{ "part": "disk", "angularDeg": [0.5, 0.56], "distribution": "directional", "throw": "distant", "weak": true }],
-      "colour": "not intrinsically blue", "temporal": "stable",
-      "failures": ["enormous moon", "daylight-level faces from the moon", "automatic blue tint"]
+      "parts": [
+        {
+          "part": "disk",
+          "angularDeg": [
+            0.5,
+            0.56
+          ],
+          "distribution": "directional",
+          "throw": "distant",
+          "weak": true
+        }
+      ],
+      "colour": "not intrinsically blue",
+      "temporal": "stable",
+      "failures": [
+        "enormous moon",
+        "daylight-level faces from the moon",
+        "automatic blue tint"
+      ]
     },
     "extended-night-sky": {
       "describe": "night sky without moon",
-      "parts": [{ "part": "sky", "angularDeg": [90, 180], "distribution": "environment", "throw": "distant", "weak": true }],
-      "colour": "very low level", "temporal": "stable",
-      "failures": ["bright even blue wash", "fully readable unmotivated foreground"]
+      "parts": [
+        {
+          "part": "sky",
+          "angularDeg": [
+            90,
+            180
+          ],
+          "distribution": "environment",
+          "throw": "distant",
+          "weak": true
+        }
+      ],
+      "colour": "very low level",
+      "temporal": "stable",
+      "failures": [
+        "bright even blue wash",
+        "fully readable unmotivated foreground"
+      ]
     },
     "unfilled-opening": {
       "describe": "a window, door or gap without glass or with clear glass, light from outside through it",
-      "parts": [{ "part": "opening", "sizeM": [0.3, 4], "distribution": "aperture", "throw": "room" }],
-      "colour": "the outside light's colour", "temporal": "slow",
-      "failures": ["invented opening", "wrong side", "whole interior evenly lit", "direct sun added when only sky is supported"]
+      "parts": [
+        {
+          "part": "opening",
+          "sizeM": [
+            0.3,
+            4
+          ],
+          "distribution": "aperture",
+          "throw": "medium-range"
+        }
+      ],
+      "colour": "the outside light's colour",
+      "temporal": "slow",
+      "failures": [
+        "invented opening",
+        "wrong side",
+        "everything evenly lit",
+        "direct sun added when only sky is supported"
+      ]
     },
     "screened-opening": {
       "describe": "an opening with blinds, curtain, shutters, foliage or frosted glass",
-      "parts": [{ "part": "screen", "sizeM": [0.3, 4], "distribution": "diffuse-or-patterned", "throw": "room" }],
-      "colour": "outside light filtered by the screen", "temporal": "slow (moving foliage moves the pattern)",
-      "failures": ["pattern with no hard component", "static pattern despite moving foliage", "razor edges through diffusion"]
+      "parts": [
+        {
+          "part": "screen",
+          "sizeM": [
+            0.3,
+            4
+          ],
+          "distribution": "diffuse-or-patterned",
+          "throw": "medium-range"
+        }
+      ],
+      "colour": "outside light filtered by the screen",
+      "temporal": "slow (moving foliage moves the pattern)",
+      "failures": [
+        "pattern with no hard component",
+        "static pattern despite moving foliage",
+        "razor edges through diffusion"
+      ]
     },
     "overhead-opening": {
       "describe": "a skylight or opening in a roof",
-      "parts": [{ "part": "opening", "sizeM": [0.3, 5], "distribution": "aperture", "throw": "room" }],
-      "colour": "sky colour", "temporal": "slow",
-      "failures": ["turned into a visible ceiling fixture", "undersides lit evenly"]
+      "parts": [
+        {
+          "part": "opening",
+          "sizeM": [
+            0.3,
+            5
+          ],
+          "distribution": "aperture",
+          "throw": "medium-range"
+        }
+      ],
+      "colour": "sky colour",
+      "temporal": "slow",
+      "failures": [
+        "turned into a visible ceiling fixture",
+        "undersides lit evenly"
+      ]
     },
     "compact-bare-emitter": {
       "describe": "a bare bulb, filament or small unshaded lamp",
-      "parts": [{ "part": "bulb", "sizeM": [0.001, 0.08], "distribution": "isotropic", "throw": "local" }],
-      "colour": "warm incandescent or LED white", "temporal": "smooth (cheap LEDs may flicker)",
-      "failures": ["giant halo", "even light far from a small bulb", "duplicated bulbs", "soft shadows from a bare bulb"]
+      "parts": [
+        {
+          "part": "bulb",
+          "sizeM": [
+            0.001,
+            0.08
+          ],
+          "distribution": "isotropic",
+          "throw": "local"
+        }
+      ],
+      "colour": "warm incandescent or LED white",
+      "temporal": "smooth (cheap LEDs may flicker)",
+      "failures": [
+        "giant halo",
+        "even light far from a small bulb",
+        "duplicated bulbs",
+        "soft shadows from a bare bulb"
+      ]
     },
     "shielded-downward-emitter": {
       "describe": "a lamp with an opaque shade that opens downward (pendant with a solid shade, downlight shade)",
       "parts": [
-        { "part": "shade-glow", "sizeM": [0.15, 0.6], "distribution": "shade-surface", "throw": "local", "visibleOnly": true },
-        { "part": "lower-aperture", "sizeM": [0.05, 0.5], "distribution": "downward-cone", "throw": "local" }
+        {
+          "part": "shade-glow",
+          "sizeM": [
+            0.15,
+            0.6
+          ],
+          "distribution": "shade-surface",
+          "throw": "local",
+          "visibleOnly": true
+        },
+        {
+          "part": "lower-aperture",
+          "sizeM": [
+            0.05,
+            0.5
+          ],
+          "distribution": "downward-cone",
+          "throw": "local"
+        }
       ],
-      "colour": "warm when incandescent", "temporal": "smooth",
-      "failures": ["shade glow and lower aperture collapsed into one soft source", "light through an opaque shade", "whole face softly lit from a small aperture"]
+      "colour": "warm when incandescent",
+      "temporal": "smooth",
+      "failures": [
+        "shade glow and lower aperture collapsed into one soft source",
+        "light through an opaque shade",
+        "whole face softly lit from a small aperture"
+      ]
     },
     "translucent-envelope-emitter": {
       "describe": "a lamp inside fabric, paper, frosted glass or plastic that glows all over (lantern, frosted globe)",
-      "parts": [{ "part": "envelope", "sizeM": [0.1, 1], "distribution": "envelope", "throw": "local" }],
-      "colour": "filtered by the envelope", "temporal": "smooth",
-      "failures": ["all-around room wash", "no falloff", "crisp shadows from a diffuse envelope"]
+      "parts": [
+        {
+          "part": "envelope",
+          "sizeM": [
+            0.1,
+            1
+          ],
+          "distribution": "envelope",
+          "throw": "local"
+        }
+      ],
+      "colour": "filtered by the envelope",
+      "temporal": "smooth",
+      "failures": [
+        "all-around wash",
+        "no falloff",
+        "crisp shadows from a diffuse envelope"
+      ]
     },
     "wall-mounted-apertured-emitter": {
       "describe": "a wall light with one or more openings (up, down or sideways)",
       "parts": [
-        { "part": "body-glow", "sizeM": [0.1, 0.8], "distribution": "shade-surface", "throw": "local", "visibleOnly": true },
-        { "part": "aperture", "sizeM": [0.05, 0.4], "distribution": "cone", "throw": "local" }
+        {
+          "part": "body-glow",
+          "sizeM": [
+            0.1,
+            0.8
+          ],
+          "distribution": "shade-surface",
+          "throw": "local",
+          "visibleOnly": true
+        },
+        {
+          "part": "aperture",
+          "sizeM": [
+            0.05,
+            0.4
+          ],
+          "distribution": "cone",
+          "throw": "local"
+        }
       ],
-      "colour": "fixture dependent", "temporal": "smooth",
-      "failures": ["symmetric beams from a one-way fixture", "duplicated fixture", "wall patch lighting the face from an impossible side"]
+      "colour": "fixture dependent",
+      "temporal": "smooth",
+      "failures": [
+        "symmetric beams from a one-way fixture",
+        "duplicated fixture",
+        "wall patch lighting the face from an impossible side"
+      ]
     },
     "recessed-cutoff-emitter": {
       "describe": "a recessed ceiling light or spot with a sharp cutoff",
-      "parts": [{ "part": "aperture", "sizeM": [0.04, 0.25], "distribution": "downward-cone", "throw": "local" }],
-      "colour": "LED or halogen white", "temporal": "stable",
-      "failures": ["floating ceiling disk", "broad frontal light", "cutoff ignored", "a row merged into one source"]
+      "parts": [
+        {
+          "part": "aperture",
+          "sizeM": [
+            0.04,
+            0.25
+          ],
+          "distribution": "downward-cone",
+          "throw": "local"
+        }
+      ],
+      "colour": "LED or halogen white",
+      "temporal": "stable",
+      "failures": [
+        "floating ceiling disk",
+        "broad frontal light",
+        "cutoff ignored",
+        "a row merged into one source"
+      ]
     },
     "linear-tube-emitter": {
       "describe": "a fluorescent or LED tube or strip (long line of light), bare or in a louver",
-      "parts": [{ "part": "tube", "sizeM": [0.3, 2.4], "lineWidthM": [0.01, 0.04], "distribution": "line", "throw": "room" }],
-      "colour": "white with possible green or magenta bias", "temporal": "may flicker or roll",
-      "failures": ["perfect white", "length-independent shadow softness", "one infinite ceiling wash", "dotted LEDs through a diffuser"]
+      "parts": [
+        {
+          "part": "tube",
+          "sizeM": [
+            0.3,
+            2.4
+          ],
+          "lineWidthM": [
+            0.01,
+            0.04
+          ],
+          "distribution": "line",
+          "throw": "medium-range"
+        }
+      ],
+      "colour": "white with possible green or magenta bias",
+      "temporal": "may flicker or roll",
+      "failures": [
+        "perfect white",
+        "length-independent shadow softness",
+        "one endless overhead wash",
+        "dotted LEDs through a diffuser"
+      ]
     },
     "distributed-node-emitter": {
       "describe": "string lights or many small bulbs along a line",
-      "parts": [{ "part": "nodes", "sizeM": [0.005, 0.05], "distribution": "many-points", "throw": "local", "weak": true }],
-      "colour": "decorative", "temporal": "steady or effect",
-      "failures": ["nodes multiplying", "a continuous neon line", "the string becoming the key light"]
+      "parts": [
+        {
+          "part": "nodes",
+          "sizeM": [
+            0.005,
+            0.05
+          ],
+          "distribution": "many-points",
+          "throw": "local",
+          "weak": true
+        }
+      ],
+      "colour": "decorative",
+      "temporal": "steady or effect",
+      "failures": [
+        "nodes multiplying",
+        "a continuous neon line",
+        "the string becoming the key light"
+      ]
     },
     "small-diffusion-flame": {
       "describe": "a candle, lighter or small flame",
-      "parts": [{ "part": "flame", "sizeM": [0.01, 0.07], "distribution": "isotropic", "throw": "local", "weak": true }],
-      "colour": "warm, no single Kelvin", "temporal": "gentle flicker",
-      "failures": ["whole-frame amber wash", "large reach", "random flashing", "static shadows while the flame moves"]
+      "parts": [
+        {
+          "part": "flame",
+          "sizeM": [
+            0.01,
+            0.07
+          ],
+          "distribution": "isotropic",
+          "throw": "local",
+          "weak": true
+        }
+      ],
+      "colour": "warm, no single Kelvin",
+      "temporal": "gentle flicker",
+      "failures": [
+        "whole-frame amber wash",
+        "large reach",
+        "random flashing",
+        "static shadows while the flame moves"
+      ]
     },
     "large-diffusion-flame": {
       "describe": "a fireplace, campfire or large fire",
-      "parts": [{ "part": "flame", "sizeM": [0.1, 3], "distribution": "volume", "throw": "room" }],
-      "colour": "warm, mixed", "temporal": "turbulent",
-      "failures": ["canned repeating flicker", "frame-wide brightness pumping", "fixed shadow direction"]
+      "parts": [
+        {
+          "part": "flame",
+          "sizeM": [
+            0.1,
+            3
+          ],
+          "distribution": "volume",
+          "throw": "medium-range"
+        }
+      ],
+      "colour": "warm, mixed",
+      "temporal": "turbulent",
+      "failures": [
+        "canned repeating flicker",
+        "frame-wide brightness pumping",
+        "fixed shadow direction"
+      ]
     },
     "content-driven-display": {
       "describe": "a phone, monitor, television or projection",
-      "parts": [{ "part": "screen", "sizeM": [0.05, 4], "distribution": "lambertian-front", "throw": "local" }],
-      "colour": "follows the content", "temporal": "content-driven",
-      "failures": ["blue light everywhere", "a screen as strong key from far away", "missing colour change on the face"]
+      "parts": [
+        {
+          "part": "screen",
+          "sizeM": [
+            0.05,
+            4
+          ],
+          "distribution": "lambertian-front",
+          "throw": "local"
+        }
+      ],
+      "colour": "follows the content",
+      "temporal": "content-driven",
+      "failures": [
+        "blue light everywhere",
+        "a screen as strong key from far away",
+        "missing colour change on the face"
+      ]
     },
     "gas-discharge-line": {
       "describe": "neon or glowing sign tubing",
-      "parts": [{ "part": "tube", "sizeM": [0.1, 5], "lineWidthM": [0.008, 0.025], "distribution": "line", "throw": "local" }],
-      "colour": "saturated, no Kelvin", "temporal": "steady",
-      "failures": ["every sign cyan/magenta", "all surfaces coloured equally", "mutating letters"]
+      "parts": [
+        {
+          "part": "tube",
+          "sizeM": [
+            0.1,
+            5
+          ],
+          "lineWidthM": [
+            0.008,
+            0.025
+          ],
+          "distribution": "line",
+          "throw": "local"
+        }
+      ],
+      "colour": "saturated, no Kelvin",
+      "temporal": "steady",
+      "failures": [
+        "every sign cyan/magenta",
+        "all surfaces coloured equally",
+        "mutating letters"
+      ]
     },
     "solid-state-sign-surface": {
       "describe": "a lightbox, LED panel or illuminated sign surface",
-      "parts": [{ "part": "panel", "sizeM": [0.2, 5], "distribution": "lambertian-front", "throw": "local" }],
-      "colour": "observed colour", "temporal": "steady or animated",
-      "failures": ["wall-sized coloured key", "text changing", "light cast backwards"]
+      "parts": [
+        {
+          "part": "panel",
+          "sizeM": [
+            0.2,
+            5
+          ],
+          "distribution": "lambertian-front",
+          "throw": "local"
+        }
+      ],
+      "colour": "observed colour",
+      "temporal": "steady or animated",
+      "failures": [
+        "wall-sized coloured key",
+        "text changing",
+        "light cast backwards"
+      ]
     },
     "forward-cutoff-beam": {
       "describe": "a vehicle headlamp or other forward beam with a cutoff",
-      "parts": [{ "part": "beam", "sizeM": [0.05, 0.25], "distribution": "asymmetric-beam", "throw": "distant" }],
-      "colour": "white by technology", "temporal": "stable",
-      "failures": ["visible cones in clear air", "light behind the unit", "beam turning with the camera"]
+      "parts": [
+        {
+          "part": "beam",
+          "sizeM": [
+            0.05,
+            0.25
+          ],
+          "distribution": "asymmetric-beam",
+          "throw": "distant"
+        }
+      ],
+      "colour": "white by technology",
+      "temporal": "stable",
+      "failures": [
+        "visible cones in clear air",
+        "light behind the unit",
+        "beam turning with the camera"
+      ]
     },
     "elevated-asymmetric-area-emitter": {
       "describe": "a light on a pole or a high mount over an open area",
-      "parts": [{ "part": "luminaire", "sizeM": [0.2, 1.2], "distribution": "asymmetric-down", "throw": "room" }],
-      "colour": "LED or sodium", "temporal": "stable",
-      "failures": ["even light between poles", "duplicated poles", "beams without haze"]
+      "parts": [
+        {
+          "part": "luminaire",
+          "sizeM": [
+            0.2,
+            1.2
+          ],
+          "distribution": "asymmetric-down",
+          "throw": "medium-range"
+        }
+      ],
+      "colour": "LED or sodium",
+      "temporal": "stable",
+      "failures": [
+        "even light between poles",
+        "duplicated poles",
+        "beams without haze"
+      ]
     },
     "marker-signal-emitter": {
       "describe": "a small signal or indicator light",
-      "parts": [{ "part": "marker", "sizeM": [0.005, 0.1], "distribution": "directional", "throw": "local", "weak": true }],
-      "colour": "saturated", "temporal": "steady or flashing",
-      "failures": ["marker as a coloured key", "arbitrary flashing"]
+      "parts": [
+        {
+          "part": "marker",
+          "sizeM": [
+            0.005,
+            0.1
+          ],
+          "distribution": "directional",
+          "throw": "local",
+          "weak": true
+        }
+      ],
+      "colour": "saturated",
+      "temporal": "steady or flashing",
+      "failures": [
+        "marker as a coloured key",
+        "arbitrary flashing"
+      ]
     },
     "periodic-beacon-emitter": {
       "describe": "a rotating, strobing or sequenced beacon",
-      "parts": [{ "part": "beacon", "sizeM": [0.05, 0.3], "distribution": "sweeping", "throw": "room" }],
-      "colour": "saturated or white", "temporal": "periodic",
-      "failures": ["whole scene flashing in phase", "no sweep"]
+      "parts": [
+        {
+          "part": "beacon",
+          "sizeM": [
+            0.05,
+            0.3
+          ],
+          "distribution": "sweeping",
+          "throw": "medium-range"
+        }
+      ],
+      "colour": "saturated or white",
+      "temporal": "periodic",
+      "failures": [
+        "whole scene flashing in phase",
+        "no sweep"
+      ]
     },
     "diffuse-return-patch": {
       "describe": "light bounced off an existing wall, ceiling, floor or table (not a fixture)",
-      "parts": [{ "part": "patch", "sizeM": [0.3, 4], "distribution": "lambertian", "throw": "local", "secondary": true }],
-      "colour": "the surface's colour times the source", "temporal": "follows its source",
-      "failures": ["return brighter than its input", "bounce from a black surface", "invented white wall"]
+      "parts": [
+        {
+          "part": "patch",
+          "sizeM": [
+            0.3,
+            4
+          ],
+          "distribution": "lambertian",
+          "throw": "local",
+          "secondary": true
+        }
+      ],
+      "colour": "the surface's colour times the source",
+      "temporal": "follows its source",
+      "failures": [
+        "return brighter than its input",
+        "bounce from a black surface",
+        "invented white wall"
+      ]
     },
     "unknown": {
       "describe": "the kind of emitter cannot be told",
-      "parts": [{ "part": "unknown", "distribution": "unknown", "throw": "unknown" }],
-      "colour": null, "temporal": null, "failures": []
+      "parts": [
+        {
+          "part": "unknown",
+          "distribution": "unknown",
+          "throw": "unknown"
+        }
+      ],
+      "colour": null,
+      "temporal": null,
+      "failures": []
     }
   }
 }

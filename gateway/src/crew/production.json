@@ -1409,7 +1409,7 @@
 "medium": "Dust",
 "behaviour": "Motivated by dry earth, impacts, demolition, traffic or old enclosed spaces. Particles can justify a sudden atmospheric increase.",
 "light": "Low-angle backlight makes individual particles and beams visible. Sicario used crash dust to motivate increased atmosphere. ASC",
-"failure": "Constant decorative dust in a maintained modern room"
+"failure": "Constant decorative dust with no cause"
 },
 {
 "medium": "Ash",
@@ -1426,12 +1426,12 @@
 {
 "medium": "Wet-down",
 "behaviour": "Not rain itself; produces dark pavement, reflections and local speculars. It can imply recent rain without active rainfall.",
-"light": "Low sources stretch reflections toward camera; colour sources become spatially legible. Prisoners wet streets where full rain coverage was impractical. Screen Daily",
+"light": "Low sources stretch reflections toward camera; colour sources become spatially legible. A production wet the ground where full rain coverage was impractical. Screen Daily",
 "failure": "Mirror-like dry walls and people; uniformly glossy ground"
 },
 {
 "medium": "Steam",
-"behaviour": "Motivated by heat, kitchens, vents, breath, bath or industry; rises, curls and dissipates.",
+"behaviour": "Motivated by heat, cooking, vents, breath, bathing or industry; rises, curls and dissipates.",
 "light": "Backlight defines translucent shape; should pick up local source colour.",
 "failure": "Steam emerging from cold objects or staying rigid"
 },

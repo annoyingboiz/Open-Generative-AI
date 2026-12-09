@@ -6,11 +6,11 @@ import { opticsBrief, cleanLook, REF_ROLES, cleanRoles, placeTagOf, CAMERAS } fr
 import { directorLayer, DIRECTIONS } from './cinema.js';
 import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMapApplies, mergePriorScene, ShotMapError, ROLES } from './shot-map.js';
 import { writerPrompt } from './shot-map-prompts.js';
-import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem } from './crew.js';
+import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem, lightPlan } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
 import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak } from './scene-portrait.js';
-import { createTrace, addPass, attribute, finishTrace, claimRegistry, applyWriterMap } from './astra-trace.js';
-import { buildLightBook, statementsOf, contributionEdge, EDGE_WORDS, enforceBackground } from './astra-light.js';
+import { createTrace, addPass, attribute, finishTrace, claimRegistry, applyWriterMap, checkWriterMap } from './astra-trace.js';
+import { buildLightBook, statementsOf, contributionEdge, EDGE_WORDS, viewStatements, enforceByPath, accumulate, resolveIntents } from './astra-light.js';
 import { exactAuthorFacts, buildContract, validateContract, newRequestId, authorSentences } from './astra-contract.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -461,7 +461,19 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     let measured = body.measured && typeof body.measured === 'object' ? body.measured : null;
     if (!measured && measureDepth) { try { measured = await measureDepth(user, analysis, ctx0); } catch (error) { log?.warn?.(`depth: ${error.message}`); } }
     let preShots;
-    try { preShots = resolveShot(analysis, null, { look: body.look, userText: typed, family: memo.id, priorScene: prior, measured }).sourceShots; } catch (error) {
+    let intentConflicts = [];
+    try {
+      const pre = resolveShot(analysis, null, { look: body.look, userText: typed, family: memo.id, priorScene: prior, measured });
+      preShots = pre.sourceShots;
+      // The protected plan, known before the light department plans (Codex x161 #1): the director's light wishes are
+      // resolved against it first; the department gets the resolved intents.
+      const F0 = pre.debug?.F || 0;
+      const lightsBehind0 = (pre.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F0 && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
+      const preview = lightPlan(pre.writerView, analysis, { lightsBehind: lightsBehind0, authorText: (pre.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
+      const ri = resolveIntents(director.lightIntents, preview);
+      director.lightIntents = ri.intents;
+      intentConflicts = ri.conflicts;
+    } catch (error) {
       departments.D = { state: 'failed', reason: clean(error.message, 160) };
       fail(`placing the light sources in the shot: ${error.message}`);
     }
@@ -548,9 +560,17 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // Step 6: statements that push the protected background are taken out of the writer view before the writer sees it.
     let lightBook = null;
     try {
-      const { statements, backgroundNames } = statementsOf({ analysis, director, c1, c3, c4, map });
-      const book = buildLightBook({ portrait, analysis, lightPlan: map.writerView.lightPlan || null, statements, backgroundNames, intents: director.lightIntents || null, contributions: (c1?.contributions || []).filter((c) => (map.retainedContributions || []).some((r) => r.id === c.id)) });
-      book.removed = enforceBackground(map.writerView, book.pressure);
+      // Proposals of the passes (recorded) and the final writer view (checked and enforced by path).
+      const { statements: proposals, backgroundNames } = statementsOf({ analysis, director, c1, c3, c4, map });
+      const ents0 = analysis.scene.entities;
+      const F1 = map.debug?.F || 0;
+      const behind = new Set((map.debug?.items || []).filter((x) => x.z?.[0] > F1 * 1.15 && ents0.find((e) => e.id === x.id)?.kind !== 'person').map((x) => x.id));
+      if (analysis.scene.environment.placeObjectId) behind.add(analysis.scene.environment.placeObjectId);
+      const subjectWords = (map.writerView.subject || []).join(' ').toLowerCase().match(/\p{L}+/gu) || [];
+      const statements = viewStatements(map.writerView, { contributions: c1?.contributions || [], retained: map.retainedContributions || [], behind, subjectWords });
+      const book = buildLightBook({ portrait, analysis, lightPlan: map.writerView.lightPlan || null, statements, backgroundNames, intents: director.lightIntents || null, intentConflicts, contributions: (c1?.contributions || []).filter((c) => (map.retainedContributions || []).some((r) => r.id === c.id)) });
+      book.proposals = accumulate(proposals, book.claims);
+      book.removed = enforceByPath(map.writerView, book.pressure);
       // After the writer: a protected plan refuses a lifting sentence; a director intent alone only notes it.
       if (book.protection) map.check.protectedBackground = { names: [...backgroundNames, ...(map.sceneMap?.environment?.placeType ? [map.sceneMap.environment.placeType] : [])], soft: !book.protection.protected };
       addPass(trace, 'L:light-book', { output: book });
@@ -577,9 +597,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       // The writer's claim ids belong in its map, never in the prompt (author words excepted).
       const cid = Object.keys(registry).find((id) => new RegExp(`(?<![\\p{L}\\p{N}-])${id}(?![\\p{L}\\p{N}-])`, 'u').test(out.prompt) && !new RegExp(`\\b${id}\\b`).test(typed));
       if (cid) extra.hard.push(`internal id "${cid}" in the prompt`);
-      // The map is the writer's account of its sentences: one that cites an unknown id or a sentence not in the prompt is noted.
-      if (Array.isArray(out.map)) { const bad = out.map.filter((m) => m.ids.some((id) => !registry[id])); if (bad.length) extra.soft.push(`writer map cites unknown ids: ${[...new Set(bad.flatMap((m) => m.ids.filter((id) => !registry[id])))].slice(0, 4).join(', ')}`); }
-      else extra.soft.push('the writer gave no sentence map');
+      // The writer's map of its sentences to the decisions they render: required, known ids, every light sentence covered.
+      extra.hard.push(...checkWriterMap(out.prompt, out.map, registry).hard);
       return { hard: [...base.filter(isHardProblem), ...extra.hard], soft: [...base.filter((p) => !isHardProblem(p)), ...extra.soft] };
     };
     const runE = async () => {
@@ -632,7 +651,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // contract is our bug, never sent as a success.
     const roleMap = Object.fromEntries(Object.entries(setRoles).map(([k, v]) => [k.toLowerCase(), v]));
     const contract = buildContract({ requestId, typed, labels: (Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => ({ tag: String(t?.tag || ''), label: String(t?.label || '') })), roles: roleMap, analysis, director, plan, map, portrait, departments, lightBook, prompt: outW.prompt.trim(), look: cleanLook(body.look) || null, panelLook: cleanLook(body.panelLook), target: { model: String(body.model?.family || '').slice(0, 120) || null, provider: null, mode: ctx0.mode ? clean(ctx0.mode, 60) : null, duration: Number(ctx0.duration) || null, aspect: ctx0.aspect || null } });
-    const cv = validateContract(contract, { portrait });
+    const cv = validateContract(contract, { portrait, lightBook });
     if (cv.hard.length) fail(`the scene contract is broken: ${cv.hard[0]}`, { problems: cv.hard });
     contract.status.warnings = cv.soft;
     const lostW = tags.filter((t) => !tagsIn(outW.prompt).includes(t));

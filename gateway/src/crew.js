@@ -528,7 +528,7 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
 }
 // Which of the shot map's own problems are hard (spec §1.1): the author's facts and tags, out-of-frame names,
 // equipment, numbers; the rest (length, counts) are soft.
-export const isHardProblem = (p) => /lifts the protected background|^place tag|no light result is written|key light result is missing|light-plan sentence|as in the picture|equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
+export const isHardProblem = (p) => /writer gave no sentence map|writer's map|lifts the protected background|^place tag|no light result is written|key light result is missing|light-plan sentence|as in the picture|equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
 
 // The author's facts come from the director pass: a fact whose "original" words are not in what the author typed
 // (or a picture tag's label) is not the author's — a picture's text cannot make itself an author fact.

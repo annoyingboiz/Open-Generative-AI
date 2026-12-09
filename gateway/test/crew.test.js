@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createPromptAdapter, AdaptError, repairPlaceTag } from '../src/prompt-adapter.js';
 import { createSurveyCache } from '../src/survey-cache.js';
 import { normalizeAnalysis } from '../src/shot-map.js';
+import { splitSentences } from '../src/astra-trace.js';
 import { crewTermsIn, forbiddenIn, mergeCrew, normalizeDirector, productionBrief, validateCrew, negativesOf, normalizeAtmos, normalizeColour, AUDIT_ITEMS, isHardProblem } from '../src/crew.js';
 import { cafe, planOf, LOOK, PORTRAIT, remapIds } from './crew-fixtures.js';
 import { normalizePortrait } from '../src/scene-portrait.js';
@@ -29,7 +30,21 @@ function writeFromView(view) {
     `Style: ${v.authorLight.join(' ')} ${v.lightingResults.map((l) => `Light ${l.direction}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour && !v.lightPlan ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.contrast, v.colour.shadows, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''} ${v.exposure || ''} ${v.lightPlan ? v.lightPlan.grade : ''}`,
     'Camera: Locked-off camera, eye-level, straight-on front view.',
   ];
-  return JSON.stringify({ prompt: lines.join('\n'), changes: ['crew'] });
+  // A good writer also says which decision each light sentence renders (stage B map).
+  const style = lines.find((l) => l.startsWith('Style:')).replace(/^Style:\s*/, '');
+  const ids = Object.keys(v.claimIds || {});
+  const map = splitSentences(style).map((x) => {
+    const t = x.text; const got = [];
+    (v.lightingResults || []).forEach((l, i) => l.results.forEach((r, j) => { if (t.includes(r)) got.push(`L${i + 1}`, `L${i + 1}-${j + 1}`); }));
+    (v.authorLight || []).forEach((a, k) => { if (a.includes(t) || t.includes(a)) got.push(`U${k + 1}`); });
+    if (v.atmosphere && t.includes(`${v.atmosphere.medium}:`)) got.push('AIR');
+    if (/^Colour:/.test(t)) got.push('COL');
+    if (v.exposure && t.includes(v.exposure)) got.push('EXPO');
+    if (v.lightPlan && t.includes(v.lightPlan.grade)) got.push('P3');
+    const known = [...new Set(got)].filter((id) => ids.includes(id));
+    return { sentence: t, ids: known.length ? known : ids.filter((id) => /^(?:U|L|P)\d/.test(id)).slice(0, 1) };
+  });
+  return JSON.stringify({ prompt: lines.join('\n'), changes: ['crew'], map });
 }
 
 // A fake text model answering by purpose; records start/end times to prove the fan-out.
@@ -214,7 +229,7 @@ test('writer view: a crew word of the author arrives as its look', async () => {
 test('the director sees pictures only when needed: two place views, a failed survey, or when it asks', async () => {
   const two = BODY({ context: { mode: 'reference-to-video', images: ['/media/g/a/0.jpg', '/media/g/b/0.jpg', '/media/g/c/0.jpg'], imageLabels: ['@image1', '@image2', '@image3'], tags: [{ tag: 'image1', role: 'character' }, { tag: 'image2', role: 'place' }, { tag: 'image3', role: 'place' }] }, prompt: `${PROMPT} @image3` });
   const three = () => { const d = DIRECTOR(); d.scene.references = [...d.scene.references, { tag: '@image3', role: 'object' }]; return d; };
-  let llm = crewLlm(ANSWERS({ 'crew-director': three(), 'adapt-prompt': (b) => { const v = JSON.parse(b.prompt.replace(/^WRITER VIEW \(data\):\n/, '')); return JSON.stringify({ prompt: `${JSON.parse(writeFromView(v)).prompt.split('\n').filter((l) => !l.startsWith('References: @image3')).join('\n')}\nReferences: @image3 is the same place from another side.`, changes: [] }); } }));
+  let llm = crewLlm(ANSWERS({ 'crew-director': three(), 'adapt-prompt': (b) => { const v = JSON.parse(b.prompt.replace(/^WRITER VIEW \(data\):\n/, '')); return JSON.stringify({ prompt: `${JSON.parse(writeFromView(v)).prompt.split('\n').filter((l) => !l.startsWith('References: @image3')).join('\n')}\nReferences: @image3 is the same place from another side.`, changes: [], map: JSON.parse(writeFromView(v)).map }); } }));
   await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, two);
   assert.deepEqual(llm.calls.find((c) => c.purpose === 'crew-director').images, ['/media/g/b/0.jpg', '/media/g/c/0.jpg']);
   llm = crewLlm(ANSWERS({ 'crew-survey': (b) => (/\/b\//.test(b.images[0]) ? 'prose' : SURVEY(b)) }));
@@ -585,4 +600,14 @@ test('trace: every run keeps its trace (resolved and failed); the prompt is byte
 test('length (Denis 9.12): up to 500 words is never a hard problem; over 350 is only noted', () => {
   assert.ok(isHardProblem('length 520 words: over the 500 limit — cut to about 330'));
   assert.ok(!isHardProblem('long prompt: 400 words (the tested prompts are about 300)'));
+});
+
+test('x161: pan/tilt only as camera words; "sunny" is the author naming the sun', async () => {
+  const { shotMapApplies } = await import('../src/shot-map.js');
+  const ok = (text) => shotMapApplies({ family: 'seedance', kind: 'video', direction: 'cinematic-trial', json: false, mode: 'reference-to-video', text });
+  assert.equal(ok('She tilts her head and smiles.'), true);
+  assert.equal(ok('An old man pans for gold in the river.'), true);
+  assert.equal(ok('The camera pans left across the room.'), false);
+  assert.equal(ok('Slow pan to the right over the bay.'), false, 'a pan with a direction is a camera move');
+  assert.equal(ok('Whip-pan to the door.'), false);
 });

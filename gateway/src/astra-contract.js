@@ -303,7 +303,7 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
       camera: { placePosition: null, lookAtSubjectId: lookAt, shotSize: d.shot || null, height: null, angle: null, behaviour: null, movement: null, viewRelationToReference: null, focalMm: d.f ?? null, aperture: d.n ?? null },
       composition: null, depthPlanes: [], focus: { mode: map?.writerView?.focus?.mode || null, targetEntityId: focusTarget, targetSurfaceId: null, transitions: [] } }],
     // The light book of this shot (astra-light/1) by reference: its claims, protection and what it removed (stage B).
-    lightBook: lightBook ? { schema: lightBook.schema, atlas: lightBook.atlas, fingerprint: `sha256:${createHash('sha256').update(JSON.stringify({ paths: lightBook.paths, claims: lightBook.claims })).digest('hex')}`,
+    lightBook: lightBook ? { schema: lightBook.schema, atlas: lightBook.atlas, fingerprint: lightBookFingerprint(lightBook),
       claimIds: (lightBook.claims || []).map((c) => c.id), protection: lightBook.protection || null, removed: (lightBook.removed || []).length, pathIds: (lightBook.paths || []).map((p) => p.id) } : null,
     lightInventory: { sources, groups: (portrait?.groups || []).map((g) => ({ id: g.id, memberIds: g.memberIds, renderAsOnePhrase: g.renderAsOnePhrase })), cinematicAdditions, contributions, portraitFingerprint: portrait?.fingerprint || null, authorExclusive: portrait?.exclusive || null },
     atlas: { featureVector: null, candidates: [], selectedTechniqueIds: [], archetypes: director?.archetypes || [], selectionVersion: 'crew/3.2-words' },
@@ -316,11 +316,19 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
 
 // --- Validate (spec 07-checks.md §2–4 and what step 1 can check of §5) -----------------------------------------------
 // Returns { hard: [], soft: [] } with record ids in every message. Soft findings name what a later step enforces.
-export function validateContract(c, { portrait = null } = {}) {
+// The light book's identity: everything it decided (paths, claims, conflicts, protection, pressure, removals, checks).
+const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
+export const lightBookFingerprint = (b) => sha256(JSON.stringify(canon({ schema: b.schema, atlas: b.atlas, paths: b.paths, claims: b.claims, conflicts: b.conflicts || [], protection: b.protection || null, pressure: b.pressure || null, removed: b.removed || [], checks: b.checks || null })));
+
+export function validateContract(c, { portrait = null, lightBook = undefined } = {}) {
   const hard = [];
   const soft = [];
   if (!c || typeof c !== 'object') return { hard: ['contract: missing'], soft };
   if (c.schema !== SCHEMA) hard.push(`contract: schema is ${c.schema}, expected ${SCHEMA}`);
+  // Stage B: a run with a scene portrait has its light book, referenced by its fingerprint (Codex x161 #4).
+  if (portrait && !c.lightBook) hard.push('contract: the light book reference is missing');
+  if (c.lightBook && (c.lightBook.schema !== 'astra-light/1' || !/^sha256:[0-9a-f]{64}$/.test(c.lightBook.fingerprint || '') || !Array.isArray(c.lightBook.claimIds))) hard.push('contract: the light book reference is malformed');
+  if (c.lightBook && lightBook && c.lightBook.fingerprint !== lightBookFingerprint(lightBook)) hard.push('contract: the light book fingerprint does not match the book');
   const SHAPE = {
     '': ['schema', 'requestId', 'target', 'author', 'references', 'place', 'subjects', 'stableObjects', 'shots', 'lightInventory', 'atlas', 'engine', 'departments', 'assembly', 'status'],
     author: ['originalText', 'facts', 'verbatimSpans', 'explicitNegatives', 'unresolvedConflicts'],

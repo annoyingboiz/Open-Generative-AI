@@ -121,7 +121,7 @@ const nounsOf = (x) => { const c = canonicalKind(x.kind, x.cls || x.sourceClass)
 // for objects that language check belongs to step 3 (reference and author authority).
 // A usable place: a position needs a bearing and a distance; an incoming direction needs a bearing.
 const placed = (c, mode) => Boolean(c && c.bearing && (mode === 'incoming-direction' || c.radius));
-const SKYWORDS = { sky: (q) => /\bsk(?:y|ies)\b/i.test(q) || tokens(q).some((w) => /^неб(?:о|а|е|у|ом|еса)$/.test(w)), sun: (q) => /\bsun(?:light|shine)?\b/i.test(q) || tokens(q).some((w) => /^солн(?:ц|ечн)/.test(w)) };
+const SKYWORDS = { sky: (q) => /\bsk(?:y|ies)\b/i.test(q) || tokens(q).some((w) => /^неб(?:о|а|е|у|ом|еса)$/.test(w)), sun: (q) => /\bsun(?:light|shine|ny|lit)?\b/i.test(q) || tokens(q).some((w) => /^солн(?:ц|ечн)/.test(w)) };
 // Words, Unicode-aware. Generic nouns (a lamp, a light — any language listed) never name one thing by themselves:
 // they are kept out of name matching and checked for ambiguity instead (Codex x144, x145).
 const tokens = (q) => String(q || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -315,6 +315,9 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
       if (y.state !== x.state || y.stateAuthority !== x.stateAuthority) throw new ShotMapError(`portrait: ${x.localId} and ${y.localId} describe one source with different states`);
       if (['colour', 'hardness', 'size', 'renderPolicy'].some((f) => (y[f] || null) !== (x[f] || null)) || canonicalKind(x.kind, x.cls) !== canonicalKind(y.kind, y.cls) || (x.anchor?.objectId || null) !== (y.anchor?.objectId || null)) throw new ShotMapError(`portrait: ${x.localId} and ${y.localId} describe one source differently`);
       for (const v of x.seenIn || []) if (!y.seenIn.some((w) => w.tag === v.tag && JSON.stringify(w.refBox) === JSON.stringify(v.refBox))) y.seenIn.push(v);
+      // Two readings of how it gives light that disagree: neither is trusted (Codex x161).
+      if ((x.family || 'unknown') !== (y.family || 'unknown')) y.family = 'unknown';
+      if ((x.apertureSize || null) !== (y.apertureSize || null)) y.apertureSize = null;
       dupNotes.push(`${x.localId} (${x.kind}) repeats another source; kept once`); dupOf.set(x.localId, y); sources.splice(i, 1);
     }
   }

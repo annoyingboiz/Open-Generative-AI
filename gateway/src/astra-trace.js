@@ -266,8 +266,16 @@ export function createTraceStore(db) {
 // returns, for each sentence it writes, the ids it renders — an authoritative map instead of word matching.
 export function claimRegistry(writerView = {}) {
   const reg = {};
-  const put = (id, path, text) => { if (text == null || (typeof text === 'string' && !text.trim())) return; reg[id] = { path, ...ownerOfPath(path) }; };
-  (writerView.lightingResults || []).forEach((l, i) => put(`L${i + 1}`, `writerView.lightingResults[${i}]`, l));
+  const put = (id, path, text) => { if (text == null || (typeof text === 'string' && !text.trim())) return; reg[id] = { path, text: typeof text === 'string' ? text : JSON.stringify(text), ...ownerOfPath(path) }; };
+  // A light by itself (its direction, edge and colour) and each of its results on its own (Codex x161: atomic ids).
+  (writerView.lightingResults || []).forEach((l, i) => { put(`L${i + 1}`, `writerView.lightingResults[${i}]`, l); (l.results || []).forEach((r, j) => put(`L${i + 1}-${j + 1}`, `writerView.lightingResults[${i}]`, r)); });
+  if (writerView.exposure) put('EXPO', 'writerView.lightingResults[exposure]', writerView.exposure);
+  if (writerView.place) put('PLACE', 'writerView.place.type', writerView.place);
+  (writerView.surfaces || []).forEach((t, i) => put(`SURF${i + 1}`, `writerView.surfaces[${i}]`, t));
+  if (writerView.style?.colourRelationship) put('S-colourRelationship', 'writerView.style.colourRelationship', writerView.style.colourRelationship);
+  (writerView.style?.facts || []).forEach((t, i) => put(`T-style-${i + 1}`, `writerView.style.facts[${i}]`, t));
+  for (const k of ['sound', 'keep']) (writerView[k] || []).forEach((t, i) => put(`T-${k}-${i + 1}`, `writerView.${k}[${i}]`, t));
+  if (writerView.intent?.notice) put('NOTICE', 'writerView.intent.notice', writerView.intent.notice);
   const lp = writerView.lightPlan || {};
   if (lp.background) put('P1', 'writerView.lightPlan.background', lp.background);
   if (lp.guard) put('P2', 'writerView.lightPlan.guard', lp.guard);
@@ -307,4 +315,28 @@ export function applyWriterMap(attribution, map, registry) {
   const firm = attribution.sentences.filter((s) => s.authoritative).length;
   attribution.coverage = { ...attribution.coverage, linked: covered, firm, candidates: covered - firm, writerOwn: attribution.sentences.length - covered, writerMap: report.used };
   return report;
+}
+
+// Before the prompt is accepted (Codex x161 #3): the map must exist, cite only known ids, cover every sentence of the
+// light block, and each cited light result must be said by its sentence (shared words). Hard problems.
+const LIGHT_IDS = /^(?:L\d+(?:-\d+)?|P\d|COL|AIR|EXPO|U\d+|SURF\d+|S-.+)$/;
+export function checkWriterMap(prompt, map, registry) {
+  const hard = [];
+  if (!Array.isArray(map)) return { hard: ['the writer gave no sentence map'] };
+  const unknown = [...new Set(map.flatMap((m) => m.ids).filter((id) => !registry[id]))];
+  if (unknown.length) hard.push(`the writer's map cites unknown ids: ${unknown.slice(0, 4).join(', ')}`);
+  const style = (String(prompt).match(/^Style:\s*(.*)$/m) || [])[1] || '';
+  const sents = splitSentences(style).map((s) => s.text);
+  const bare = (x) => String(x || '').trim().replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, '');
+  for (const s of sents) {
+    const m = map.find((x) => bare(x.sentence) === s || x.sentence === s);
+    if (!m || !m.ids.some((id) => registry[id] && LIGHT_IDS.test(id))) { hard.push(`a light sentence has no decision in the writer's map: "${s.slice(0, 80)}"`); break; }
+  }
+  for (const m of map) for (const id of m.ids) {
+    if (!/^L\d+-\d+$/.test(id) || !registry[id]) continue;
+    const a = new Set(words(registry[id].text).filter((w) => w.length > 3)); const b = new Set(words(m.sentence));
+    const shared = [...a].filter((w) => b.has(w)).length;
+    if (a.size && shared < Math.min(2, a.size)) { hard.push(`the writer's map says "${m.sentence.slice(0, 60)}" renders ${id}, which it does not say`); break; }
+  }
+  return { hard };
 }

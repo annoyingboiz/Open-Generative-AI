@@ -66,7 +66,7 @@ export function planPrompt({ modelName, director = '' }) {
     '3. A blurred or off-frame source still lights by physics: a lamp behind the subject can give the edge of the hair; a window out of frame lights the near side of the face.',
     '4. Each contribution lists its visible results on named entities and surfaces ("a thin warm edge along her hair and shoulder", "the far cheek falls into deep shadow", "soft warm light from the pale table lifts the chin") — never equipment words (softbox, reflector, flag, silk, scrim, bounce card, negative fill, key light, fill light) and never where an off-frame source hangs.',
     '5. Style: take the style from the author\'s words, then the app\'s genre/palette/era; with none, "cinematic" (documentary only when the author asks for documentary, raw or available light). Fill styleParameters (contrast, keyHardness, fill, separation, background, haze, colour) — each from ONE parent style (operation "select", sourceStyle) or an explicit named compromise (operation "explicit-compromise", rule). Never override the author\'s light.',
-    '6. Haze, dust or smoke only when the place, the weather or the action makes it (a bar, a kitchen, fog, a passing car, wind, an explosion); otherwise separate by value.',
+    '6. Haze, dust or smoke only when the place, the weather or the action makes it (the author\'s weather or action: fog, a passing car, wind, an explosion); otherwise separate by value.',
     '6b. Each effect: one short visible result (at most about 12 words) that shows at this shot size — no pores, weave or grain on a waist-up or wider shot; two or three results per light at most.',
     '7. Use the light schemes of the director layer below for the wording of results where they fit the scene; they never decide where a source is, whether it is in frame, the shot size or the focus.',
     '',
@@ -87,7 +87,7 @@ export function writerPrompt({ modelName, family, notes }) {
     writerMemo(family),
     '',
     'Never write millimetres, f-numbers, metres or percentages, the word "lens", equipment words (softbox, reflector, flag, silk, scrim, bounce card, negative fill, key light, fill light), or where a light source out of frame stands.',
-    'The view has "claimIds": a short id for each part of it (L1 a light result, P1 a plan sentence, FOCUS the focus sentence, COL the colour, U1 the author\'s light…; never write an id in the prompt). For every sentence you write, give the ids of the view parts it says, in "map": {"sentence": "<the sentence exactly as in your prompt, without its block label>", "ids": ["L1"]}. A sentence of your own that renders no part gets "ids": [].',
+    'The view has "claimIds": a short id for each part of it (L1 a light — its direction, edge and colour; L1-1 its first result; P1 a plan sentence; FOCUS the focus sentence; COL the colour; AIR the air; U1 the author\'s light…; never write an id in the prompt). Every sentence of the Style line must cite the ids it says. For every sentence you write, give the ids of the view parts it says, in "map": {"sentence": "<the sentence exactly as in your prompt, without its block label>", "ids": ["L1"]}. A sentence of your own that renders no part gets "ids": [].',
     'Answer ONLY with strict JSON: {"prompt": "<the prompt>", "changes": ["1 to 4 short notes"], "left_out": [], "missing": [], "map": [{"sentence": "…", "ids": ["…"]}]}.',
     ...(notes ? ['', `Fix these problems of your previous answer: ${notes}`] : []),
   ].join('\n');

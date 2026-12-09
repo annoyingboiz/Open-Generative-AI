@@ -121,3 +121,28 @@ test('director intents become claims; the protected plan wins over a brighter-ba
   const b2 = buildLightBook({ intents: { modelling: 'gentle' }, contributions: [{ role: 'key', relativeStrength: 1 }, { role: 'fill', relativeStrength: 0.14 }] });
   assert.equal(b2.checks.modelling.verdict, 'off-band', 'key 1 / fill 0.14 is about 3 EV: not gentle');
 });
+
+test('x161: intents are resolved against the protected plan before the light department; enforcement works on the final view by path, the air included', async () => {
+  const { resolveIntents, viewStatements, enforceByPath } = await import('../src/astra-light.js');
+  const r = resolveIntents({ faceOverBackground: 'similar', backgroundReadability: 'soft-detail', modelling: 'gentle' }, { background: 'B.' });
+  assert.deepEqual([r.intents.faceOverBackground, r.intents.backgroundReadability, r.intents.modelling], ['brighter', 'large-shapes-only', 'gentle']);
+  assert.equal(r.conflicts.length, 2);
+  assert.equal(resolveIntents({ faceOverBackground: 'similar' }, null).conflicts.length, 0, 'no plan, no override');
+  const wv = { subject: ['The woman from @image1 wears a pale linen shirt.'], lightingResults: [{ results: ['Warm light grazes her cheekbone.', 'The shelves behind her remain faintly visible.'] }],
+    colour: { palette: ['pale linen', 'cream', 'ivory'], contrast: 'gentle' }, atmosphere: { medium: 'none', zones: ['far behind: the far wall stays clearly visible'], physics: ['the background is lifted by clean air'] } };
+  const st = viewStatements(wv, { contributions: [{ id: 'c1', targetResults: [{ entityId: 'shelves', effect: 'The shelves behind her remain faintly visible.' }] }], retained: [{ id: 'c1' }], behind: new Set(['shelves']), subjectWords: wv.subject.join(' ').toLowerCase().match(/\p{L}+/gu) });
+  const claims = protectedClaims({ background: 'B.', grade: 'G.' }, { backgroundNames: ['the shelves', 'the café'] });
+  const removed = enforceByPath(wv, accumulate(st, claims));
+  assert.deepEqual(wv.lightingResults[0].results, ['Warm light grazes her cheekbone.']);
+  assert.deepEqual(wv.colour.palette, ['pale linen', 'cream'], 'the subject\'s own colour is not background; one light material stays, the next goes');
+  assert.deepEqual(wv.atmosphere.zones, []); assert.deepEqual(wv.atmosphere.physics, []);
+  assert.ok(removed.every((x) => x.path && x.why));
+});
+
+test('D14: no kind of place anywhere in the atlas or in the department prompts', async () => {
+  const P = await import('../src/crew-prompts.js');
+  // One narrow exemption: the portrait's scale classes (a measurement of size, not a kind of place).
+  const all = (JSON.stringify(ATLAS) + P.lightPrompt({ modelName: 'Seedance' }) + P.atmosPrompt() + P.colourPrompt() + P.portraitPrompt()).replace('"scale":"tabletop|small room|medium room|large interior|long interior|street|landscape"', '');
+  const hit = all.match(/\b(?:caf[eé]s?|bars?|kitchens?|restaurants?|offices?|bedrooms?|streets?|parks?|churches|clubs?|shops?|hotels?|classrooms?|warehouses?|rooms?)\b/i);
+  assert.equal(hit, null, hit && hit[0]);
+});

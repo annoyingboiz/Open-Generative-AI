@@ -209,22 +209,24 @@ export function accumulate(statements, claims, { limit = 1 } = {}) {
   const pressures = [];
   for (const s of statements) {
     const hits = pressureOf(s.text, bg.backgroundNames || [], { target: s.target || null });
-    if (hits.length) pressures.push({ owner: s.owner, field: s.field, text: s.text, hits, weight: hits.reduce((a, h) => a + h.weight, 0) });
+    if (hits.length) pressures.push({ owner: s.owner, field: s.field, path: s.path || null, text: s.text, hits, weight: hits.reduce((a, h) => a + h.weight, 0) });
   }
   const total = pressures.reduce((a, p) => a + p.weight, 0);
   return { target: 'background', claim: bg.id, total, limit, pressures, verdict: total > limit ? 'reject' : 'ok' };
 }
 
 // ── The light book ───────────────────────────────────────────────────────────────────────────────────────────────
-export function buildLightBook({ portrait = null, analysis = null, lightPlan = null, statements = [], backgroundNames = [], intents = null, contributions = [] } = {}) {
+export function buildLightBook({ portrait = null, analysis = null, lightPlan = null, statements = [], backgroundNames = [], intents = null, contributions = [], intentConflicts = [] } = {}) {
   const subject = analysis?.scene?.entities?.find((e) => e.id === analysis?.shot?.camera?.lookAtEntityId) || analysis?.scene?.entities?.find((e) => e.kind === 'person') || null;
   const sources = (portrait?.sources || []).filter((s) => s.state !== 'off');
   const paths = sources.flatMap((s) => pathsOf(s, { subjectCoord: subject?.sceneCoord || null, portrait }));
   const claims = [...protectedClaims(lightPlan, { backgroundNames }), ...intentClaims(intents, { backgroundNames })];
   // The protected plan wins over a director intent that wants the background brighter (recorded, not silent).
-  const conflicts = [];
+  const conflicts = [...intentConflicts];
   const fb = claims.find((c) => c.id === 'claim:intent-face-over-background');
   if (lightPlan && fb && !['brighter', 'much-brighter'].includes(fb.relation)) conflicts.push({ claims: ['claim:bg-below-face', fb.id], resolution: 'protected plan wins' });
+  const rd = claims.find((c) => c.id === 'claim:intent-background-readability');
+  if (lightPlan && rd && rd.relation !== 'large-shapes-only') conflicts.push({ claims: ['claim:bg-unreadable', rd.id], resolution: 'protected plan wins' });
   const pressure = accumulate(statements, claims);
   const protection = backgroundProtection(claims);
   const mi = claims.find((c) => c.id === 'claim:intent-modelling');
@@ -280,4 +282,67 @@ export function enforceBackground(writerView, pressure) {
   if (writerView.atmosphere?.result && bad.has(writerView.atmosphere.result)) { take('atmosphere', writerView.atmosphere.result); writerView.atmosphere.result = null; }
   if (writerView.exposure && bad.has(writerView.exposure)) { take('exposure', writerView.exposure); delete writerView.exposure; }
   return removed;
+}
+
+// Stage B (Codex x161 #1): the protected plan is known before the light department plans, so the director's wishes
+// are resolved against it first — the department gets the resolved intents, conflicts are recorded.
+export function resolveIntents(intents, planPreview) {
+  const out = { ...(intents || {}) };
+  const conflicts = [];
+  if (planPreview) {
+    if (!['brighter', 'much-brighter'].includes(out.faceOverBackground)) { if (out.faceOverBackground) conflicts.push({ claims: ['claim:bg-below-face', 'claim:intent-face-over-background'], wanted: out.faceOverBackground, resolution: 'protected plan wins (brighter)' }); out.faceOverBackground = 'brighter'; }
+    if (out.backgroundReadability !== 'large-shapes-only') { if (out.backgroundReadability) conflicts.push({ claims: ['claim:bg-unreadable', 'claim:intent-background-readability'], wanted: out.backgroundReadability, resolution: 'protected plan wins (large shapes only)' }); out.backgroundReadability = 'large-shapes-only'; }
+  }
+  return { intents: out, conflicts };
+}
+
+// Every light statement as it stands in the final writer view, by its path (Codex x161 #2): what the writer will
+// render is what is checked and removed. Targets are typed where the record says them: a light result on a thing behind
+// the focus, the far zone of the air, palette words (the whole frame — the background included) unless they are the
+// subject's own (its clothes in the author's words).
+export function viewStatements(writerView = {}, { contributions = [], retained = [], behind = new Set(), subjectWords = [] } = {}) {
+  const out = [];
+  const subj = new Set(subjectWords.map((w) => String(w).toLowerCase()));
+  (writerView.lightingResults || []).forEach((l, i) => (l.results || []).forEach((r, j) => {
+    const c = contributions.find((x) => x.id === retained[i]?.id);
+    const t = (c?.targetResults || []).find((x) => x.effect === r);
+    out.push({ owner: 'C1', path: `lightingResults[${i}].results[${j}]`, text: r, ...(t?.entityId && behind.has(t.entityId) ? { target: 'background' } : {}) });
+  }));
+  const col = writerView.colour || {};
+  (col.palette || []).forEach((p, k) => { const own = (String(p).toLowerCase().match(/\p{L}+/gu) || []).some((w) => w.length > 3 && subj.has(w)); out.push({ owner: 'C4', path: `colour.palette[${k}]`, text: p, ...(own ? {} : { target: 'background' }) }); });
+  for (const k of ['contrast', 'skin', 'shadows', 'highlights', 'finish']) if (col[k]) out.push({ owner: 'C4', path: `colour.${k}`, text: col[k] });
+  const air = writerView.atmosphere || null;
+  if (air?.result) out.push({ owner: 'C3', path: 'atmosphere.result', text: air.result });
+  (air?.zones || []).forEach((z, k) => out.push({ owner: 'C3', path: `atmosphere.zones[${k}]`, text: z, ...(/^far behind:/i.test(z) ? { target: 'background' } : {}) }));
+  (air?.physics || []).forEach((p, k) => out.push({ owner: 'C3', path: `atmosphere.physics[${k}]`, text: p }));
+  for (const [k, v] of Object.entries(writerView.style?.parameters || {})) if (v) out.push({ owner: 'B', path: `style.parameters.${k}`, text: v });
+  if (writerView.exposure) out.push({ owner: 'C1', path: 'exposure', text: writerView.exposure });
+  (writerView.surfaces || []).forEach((sf, k) => out.push({ owner: 'D', path: `surfaces[${k}]`, text: sf }));
+  return out;
+}
+
+// Removes statements by path (never by text): everything with legibility, visibility or lift; light-material cues
+// beyond the budget. Returns what was removed.
+export function enforceByPath(writerView, pressure) {
+  const removed = [];
+  if (!pressure || pressure.verdict === 'no protected background') return removed;
+  const drop = new Set(pressure.pressures.filter((p) => p.hits.some((h) => h.kind !== 'light-material')).map((p) => p.path));
+  let budget = pressure.limit ?? 1;
+  for (const p of pressure.pressures.filter((q) => q.hits.every((h) => h.kind === 'light-material' || h.kind === 'uncontrolled-soft-spill'))) { if (budget >= p.weight) budget -= p.weight; else drop.add(p.path); }
+  const gone = (path) => drop.has(path);
+  (writerView.lightingResults || []).forEach((l, i) => { l.results = (l.results || []).filter((r, j) => (gone(`lightingResults[${i}].results[${j}]`) ? (removed.push({ path: `lightingResults[${i}].results[${j}]`, text: r }), false) : true)); });
+  writerView.lightingResults = (writerView.lightingResults || []).filter((l) => (l.results || []).length);
+  const col = writerView.colour;
+  if (col?.palette) col.palette = col.palette.filter((p, k) => (gone(`colour.palette[${k}]`) ? (removed.push({ path: `colour.palette[${k}]`, text: p }), false) : true));
+  for (const k of ['contrast', 'skin', 'shadows', 'highlights', 'finish']) if (col?.[k] && gone(`colour.${k}`)) { removed.push({ path: `colour.${k}`, text: col[k] }); delete col[k]; }
+  const air = writerView.atmosphere;
+  if (air) {
+    if (air.result && gone('atmosphere.result')) { removed.push({ path: 'atmosphere.result', text: air.result }); air.result = null; }
+    if (air.zones) air.zones = air.zones.filter((z, k) => (gone(`atmosphere.zones[${k}]`) ? (removed.push({ path: `atmosphere.zones[${k}]`, text: z }), false) : true));
+    if (air.physics) air.physics = air.physics.filter((p, k) => (gone(`atmosphere.physics[${k}]`) ? (removed.push({ path: `atmosphere.physics[${k}]`, text: p }), false) : true));
+  }
+  for (const k of Object.keys(writerView.style?.parameters || {})) if (gone(`style.parameters.${k}`)) { removed.push({ path: `style.parameters.${k}`, text: writerView.style.parameters[k] }); delete writerView.style.parameters[k]; }
+  if (writerView.exposure && gone('exposure')) { removed.push({ path: 'exposure', text: writerView.exposure }); delete writerView.exposure; }
+  if (writerView.surfaces) writerView.surfaces = writerView.surfaces.filter((sf, k) => (gone(`surfaces[${k}]`) ? (removed.push({ path: `surfaces[${k}]`, text: sf }), false) : true));
+  return removed.map((r) => ({ ...r, why: 'pushes the protected background brighter or more readable' }));
 }

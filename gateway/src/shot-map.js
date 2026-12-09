@@ -782,6 +782,9 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
 export function shotMapApplies({ family, kind, direction, json, mode, text }) {
   if (family !== 'seedance' || kind !== 'video' || !direction || json) return false;
   if (mode && !['reference', 'reference-to-video', 'text', 't2v', 'text-to-video'].includes(String(mode))) return false;
-  if (/\b(?:rack focus|pull(?:s|ing)? focus|focus (?:shifts?|moves?|pulls?|racks?)|dolly|tracking shot|orbit|pans?|tilts?|zoom(?:s|ing)?|crane|push(?:es)? in|pull(?:s)? out|cut to|shot \d)\b/i.test(String(text || ''))) return false;
+  const t = String(text || '');
+  if (/\b(?:rack focus|pull(?:s|ing)? focus|focus (?:shifts?|moves?|pulls?|racks?)|dolly|tracking shot|orbit|zoom(?:s|ing)?|crane|push(?:es)? in|pull(?:s)? out|cut to|shot \d)\b/i.test(t)) return false;
+  // Pan and tilt only as camera words ("she tilts her head", "pans for gold" are not camera moves — Codex x161).
+  if (/\b(?:camera|shot|we|frame|lens|view)\b[^.]{0,40}\b(?:pans?|panning|tilts?|tilting)\b|\b(?:pans?|panning|tilts?|tilting) (?:up|down|left|right|across|over|to|toward|towards|from)\b(?![^.]{0,20}\b(?:her|his|their|its) (?:head|chin|face|cup|glass|hat))|\b(?:whip[- ]pan|pan shot|tilt shot)\b/i.test(t)) return false;
   return true;
 }

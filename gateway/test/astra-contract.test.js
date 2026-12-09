@@ -147,3 +147,14 @@ test('contract: the camera looks at the person the shot is about and focuses on 
   const one = CONTRACT();
   assert.equal(one.shots[0].camera.lookAtSubjectId, one.subjects[0].id, 'one person: that person');
 });
+
+test('x161: with a portrait, the contract must reference its light book, and the fingerprint must match the book', async () => {
+  const { lightBookFingerprint } = await import('../src/astra-contract.js');
+  const c = CONTRACT();
+  assert.ok(validateContract(c, { portrait: { sources: [], fingerprint: c.lightInventory.portraitFingerprint } }).hard.some((h) => /light book reference is missing/.test(h)));
+  const book = { schema: 'astra-light/1', atlas: 'light-atlas/1', paths: [], claims: [{ id: 'claim:x' }] };
+  const withBook = buildContract({ typed: TYPED, analysis: ANALYSIS(), director: { archetypes: [] }, plan: { contributions: [] }, map: { writerView: { focus: { mode: 'fixed' } }, debug: {} }, departments: {}, prompt: 'x', look: null, lightBook: book });
+  assert.equal(withBook.lightBook.fingerprint, lightBookFingerprint(book));
+  assert.ok(!validateContract(withBook, { lightBook: book }).hard.some((h) => /light book/.test(h)));
+  assert.ok(validateContract(withBook, { lightBook: { ...book, claims: [] } }).hard.some((h) => /fingerprint does not match/.test(h)));
+});

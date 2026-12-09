@@ -264,7 +264,7 @@ export function createGenerations({ db, storage, providers, catalog, log, media 
     q.insert.run(id, user.id, endpoint, providerId, modelId, model.kind, String(displayPrompt ?? clean.prompt ?? '').slice(0, 32000), JSON.stringify(clean), estCostUsd, estSource, studio, meta == null ? null : JSON.stringify(meta), projectId, folderId, t, t);
     // Our own record that must exist before anything is paid (the Astra trace link): its failure sends nothing.
     if (beforeSend) {
-      try { beforeSend(id); } catch (error) {
+      try { if (beforeSend(id) === false) throw new Error('the record to attach was not found'); } catch (error) {
         q.setFailed.run(`Not sent: ${String(error.message).slice(0, 900)}`, now(), now(), id);
         throw new GenerationError('The Auto-direct plan could not be attached to this clip, so nothing was generated or paid. Try again.', 500);
       }

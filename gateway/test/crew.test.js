@@ -488,3 +488,10 @@ test('x145: more reference pictures than Astra reads is refused before any call'
   await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, b), (e) => e instanceof AdaptError && e.status === 424 && /at most 16/.test(e.message));
   assert.equal(llm.calls.length, 0);
 });
+
+test('x146: reference labels must match the pictures one to one', async () => {
+  const llm = crewLlm(ANSWERS());
+  const b = BODY(); b.context.imageLabels = ['@image1', '@image2', '@image3']; b.context.referencePictures = 3;
+  await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, b), (e) => e instanceof AdaptError && e.status === 424);
+  assert.equal(llm.calls.length, 0);
+});

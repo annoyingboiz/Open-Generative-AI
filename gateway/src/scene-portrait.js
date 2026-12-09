@@ -116,7 +116,9 @@ const SKYWORDS = { sky: (q) => /\bsk(?:y|ies)\b/i.test(q) || tokens(q).some((w) 
 // they are kept out of name matching and checked for ambiguity instead (Codex x144, x145).
 const tokens = (q) => String(q || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const GENERIC = [
-  { word: (w) => /^(?:lamps?)$/.test(w) || /^ламп/.test(w) || /^светильник/.test(w), of: (s) => /lamp|chandelier|lantern|bulb|sconce/.test(canonicalKind(s.kind, s.cls)) },
+  // "lamp" / "лампа" are lamps; "светильник" is any light fixture (Codex x146): each word has its own candidates.
+  { word: (w) => /^(?:lamps?)$/.test(w) || /^ламп/.test(w), of: (s) => /lamp/.test(canonicalKind(s.kind, s.cls)) },
+  { word: (w) => /^светильник/.test(w), of: (s) => /lamp|chandelier|lantern|bulb|string light|lightbox/.test(canonicalKind(s.kind, s.cls)) },
   { word: (w) => /^(?:lights?|lighting)$/.test(w) || /^свет(?:а|у|ом|е)?$/.test(w), of: () => true },
 ];
 const isGeneric = (w) => GENERIC.some((g) => g.word(w));
@@ -230,6 +232,10 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
   }
   // Every light fixture of the place is a source record (Codex x144): a lamp object without its source would vanish
   // from the light inventory.
+  // And the other way (Codex x146): a source the author or a picture gives, other than the sun and the sky, is bound to
+  // its own object — never a visible lamp that downstream treats as having no fixture.
+  const loose = sources.filter((x) => x.renderPolicy !== 'result-only' && !['sun', 'sky'].includes(x.cls) && !(x.objectId && objects.some((o) => o.id === x.objectId && o.evidence !== 'inferred')));
+  if (loose.length) throw new ShotMapError(`portrait: sources without their object: ${loose.slice(0, 4).map((x) => `${x.localId} (${x.kind})`).join(', ')} — give each its objectLocalId (the lamp, window, screen… object)`);
   // A known fixture stays bound to a source that is on or off (Codex x145): a visible lamp whose state is unknown is not
   // turned into an unrelated inferred light.
   const unlit = objects.filter((o) => o.kind === 'light-fixture' && o.evidence !== 'inferred' && !sources.some((x) => x.objectId === o.id && x.renderPolicy !== 'result-only'));

@@ -215,3 +215,14 @@ test('x145: generic words are whole words (рассвет is not свет); a Cy
   const a = PORTRAIT(); const w = a.sources[1]; delete w.sceneCoord; w.objectLocalId = null; w.anchor = { relation: null, objectLocalId: 'shelves', words: 'by the shelves' };
   assert.throws(() => norm(a), /has no place/);
 });
+
+test('x146: "lamp" is a lamp, not a lantern; a known source keeps its object', () => {
+  const mixed = () => { const p = PORTRAIT(); p.objects.push({ localId: 'lantern', kind: 'light-fixture', name: 'the lantern', evidence: 'reference', refTag: '@image2', refBox: [0.5, 0.5, 0.55, 0.6] }); p.sources.push({ localId: 'lan', kind: 'lantern', objectLocalId: 'lantern', sceneCoord: { bearing: 'axis-right', radius: 'mid', elevation: 'level' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [0.5, 0.5, 0.55, 0.6], observedState: 'on' }], colour: 'warm', hardness: 'soft', size: 'small' }); return p; };
+  const m = mixed(); m.sources[0] = { ...m.sources[0], state: 'off', stateEvidence: 'author', authorQuote: 'The lamp is off' };
+  assert.equal(norm(m, `${TYPED} The lamp is off.`).sources.find((s) => s.kind === 'pendant lamp').state, 'off');
+  const only = mixed(); only.sources = only.sources.filter((s) => s.localId !== 'lamp'); only.objects = only.objects.filter((o) => o.localId !== 'pendant');
+  only.sources = only.sources.map((s) => (s.localId === 'lan' ? { ...s, state: 'off', stateEvidence: 'author', authorQuote: 'The lamp is off' } : s));
+  assert.throws(() => norm(only, `${TYPED} The lamp is off.`), /does not name it/);
+  const loose = PORTRAIT(); loose.sources[1] = { ...loose.sources[1], objectLocalId: null };
+  assert.throws(() => norm(loose), /sources without their object/);
+});

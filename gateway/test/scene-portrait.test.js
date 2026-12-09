@@ -282,3 +282,21 @@ test('x149: a specific name shared by two sources asks the author; a full object
   const noPlace = PORTRAIT(); delete noPlace.place.objectLocalId;
   assert.throws(() => norm(noPlace), /place.objectLocalId is missing/);
 });
+
+test('x150: several explicit names or a plural with shared head name those sources; negative contractions say off', () => {
+  const twoTable = () => { const p = PORTRAIT();
+    for (const [id, nm, x] of [['t1', 'the left table lamp', 0.1], ['t2', 'the right table lamp', 0.8]]) {
+      p.objects.push({ localId: id, kind: 'light-fixture', name: nm, evidence: 'reference', refTag: '@image2', refBox: [x, 0.5, x + 0.05, 0.6] });
+      p.sources.push({ localId: `${id}s`, kind: 'table lamp', objectLocalId: id, sceneCoord: { bearing: 'axis-left', radius: 'near', elevation: 'level' }, state: 'on', stateEvidence: 'reference', seenIn: [{ tag: '@image2', refBox: [x, 0.5, x + 0.05, 0.6], observedState: 'on' }] });
+    } return p; };
+  for (const q of ['The left table lamp and the right table lamp are off', 'The left and right table lamps are off']) {
+    const p = twoTable(); for (const i of [2, 3]) p.sources[i] = { ...p.sources[i], state: 'off', stateEvidence: 'author', authorQuote: q };
+    assert.deepEqual(norm(p, `${TYPED} ${q}.`).sources.filter((s) => s.kind === 'table lamp').map((s) => s.state), ['off', 'off'], q);
+  }
+  for (const q of ["The pendant lamp isn't lit", 'The pendant lamp isn’t lit', "The pendant lamp won't be lit"]) {
+    const ok = PORTRAIT(); ok.sources[0] = { ...ok.sources[0], state: 'off', stateEvidence: 'author', authorQuote: q };
+    assert.equal(norm(ok, `${TYPED} ${q}.`).sources.find((s) => s.kind === 'pendant lamp').state, 'off', q);
+    const bad = PORTRAIT(); bad.sources[0] = { ...bad.sources[0], state: 'on', stateEvidence: 'author', authorQuote: q };
+    assert.throws(() => norm(bad, `${TYPED} ${q}.`), /say off, not on/, q);
+  }
+});

@@ -151,12 +151,18 @@ function nameCandidates(quote, sources, objects) {
   const q = ` ${tokens(quote).join(' ')} `;
   // A full object name in the quote ("the left table lamp") picks that object before any kind word does.
   const exact = known.filter((x) => { const k = objName(objOf(x)); return k.includes(' ') && q.includes(` ${k} `); });
-  const specific = exact.length ? exact : known.filter((x) => quoteNamesSource(quote, { kind: x.kind, sourceClass: x.cls }, objOf(x)));
-  if (specific.length) {
-    const words = new Set(specific.flatMap((x) => [...wordsOf(x.kind, objOf(x)?.name, canonicalKind(x.kind, x.cls))]));
-    const plural = tokens(quote).some((w) => PLURAL_GENERIC(w) || (w.endsWith('es') && words.has(w.slice(0, -2))) || (w.endsWith('s') && words.has(w.slice(0, -1)))
+  const named = known.filter((x) => quoteNamesSource(quote, { kind: x.kind, sourceClass: x.cls }, objOf(x)));
+  const all = exact.length ? [...new Set([...exact, ...named])] : named;
+  if (all.length) {
+    const words = new Set(all.flatMap((x) => [...wordsOf(x.kind, objOf(x)?.name, canonicalKind(x.kind, x.cls))]));
+    const pluralNoun = tokens(quote).some((w) => PLURAL_GENERIC(w) || (w.endsWith('es') && words.has(w.slice(0, -2))) || (w.endsWith('s') && words.has(w.slice(0, -1)))
       || (/[ыи]$/.test(w) && [...words].some((n) => n.length > 3 && /[а-яё]/.test(n) && w.startsWith(n.slice(0, -1)))));
-    return { specific: true, plural, set: specific };
+    // A plural noun ("the left and right table lamps") names every source it fits; several full names ("the left table
+    // lamp and the right table lamp") name exactly those; one full name names that one (Codex x150).
+    if (pluralNoun) return { specific: true, plural: true, set: named.length ? named : all };
+    if (exact.length > 1) return { specific: true, plural: true, set: exact };
+    if (exact.length === 1) return { specific: true, plural: false, set: exact };
+    return { specific: true, plural: false, set: named };
   }
   const g = GENERIC.find((x) => tokens(quote).some(x.word));
   if (!g) return { specific: false, set: [], generic: false };
@@ -165,9 +171,9 @@ function nameCandidates(quote, sources, objects) {
 const ambiguous = (quote, set) => new AuthorAmbiguity(`Your text says "${str(quote, 80)}", but the scene has ${set.length} of them (${set.map((x) => x.kind).join(', ')}). Say which one — for example where it is — and try again.`);
 // What the author's words say about a source's state: "off" words, "on" words, or nothing (then the claim stands on the
 // quote naming it). Both or neither → no polarity (Codex x149).
-const OFF_WORDS = /\b(?:off|unlit|switched off|turned off|not (?:lit|on|burning|glowing|shining))\b|выключ|не гор|не свет|погас/i;
+const OFF_WORDS = /\b(?:off|unlit|switched off|turned off|not (?:be |been |being )?(?:lit|on|burning|glowing|shining|switched on|turned on))\b|выключ|не гор|не свет|не включ|погас/i;
 const ON_WORDS = /\b(?:is on|are on|turned on|switched on|lit|glows?|glowing|burns?|burning|shines?|shining)\b|включ|горит|горят|светит|светят/i;
-const polarityOf = (q) => { const off = OFF_WORDS.test(q); const on = ON_WORDS.test(q.replace(OFF_WORDS, ' ')); return off && !on ? 'off' : on && !off ? 'on' : null; };
+const polarityOf = (q0) => { const q = String(q0 || '').replace(/[’']/g, "'").replace(/\b(ca|wo|is|are|was|were|does|do|did|has|have|had|should|would|could)n't\b/gi, (m, a) => `${a === 'wo' ? 'will' : a === 'ca' ? 'can' : a} not`); const off = OFF_WORDS.test(q); const on = ON_WORDS.test(q.replace(OFF_WORDS, ' ')); return off && !on ? 'off' : on && !off ? 'on' : null; };
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
 function quoteNamesObject(quote, obj) {

@@ -39,6 +39,9 @@ EYE_A = [33, 7, 163, 144, 145, 153, 154, 155, 133, 246, 161, 160, 159, 158, 157,
 EYE_B = [263, 249, 390, 373, 374, 380, 381, 382, 362, 466, 388, 387, 386, 385, 384, 398, 300, 293, 334, 296, 336]
 LIPS = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185]
 EPS = 1e-6
+CLIP = 253            # a full-range 8-bit channel at or above this is clipped (limited-range 235 expands to 255)
+DILATE = 0.015        # people are grown by this share of the frame diagonal (radius) before the background is taken
+BEHIND = 1.25         # background = deeper than this many times the subject's face depth
 
 
 def find(pattern):
@@ -64,7 +67,7 @@ def sha256_file(p, cache):
 # ── decode ───────────────────────────────────────────────────────────────────────────────────────────────────────
 def probe(src):
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                          "stream=codec_name,width,height,pix_fmt,color_range,color_space,color_transfer,color_primaries,r_frame_rate,nb_frames,duration",
+                          "stream=codec_name,width,height,pix_fmt,color_range,color_space,color_transfer,color_primaries,r_frame_rate,avg_frame_rate,nb_frames,duration",
                           "-of", "json", str(src)], capture_output=True, text=True, check=True).stdout
     s = json.loads(out)["streams"][0]
     n, d = s["r_frame_rate"].split("/")
@@ -72,19 +75,29 @@ def probe(src):
     return s
 
 
+VF = "scale=in_color_matrix=bt709:in_range=tv:out_range=pc:flags=accurate_rnd+full_chroma_int+bicubic,format=rgb24"
+
+
 def decode(src, info):
-    """All frames as full-range 8-bit RGB. Untagged video is read as BT.709 limited range (recorded as an assumption)."""
+    """All frames as full-range 8-bit RGB. Profile v1 accepts only 8-bit 4:2:0 constant-frame-rate video that is BT.709
+    limited range or untagged (read as BT.709 limited range); anything else is refused, never silently converted."""
     W, H = int(info["width"]), int(info["height"])
-    rng = info.get("color_range")
-    rangein = "full" if rng in ("pc", "jpeg") else "limited"
-    vf = f"scale=in_color_matrix=bt709:in_range={'pc' if rangein == 'full' else 'tv'}:out_range=pc:flags=accurate_rnd+full_chroma_int+bicubic,format=rgb24"
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-vf", vf, "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    field = lambda k, ok: (info.get(k) in (None, "unknown"), info.get(k) in ok)
+    checks = {"matrix": field("color_space", ("bt709",)), "range": field("color_range", ("tv", "mpeg")),
+              "transfer": field("color_transfer", ("bt709",)), "primaries": field("color_primaries", ("bt709",))}
+    bad = [k for k, (untagged, ok) in checks.items() if not untagged and not ok]
+    if bad or info.get("pix_fmt") != "yuv420p" or info.get("avg_frame_rate") != info.get("r_frame_rate"):
+        raise SystemExit(f"outside profile v1 (8-bit BT.709 limited / untagged, constant frame rate): {bad or info.get('pix_fmt') or 'variable frame rate'}")
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-vf", VF, "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
     n = len(raw) // (W * H * 3)
     frames = np.frombuffer(raw, np.uint8)[: n * W * H * 3].reshape(n, H, W, 3)
-    assumed = {"matrix": "bt709" if info.get("color_space") in (None, "unknown") else info["color_space"],
-               "range": rangein if rng in (None, "unknown") else rng,
-               "transfer": "bt709" if info.get("color_transfer") in (None, "unknown") else info["color_transfer"],
-               "tagged": not (info.get("color_space") in (None, "unknown") and rng in (None, "unknown"))}
+    assumed = {k: ("assumed bt709" if k != "range" else "assumed limited") if untagged else "tagged" for k, (untagged, _) in checks.items()}
+    gain = os.environ.get("MEASURE_TEST_GAIN_EV")       # controlled test only: a linear-light gain applied after decoding
+    if gain:
+        v = scene_linear(frames.astype(np.float32) / 255.0) * (2 ** float(gain))
+        enc = np.where(v < 0.018, 4.5 * v, 1.099 * np.power(np.maximum(v, 0), 0.45) - 0.099)
+        frames = (np.clip(enc, 0, 1) * 255 + 0.5).astype(np.uint8)
+        assumed["testGainEv"] = float(gain)
     return frames, assumed
 
 
@@ -252,29 +265,34 @@ def frame_measure(M, img, t, ref_emb):
     oval = mesh[FACE_OVAL]
     c = oval.mean(0)
     skin = poly_mask(img.shape, c + (oval - c) * 0.88, cv2)          # inner 88 %: off the hairline and the jaw edge
-    # Light is read on the upper face only (forehead, eyes' surroundings, cheeks down to the nose tip): a cup, a hand
-    # or a glass raised to the mouth covers the lower face while the mesh still draws it (9.12 sheet, A sipping).
-    yy0 = np.mgrid[0:H, 0:W][0]
-    skin &= yy0 <= mesh[1][1]
+    # Light is read on the upper face only (forehead, round the eyes, cheeks down to the nose tip), cut along the face's
+    # own axis (nose bridge → chin), so a tilted head is cut level with its nose: a cup or a hand raised to the mouth
+    # covers the lower face while the mesh still draws it (9.12, A sipping; Codex x157).
+    a, b = mesh[6], mesh[152]
+    yy, xx = np.mgrid[0:H, 0:W]
+    axis = (b - a) / max(EPS, float(np.linalg.norm(b - a)))
+    along = (xx - a[0]) * axis[0] + (yy - a[1]) * axis[1]
+    skin &= along <= float((mesh[1] - a) @ axis)
     for part in (EYE_A, EYE_B, LIPS):
         hull = cv2.convexHull(mesh[part]).reshape(-1, 2)
         hc = hull.mean(0)
         skin &= ~poly_mask(img.shape, hc + (hull - hc) * 1.25, cv2)
-    unclipped = img.max(-1) < 250
-    sk = skin & unclipped
-    if sk.sum() < 80:
+    clipped = img.max(-1) >= CLIP
+    if skin.sum() < 80:
         out["reason"] = "face too small"
         return out, None
-    face_s, face_d = float(np.median(Ys[sk])), float(np.median(Yd[sk]))
-    # the face's two screen halves, split along the nose bridge → chin line
-    a, b = mesh[6], mesh[152]
-    yy, xx = np.mgrid[0:H, 0:W]
+    sk = skin & ~clipped
+    # Primary numbers use every pixel of a region (medians); the same without clipped pixels is kept beside them, with
+    # the clipped share, so nothing is removed silently (Codex x157).
+    face_s, face_d = float(np.median(Ys[skin])), float(np.median(Yd[skin]))
+    face_u = float(np.median(Ys[sk])) if sk.sum() >= 40 else None
+    # the face's two screen halves, split along the nose bridge → chin line; signed (screen-left over screen-right)
     side = (b[0] - a[0]) * (yy - a[1]) - (b[1] - a[1]) * (xx - a[0])     # > 0: screen-left of the line when b is below a
-    left, right = sk & (side > 0), sk & (side <= 0)
-    half = {}
+    left, right = skin & (side > 0), skin & (side <= 0)
+    half = {"leftPixels": int(left.sum()), "rightPixels": int(right.sum())}
     if left.sum() > 30 and right.sum() > 30:
         l, r = float(np.median(Ys[left])), float(np.median(Ys[right]))
-        half = {"brighterSide": "screen-left" if l > r else "screen-right", "ev": ev(max(l, r), min(l, r))}
+        half.update({"leftYlin": round(l, 5), "rightYlin": round(r, 5), "screenLeftOverRightEv": ev(l, r)})
     # people and the subject's mask
     pil = Image.fromarray(img)
     ppl = M.people(pil)
@@ -288,33 +306,53 @@ def frame_measure(M, img, t, ref_emb):
         person_all |= m
         if bx is subj_box:
             subj_mask = m
-    if subj_mask is None:
-        subj_mask = skin.copy()
-    k = max(3, int(0.015 * math.hypot(W, H)))
-    person_dil = cv2.dilate(person_all.astype(np.uint8), np.ones((k, k), np.uint8)).astype(bool) | cv2.dilate(skin.astype(np.uint8), np.ones((k, k), np.uint8)).astype(bool)
+    # The subject's mask must hold the face (else it is not trusted and only the face is the subject).
+    mask_ok = subj_mask is not None and (subj_mask & skin).sum() >= 0.5 * skin.sum() and skin.sum() < subj_mask.sum() < 0.85 * H * W
+    if not mask_ok:
+        subj_mask = None
+    r = max(1, int(round(DILATE * math.hypot(W, H))))
+    ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+    person_dil = cv2.dilate((person_all | skin).astype(np.uint8), ker).astype(bool)
     depth, dvalid = M.depth(img)
-    sd = depth[subj_mask & dvalid]
-    subj_depth = float(np.median(sd)) if sd.size > 50 else float(np.median(depth[skin & dvalid])) if (skin & dvalid).sum() > 20 else None
+    dvalid &= depth > 0
+    fdv = skin & dvalid
+    # "Behind the subject" is measured from the face's own depth (the subject's plane); the person mask's depth is kept
+    # beside it as a check. Too little valid depth → no background number, never a different background (Codex x157).
+    face_depth = float(np.median(depth[fdv])) if fdv.sum() >= 50 else None
+    subj_depth = float(np.median(depth[subj_mask & dvalid])) if subj_mask is not None and (subj_mask & dvalid).sum() >= 200 else None
     not_person = ~person_dil
-    behind = not_person & dvalid & (depth > 1.25 * subj_depth) if subj_depth else not_person
-    bg = behind & unclipped
-    bg_all = not_person
-    res = {"valid": True, "face": {"box": [round(v / W if i % 2 == 0 else v / H, 4) for i, v in enumerate(f["box"])], "pixels": int(sk.sum()),
-           "Ylin": round(face_s, 5), "Ydisp": round(face_d, 5), "halves": half}}
-    if bg.sum() >= 200:
-        bs, bd = float(np.median(Ys[bg])), float(np.median(Yd[bg]))
-        res["background"] = {"pixels": int(bg.sum()), "share": round(float(bg.mean()), 3), "Ylin": round(bs, 5), "Ydisp": round(bd, 5),
-                             "p90lin": round(float(np.percentile(Ys[bg], 90)), 5),
-                             "evFaceOverBg": ev(face_s, bs), "evFaceOverBgDisplay": ev(face_d, bd), "evFaceOverBgP90": ev(face_s, float(np.percentile(Ys[bg], 90))),
-                             "detailVsFace": round(float(np.mean(np.abs(lap[bg]))) / max(EPS, float(np.mean(np.abs(lap[sk])))), 3),
-                             "laplacianVar": round(float(lap8[bg].var()), 2)}
-    else:
+    diag = {"subjectMaskOk": bool(mask_ok), "faceDepth": round(face_depth, 4) if face_depth else None, "subjectMaskDepth": round(subj_depth, 4) if subj_depth else None,
+            "validDepthShare": round(float(dvalid.mean()), 3), "notPersonShare": round(float(not_person.mean()), 3)}
+    res = {"valid": True, "face": {"box": [round(v / W if i % 2 == 0 else v / H, 4) for i, v in enumerate(f["box"])], "pixels": int(skin.sum()),
+           "clippedShare": round(float((skin & clipped).sum() / max(1, skin.sum())), 4),
+           "Ylin": round(face_s, 5), "Ydisp": round(face_d, 5), "YlinUnclipped": round(face_u, 5) if face_u else None, "halves": half}, "regions": diag}
+    bg = None
+    if face_depth is None or dvalid.mean() < 0.5:
         res["background"] = None
-        res["backgroundReason"] = "too little background behind the subject"
-    if bg_all.sum() >= 200:
-        res["notPerson"] = {"share": round(float(bg_all.mean()), 3), "evFaceOverRest": ev(face_s, float(np.median(Ys[bg_all & unclipped])))}
+        res["backgroundReason"] = "too little valid depth on the face or in the frame"
+    else:
+        bg = not_person & dvalid & (depth > BEHIND * face_depth)
+        diag["behindShare"] = round(float(bg.mean()), 3)
+        if bg.sum() < 200:
+            res["background"] = None
+            res["backgroundReason"] = "too little background behind the subject"
+            bg = None
+    if bg is not None:
+        bs, bd = float(np.median(Ys[bg])), float(np.median(Yd[bg]))
+        bu = bg & ~clipped
+        bsu = float(np.median(Ys[bu])) if bu.sum() >= 200 else None
+        p90 = float(np.percentile(Ys[bg], 90))
+        res["background"] = {"pixels": int(bg.sum()), "share": round(float(bg.mean()), 3), "clippedShare": round(float((bg & clipped).sum() / bg.sum()), 4),
+                             "Ylin": round(bs, 5), "Ydisp": round(bd, 5), "p90lin": round(p90, 5),
+                             "evFaceOverBg": ev(face_s, bs), "evFaceOverBgDisplay": ev(face_d, bd), "evFaceOverBgP90": ev(face_s, p90),
+                             "evFaceOverBgUnclipped": ev(face_u, bsu),
+                             # diagnostic only (texture-dependent, not a gate): background detail against face detail
+                             "diagDetailVsFace": round(float(np.mean(np.abs(lap[bg]))) / max(EPS, float(np.mean(np.abs(lap[skin])))), 3),
+                             "diagLaplacianVar": round(float(lap8[bg].var()), 2)}
+    if not_person.sum() >= 200:
+        res["notPerson"] = {"share": round(float(not_person.mean()), 3), "evFaceOverRest": ev(face_s, float(np.median(Ys[not_person])))}
     res["frame"] = {"p02lin": round(float(np.percentile(Ys, 2)), 5), "p50lin": round(float(np.median(Ys)), 5), "p99lin": round(float(np.percentile(Ys, 99)), 5),
-                    "evFaceOverBlack": ev(face_s, float(np.percentile(Ys, 2))), "clipped": round(float((img.max(-1) >= 254).mean()), 4),
+                    "evFaceOverBlack": ev(face_s, float(np.percentile(Ys, 2))), "clipped": round(float(clipped.mean()), 4),
                     "black8bit": int(np.percentile(gray, 2))}
     top = mesh[10]; chin = mesh[152]
     fh = float(chin[1] - top[1])
@@ -324,39 +362,51 @@ def frame_measure(M, img, t, ref_emb):
                       "personBox": [round(v / (W if i % 2 == 0 else H), 4) for i, v in enumerate(subj_box)] if subj_box else None,
                       "people": len(ppl), "faces": len(faces)}
     if ref_emb is not None:
-        e = M.embed(img, lm5_from_mesh(mesh))
-        res["identity"] = {"cosine": round(float(np.dot(e, ref_emb)), 4)}
+        l5 = lm5_from_mesh(mesh)
+        ed = float(np.linalg.norm(l5[1] - l5[0])) or 1.0
+        yaw = float((l5[2][0] - (l5[0][0] + l5[1][0]) / 2) / ed)
+        e = M.embed(img, l5)
+        res["identity"] = {"cosine": round(float(np.dot(e, ref_emb)), 4), "yaw": round(yaw, 3), "frontal": abs(yaw) <= 0.35}
     out.update(res)
-    masks = {"skin": sk, "bg": bg, "person": person_all, "subject": subj_mask}
+    masks = {"skin": skin, "bg": bg if bg is not None else np.zeros((H, W), bool), "person": person_all | skin}
     return out, masks
 
 
 def camera(M, imgs, masks):
-    """Background homography of every sampled frame against the first: zoom (scale) and shift, in frame fractions."""
+    """EXPERIMENTAL (not a gate): background similarity transform of every sampled frame against the first (ORB +
+    RANSAC on non-person pixels). A fit counts only with enough inliers spread over the frame; zoom is the median of
+    the valid fits' scale, never one frame (Codex x157: a 16-inlier homography read as 27 % zoom)."""
     cv2 = M.cv2
-    orb = cv2.ORB_create(2000)
+    orb = cv2.ORB_create(3000)
     g0 = cv2.cvtColor(imgs[0], cv2.COLOR_RGB2GRAY)
+    H, W = g0.shape
     m0 = (~masks[0]["person"]).astype(np.uint8) * 255 if masks[0] is not None else None
     k0, d0 = orb.detectAndCompute(g0, m0)
-    H, W = g0.shape
     out = []
     for img, mk in zip(imgs[1:], masks[1:]):
         g = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
         k1, d1 = orb.detectAndCompute(g, (~mk["person"]).astype(np.uint8) * 255 if mk is not None else None)
-        if d0 is None or d1 is None or len(k0) < 20 or len(k1) < 20:
-            out.append(None); continue
-        mt = sorted(cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True).match(d0, d1), key=lambda m: m.distance)[:400]
-        if len(mt) < 20:
-            out.append(None); continue
+        if d0 is None or d1 is None or len(k0) < 40 or len(k1) < 40:
+            out.append({"valid": False, "reason": "too few features"}); continue
+        mt = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True).match(d0, d1)
+        if len(mt) < 40:
+            out.append({"valid": False, "reason": "too few matches"}); continue
         A = np.float32([k0[m.queryIdx].pt for m in mt]); B = np.float32([k1[m.trainIdx].pt for m in mt])
-        Hm, inl = cv2.findHomography(A, B, cv2.RANSAC, 3.0)
-        if Hm is None or inl.sum() < 15:
-            out.append(None); continue
-        s = math.sqrt(abs(np.linalg.det(Hm[:2, :2])))
-        out.append({"scale": round(s, 4), "dx": round(Hm[0, 2] / W, 4), "dy": round(Hm[1, 2] / H, 4), "inliers": int(inl.sum())})
-    good = [o for o in out if o]
-    return {"vsFirst": out, "maxZoom": round(max([abs(o["scale"] - 1) for o in good], default=0), 4) if good else None,
-            "maxShift": round(max([math.hypot(o["dx"], o["dy"]) for o in good], default=0), 4) if good else None}
+        T, inl = cv2.estimateAffinePartial2D(A, B, method=cv2.RANSAC, ransacReprojThreshold=2.0, maxIters=4000, confidence=0.995)
+        if T is None:
+            out.append({"valid": False, "reason": "no fit"}); continue
+        inl = inl.ravel().astype(bool)
+        P = A[inl]
+        spread = (np.ptp(P[:, 0]) / W, np.ptp(P[:, 1]) / H) if len(P) else (0, 0)
+        ok = inl.sum() >= 40 and inl.mean() >= 0.4 and min(spread) >= 0.3
+        sc = math.hypot(T[0, 0], T[1, 0])
+        out.append({"valid": bool(ok), "scale": round(sc, 4), "dx": round(T[0, 2] / W, 4), "dy": round(T[1, 2] / H, 4), "inliers": int(inl.sum()),
+                    "inlierRatio": round(float(inl.mean()), 3), "spread": [round(spread[0], 3), round(spread[1], 3)]})
+    good = [o for o in out if o.get("valid")]
+    return {"experimental": True, "vsFirst": out, "validFits": len(good),
+            "zoomMedian": round(float(np.median([o["scale"] - 1 for o in good])), 4) if good else None,
+            "zoomLast": round(good[-1]["scale"] - 1, 4) if good else None,
+            "shiftMedian": round(float(np.median([math.hypot(o["dx"], o["dy"]) for o in good])), 4) if good else None}
 
 
 def whole_clip(frames, fps):
@@ -371,7 +421,9 @@ def whole_clip(frames, fps):
     evs = np.log2(np.maximum(m, EPS) / np.median(m))
     d = [0.5 * float(np.abs(hists[i] - hists[i - 1]).sum()) for i in range(1, len(hists))]
     cuts = [round(i / fps, 3) for i, x in enumerate(d, start=1) if x > 0.35]
-    return {"frames": len(frames), "meanEvRange": round(float(evs.max() - evs.min()), 3), "meanEvStd": round(float(evs.std()), 3), "cuts": cuts}
+    # whole-frame brightness (subject motion moves it too — not a light-steadiness measure) and cut candidates (experimental)
+    return {"frames": len(frames), "globalMeanBrightnessRangeEv": round(float(evs.max() - evs.min()), 3), "globalMeanBrightnessStdEv": round(float(evs.std()), 3),
+            "cutCandidates": cuts, "experimental": ["cutCandidates"]}
 
 
 def summary(vals):
@@ -417,6 +469,8 @@ def main():
     ap.add_argument("--device", default=os.environ.get("MEASURE_DEVICE", "cuda:1"))
     ap.add_argument("--step", type=float, default=0.5)
     ap.add_argument("--label", default=None)
+    ap.add_argument("--generation", default=None, help="Director generation id of the clip")
+    ap.add_argument("--trace", default=None, help="Astra trace id of the run that wrote its prompt")
     a = ap.parse_args()
     t0 = time.time()
     src = Path(a.video).resolve()
@@ -435,11 +489,11 @@ def main():
         from PIL import Image
         ref = np.asarray(Image.open(a.ref_face).convert("RGB"))
         rf = M.faces(ref)
-        if rf:
-            r = max(rf, key=lambda x: (x["box"][2] - x["box"][0]) * (x["box"][3] - x["box"][1]))
-            ref_emb = M.embed(ref, r["lm5"])
+        mesh = M.landmarks(ref, max(rf, key=lambda x: (x["box"][2] - x["box"][0]) * (x["box"][3] - x["box"][1]))["box"]) if rf else None
+        if mesh is not None:
+            ref_emb = M.embed(ref, lm5_from_mesh(mesh))          # the same alignment path as the clip's faces
         else:
-            ref_note = "no face found in the reference picture"
+            ref_note = "no face (mesh) found in the reference picture"
     idx = sorted(set([int(round(k * a.step * fps)) for k in range(int(len(frames) / fps / a.step) + 1)] + [len(frames) - 1]))
     idx = [i for i in idx if 0 <= i < len(frames)]
     ms, masks, imgs = [], [], []
@@ -453,19 +507,22 @@ def main():
         "evFaceOverBgDisplay": summary([m["background"]["evFaceOverBgDisplay"] for m in bgv]),
         "evFaceOverBgP90": summary([m["background"]["evFaceOverBgP90"] for m in bgv]),
         "evFaceOverRest": summary([m.get("notPerson", {}).get("evFaceOverRest") for m in valid]),
-        "faceHalvesEv": summary([m["face"]["halves"].get("ev") for m in valid]),
-        "brighterSide": max(set(s := [m["face"]["halves"].get("brighterSide") for m in valid if m["face"]["halves"]]), key=s.count) if valid and any(m["face"]["halves"] for m in valid) else None,
+        "evFaceOverBgUnclipped": summary([m["background"]["evFaceOverBgUnclipped"] for m in bgv]),
+        "screenLeftOverRightEv": summary([m["face"]["halves"].get("screenLeftOverRightEv") for m in valid]),
+        "faceClippedShare": summary([m["face"]["clippedShare"] for m in valid]),
+        "bgClippedShare": summary([m["background"]["clippedShare"] for m in bgv]),
         "evFaceOverBlack": summary([m["frame"]["evFaceOverBlack"] for m in valid]),
         "black8bit": summary([m["frame"]["black8bit"] for m in valid]),
         "clipped": summary([m["frame"]["clipped"] for m in valid]),
-        "bgDetailVsFace": summary([m["background"]["detailVsFace"] for m in bgv]),
-        "bgLaplacianVar": summary([m["background"]["laplacianVar"] for m in bgv]),
+        "diagBgDetailVsFace": summary([m["background"]["diagDetailVsFace"] for m in bgv]),
+        "diagBgLaplacianVar": summary([m["background"]["diagLaplacianVar"] for m in bgv]),
         "bgShare": summary([m["background"]["share"] for m in bgv]),
         "faceHeight": summary([m["framing"]["faceHeight"] for m in valid]),
         "headHeight": summary([m["framing"]["headHeight"] for m in valid]),
         "headTop": summary([m["framing"]["headTop"] for m in valid]),
         "faceCentreX": summary([m["framing"]["faceCentreX"] for m in valid]),
         "identityCosine": summary([m.get("identity", {}).get("cosine") for m in valid]),
+        "identityCosineFrontal": summary([m["identity"]["cosine"] for m in valid if m.get("identity", {}).get("frontal")]),
         "coverage": {"sampled": len(ms), "face": len(valid), "background": len(bgv)},
     }
     try:
@@ -473,19 +530,28 @@ def main():
     except Exception as e:  # camera never fails the clip
         clip["camera"] = {"error": str(e)[:200]}
     clip["whole"] = whole_clip(frames, fps)
+    sl = (clip["screenLeftOverRightEv"] or {}).get("median")
+    clip["brighterSide"] = None if sl is None or abs(sl) < 0.1 else "screen-left" if sl > 0 else "screen-right"
+    clip["gates"] = ["evFaceOverBg", "screenLeftOverRightEv"]          # the only numbers frozen for gates in v1
     import importlib.metadata as md
     pk = {p: md.version(p) for p in ("torch", "transformers", "mediapipe", "opencv-python-headless", "onnxruntime", "numpy") if _has(md, p)}
     code = Path(__file__).resolve()
+    git = subprocess.run(["git", "-C", str(code.parent), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip() or None
+    dirty = bool(subprocess.run(["git", "-C", str(code.parent), "status", "--porcelain", "--", str(code)], capture_output=True, text=True).stdout.strip()) if git else None
+    ffv = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True).stdout.splitlines()[0]
     result = {
         "profile": PROFILE, "label": a.label,
         "video": {"path": str(src), "sha256": sha256_file(str(src), hcache), "bytes": src.stat().st_size, "probe": info, "colour": assumed,
                   "variant": "provider-clean" if re.search(r"-\d+\.(mp4|mov|webm)$", src.name) else "delivered"},
         "reference": {"face": a.ref_face, "sha256": sha256_file(a.ref_face, hcache) if a.ref_face else None, "note": ref_note},
-        "provenance": {"code": str(code), "codeSha256": sha256_file(str(code), hcache), "git": os.environ.get("MEASURE_GIT"), "device": a.device,
-                       "packages": pk, "models": {Path(p).name: sha256_file(p, hcache) for p in M.files},
-                       "linear": {"scene": "inverse BT.709 OETF", "display": "BT.1886 gamma 2.4", "luma": "Rec.709 Y on linear RGB"},
-                       "regions": {"face": "MediaPipe face oval, inner 88 %, above the nose tip, minus eyes and brows, unclipped",
-                                   "background": "not any person (SAM 2.1 on Grounding DINO 'person', dilated 1.5 % of the diagonal) and deeper than 1.25 x the subject's median MoGe-2 depth, unclipped"},
+        "links": {"generation": a.generation, "trace": a.trace},
+        "provenance": {"code": str(code), "codeSha256": sha256_file(str(code), hcache), "git": git, "gitDirty": dirty, "device": a.device,
+                       "packages": pk, "models": {os.path.relpath(p, HUB) if p.startswith(HUB) else p: sha256_file(p, hcache) for p in M.files},
+                       "ffmpeg": ffv, "decodeFilter": VF,
+                       "linear": {"scene": "inverse BT.709 OETF", "display": "idealised gamma 2.4 display-linear (no display black)", "luma": "Rec.709 Y on linear RGB"},
+                       "clipped": f"any channel >= {CLIP} after full-range expansion",
+                       "regions": {"face": "MediaPipe face oval, inner 88 %, above the nose tip along the face axis, minus eyes, brows and lips; all pixels (unclipped variant beside)",
+                                   "background": f"not any person (SAM 2.1 on Grounding DINO 'person' plus the face, grown by {DILATE * 100:.1f} % of the diagonal as a radius) and deeper than {BEHIND} x the face's median MoGe-2 depth; all pixels (unclipped variant beside); no number when depth is missing"},
                        "sampleStep": a.step, "seconds": round(time.time() - t0, 1)},
         "clip": clip, "frames": ms,
     }
@@ -496,7 +562,7 @@ def main():
     except Exception:
         pass
     sheet(imgs, masks, ms, str(Path(a.out).with_suffix(".jpg")))
-    print(json.dumps({"label": a.label, "evFaceOverBg": clip["evFaceOverBg"], "coverage": clip["coverage"], "seconds": result["provenance"]["seconds"]}, default=_plain))
+    print(json.dumps({"label": a.label, "evFaceOverBg": clip["evFaceOverBg"], "screenLeftOverRightEv": clip["screenLeftOverRightEv"], "coverage": clip["coverage"], "seconds": result["provenance"]["seconds"]}, default=_plain))
     M.mesh.close()
 
 

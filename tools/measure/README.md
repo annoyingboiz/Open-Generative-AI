@@ -17,6 +17,11 @@ Rules (Codex x154, combined x156):
 - the clip is the unit (median over sampled frames, p05/p95), never single frames;
 - numbers from different profiles are never compared; a change of regions, models or formulas is a new profile.
 
+Gate numbers in v1 (frozen): `evFaceOverBg` (scene-linear EV, all pixels; the unclipped variant is kept beside it) and
+`screenLeftOverRightEv` (signed face halves). Everything else is recorded for diagnosis: background detail (texture
+dependent), camera similarity fits and cut candidates are marked experimental. Input outside 8-bit BT.709 limited /
+untagged constant-frame-rate video is refused. No background number is written when depth is missing.
+
 Profile v1 measures: face over background EV (background = not a person and deeper than 1.25× the subject's depth),
 background p90, face over the rest of the frame, the face's two halves, black floor and clipping, background detail
 against face detail, face/head height and position, identity cosine to the reference (AuraFace), background

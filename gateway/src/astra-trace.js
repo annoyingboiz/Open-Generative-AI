@@ -298,11 +298,14 @@ export function claimRegistry(writerView = {}) {
 export function applyWriterMap(attribution, map, registry) {
   const report = { used: 0, unknownIds: [], notInPrompt: 0 };
   if (!attribution || !Array.isArray(map)) return report;
+  const taken = new Set();
   for (const m of map) {
     const text = String(m?.sentence || '').trim();
     const ids = (Array.isArray(m?.ids) ? m.ids : []).map(String);
-    const s = attribution.sentences.find((x) => x.text === text || x.text.replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, '') === text);
+    // Each entry takes the next written occurrence of its sentence (x164 #3).
+    const s = attribution.sentences.find((x) => !taken.has(x) && (x.text === text || x.text.replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, '') === text));
     if (!s) { report.notInPrompt += 1; continue; }
+    taken.add(s);
     const known = ids.filter((id) => registry[id]);
     report.unknownIds.push(...ids.filter((id) => !registry[id]));
     if (!known.length) continue;
@@ -325,12 +328,21 @@ const LIGHT_IDS = /^(?:L\d+(?:-\d+)?|P\d|COL|AIR|EXPO|U\d+|SURF\d+|S-.+)$/;
 const STOP = /^(?:from|with|into|that|this|frame|direction|hardness|colour|color|results|medium|zones|physics|palette|contrast|skin|finish|null|their|there|which|while|about|under|over|than|then|very|more|less|stays?|keeps?|remains?)$/;
 const stem = (w) => w.slice(0, 5);
 const LIGHTISH = /\b(?:light|lit|lights|lighting|glow\w*|shad\w*|dark\w*|dim\w*|bright\w*|shin\w*|illumin\w*|candle\w*|lamp\w*|sun\w*|daylight|neon|haze|hazy|silhouett\w*|focus\w*|sharp\w*|blur\w*|soft\w*|black\w*|glare|reflect\w*|highlight\w*)\b/i;
-const stems = (t) => new Set(words(t).filter((w) => w.length > 3 && !STOP.test(w)).map(stem));
+const STOP3 = /^(?:her|his|its|the|and|but|for|are|one|two|all|any|out|off|she|him|who|has|had|was|own|yet)$/;
+// Words that describe a light's quality, not what it does or where: one of them alone never says a result (x164 #2).
+const GENERIC = /^(?:warm|cool|cold|soft|hard|brigh|dark|deep|faint|gentl|golde|light|lit|subtl|stron|weak|pale|rich|low|high|glow|warmt|tone|tones)$/;
+const stems = (t, { content = false } = {}) => new Set(words(t).filter((w) => w.length > 2 && !STOP.test(w) && !STOP3.test(w)).map(stem).filter((w) => !content || !GENERIC.test(w)));
+// Each written occurrence of a sentence needs its own map entry (x164 #3): entries are used up in order.
+function pairSentences(sents, map) {
+  const bare = (x) => String(x || '').trim().replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, '');
+  const used = new Set();
+  return sents.map((s) => { const i = (map || []).findIndex((x, k) => !used.has(k) && (bare(x.sentence) === s || x.sentence === s)); if (i >= 0) used.add(i); return { s, m: i >= 0 ? map[i] : null }; });
+}
 export function writerMapCoverage(prompt, map) {
   const lines = String(prompt).split('\n').filter((l) => /^(?:Framing|Style):/.test(l));
   const sents = lines.flatMap((l) => splitSentences(l.replace(/^(?:Framing|Style):\s*/, '')).map((s) => s.text));
   const bare = (x) => String(x || '').trim().replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, '');
-  const mapped = sents.filter((s) => (map || []).some((x) => (bare(x.sentence) === s || x.sentence === s) && x.ids.length));
+  const mapped = pairSentences(sents, map).filter((p) => p.m && p.m.ids.length);
   return { sentences: sents, mapped: mapped.length, total: sents.length };
 }
 export function checkWriterMap(prompt, map, registry) {
@@ -341,8 +353,7 @@ export function checkWriterMap(prompt, map, registry) {
   const bare = (x) => String(x || '').trim().replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, '');
   const style = (String(prompt).match(/^Style:\s*(.*)$/m) || [])[1] || '';
   const styleSents = new Set(splitSentences(style).map((s) => s.text));
-  for (const s of writerMapCoverage(prompt, map).sentences) {
-    const m = map.find((x) => bare(x.sentence) === s || x.sentence === s);
+  for (const { s, m } of pairSentences(writerMapCoverage(prompt, map).sentences, map)) {
     const known = (m?.ids || []).filter((id) => registry[id]);
     // A Style sentence renders a light decision; a Framing sentence that speaks of light, shadow, brightness or focus
     // renders some decision of the view (frame, layer, source, plan, focus). A Framing sentence of the writer's own
@@ -359,9 +370,10 @@ export function checkWriterMap(prompt, map, registry) {
     // The protected plan and the focus sentence: the sentence is (part of) their exact text.
     if (/^P\d$/.test(id) || id === 'FOCUS') ok = r.text.includes(bare(sent).replace(/[.]+$/, '')) || bare(sent).includes(r.text.replace(/[.]+$/, ''));
     else if (/^(?:L\d+(?:-\d+)?|COL|AIR|FRAME|Y\d+|V\d+)$/.test(id)) {
-      const a = stems(r.text); const b = stems(sent);
+      const result = /^L\d+-\d+$/.test(id);
+      const a = stems(r.text, { content: result }); const b = stems(sent, { content: result });
       const shared = [...a].filter((w) => b.has(w)).length;
-      const need = /^L\d+-\d+$/.test(id) ? (a.size >= 5 ? 2 : 1) : 1;
+      const need = result ? (a.size >= 5 ? 2 : 1) : 1;
       ok = !a.size || shared >= need || (/^L\d+$/.test(id) && DIR.test(sent) && /\b(?:light|lit|glow|sun|daylight|lamp|candle|neon|illuminat)\w*/i.test(sent));
     }
     if (!ok) { hard.push(`the writer's map says "${sent.slice(0, 60)}" renders ${id}, which it does not say`); break; }

@@ -138,3 +138,19 @@ test('x163: a Framing sentence of the writer\'s own with no light may cite nothi
   assert.deepEqual(checkWriterMap(p('A cup sits by her hand.'), [{ sentence: 'Waist-up shot.', ids: ['FRAME'] }, { sentence: 'A cup sits by her hand.', ids: [] }], reg).hard, []);
   assert.ok(checkWriterMap(p('The wall behind her glows bright.'), [{ sentence: 'Waist-up shot.', ids: ['FRAME'] }, { sentence: 'The wall behind her glows bright.', ids: [] }], reg).hard.some((h) => /no decision/.test(h)));
 });
+
+test('x164: a quality word alone never says a result; each written occurrence needs its own entry', async () => {
+  const { claimRegistry, checkWriterMap, writerMapCoverage } = await import('../src/astra-trace.js');
+  const reg = claimRegistry({ lightingResults: [{ direction: 'from frame right', results: ['Warm light grazes her cheek.', 'Warm light grazes her cheekbones and the rim of the cup.'] }] });
+  const p1 = 'Subject: x.\nStyle: Warm walls surround her.';
+  assert.ok(checkWriterMap(p1, [{ sentence: 'Warm walls surround her.', ids: ['L1-1'] }], reg).hard.some((h) => /does not say/.test(h)), 'warm alone');
+  const p2 = 'Subject: x.\nStyle: Warm light grazes her cheek.';
+  assert.deepEqual(checkWriterMap(p2, [{ sentence: 'Warm light grazes her cheek.', ids: ['L1', 'L1-1'] }], reg).hard, []);
+  const p3 = 'Subject: x.\nStyle: From frame right, light catches her cheekbones and the cup rim.';
+  assert.deepEqual(checkWriterMap(p3, [{ sentence: 'From frame right, light catches her cheekbones and the cup rim.', ids: ['L1', 'L1-2'] }], reg).hard, [], 'short words like rim and cup count');
+  const p4 = 'Subject: x.\nStyle: Warm light grazes her cheek. Warm light grazes her cheek.';
+  const one = [{ sentence: 'Warm light grazes her cheek.', ids: ['L1-1'] }];
+  assert.deepEqual(writerMapCoverage(p4, one), { sentences: ['Warm light grazes her cheek.', 'Warm light grazes her cheek.'], mapped: 1, total: 2 });
+  assert.ok(checkWriterMap(p4, one, reg).hard.some((h) => /no decision/.test(h)));
+  assert.deepEqual(checkWriterMap(p4, [...one, ...one], reg).hard, []);
+});

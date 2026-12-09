@@ -261,3 +261,50 @@ export function createTraceStore(db) {
     ofGeneration(generationId) { return q.ofGeneration.get(String(generationId))?.trace_id || null; },
   };
 }
+
+// Stage B: every part of the writer view gets a short id the writer can cite (its decision), with its owner. The writer
+// returns, for each sentence it writes, the ids it renders — an authoritative map instead of word matching.
+export function claimRegistry(writerView = {}) {
+  const reg = {};
+  const put = (id, path, text) => { if (text == null || (typeof text === 'string' && !text.trim())) return; reg[id] = { path, ...ownerOfPath(path) }; };
+  (writerView.lightingResults || []).forEach((l, i) => put(`L${i + 1}`, `writerView.lightingResults[${i}]`, l));
+  const lp = writerView.lightPlan || {};
+  if (lp.background) put('P1', 'writerView.lightPlan.background', lp.background);
+  if (lp.guard) put('P2', 'writerView.lightPlan.guard', lp.guard);
+  if (lp.grade) put('P3', 'writerView.lightPlan.grade', lp.grade);
+  if (writerView.focus?.sentence) put('FOCUS', 'writerView.focus.sentence', writerView.focus.sentence);
+  if (writerView.colour) put('COL', 'writerView.colour', writerView.colour);
+  if (writerView.atmosphere) put('AIR', 'writerView.atmosphere', writerView.atmosphere);
+  (writerView.authorLight || []).forEach((t, i) => put(`U${i + 1}`, `writerView.authorLight[${i}]`, t));
+  (writerView.layers || []).forEach((l, i) => put(`Y${i + 1}`, `writerView.layers[${i}]`, l));
+  (writerView.visibleEmitters || []).forEach((e, i) => put(`V${i + 1}`, `writerView.visibleEmitters[${i}]`, e));
+  (writerView.references || []).forEach((r, i) => put(`G${i + 1}`, `writerView.references[${i}]`, r));
+  for (const k of Object.keys(writerView.style?.parameters || {})) put(`S-${k}`, `writerView.style.parameters.${k}`, writerView.style.parameters[k]);
+  if (writerView.frame) put('FRAME', 'writerView.frame', writerView.frame);
+  for (const k of ['subject', 'action', 'sceneFacts', 'authorFraming', 'dialogue']) (writerView[k] || []).forEach((t, i) => put(`T-${k}-${i + 1}`, `writerView.${k}[${i}]`, t));
+  return reg;
+}
+
+// The writer's own map overrides word matching where it names a sentence exactly and cites known ids. Returns what
+// was taken and what was not (unknown ids, sentences not in the prompt).
+export function applyWriterMap(attribution, map, registry) {
+  const report = { used: 0, unknownIds: [], notInPrompt: 0 };
+  if (!attribution || !Array.isArray(map)) return report;
+  for (const m of map) {
+    const text = String(m?.sentence || '').trim();
+    const ids = (Array.isArray(m?.ids) ? m.ids : []).map(String);
+    const s = attribution.sentences.find((x) => x.text === text || x.text.replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, '') === text);
+    if (!s) { report.notInPrompt += 1; continue; }
+    const known = ids.filter((id) => registry[id]);
+    report.unknownIds.push(...ids.filter((id) => !registry[id]));
+    if (!known.length) continue;
+    s.method = 'writer-map'; s.authoritative = true; s.claimIds = known;
+    s.sources = known.map((id) => ({ path: registry[id].path, score: 1, owner: registry[id].owner, rule: registry[id].rule, claimId: id }));
+    s.owners = [...new Set(s.sources.map((x) => x.owner))];
+    report.used += 1;
+  }
+  const covered = attribution.sentences.filter((s) => s.method !== 'writer-own').length;
+  const firm = attribution.sentences.filter((s) => s.authoritative).length;
+  attribution.coverage = { ...attribution.coverage, linked: covered, firm, candidates: covered - firm, writerOwn: attribution.sentences.length - covered, writerMap: report.used };
+  return report;
+}

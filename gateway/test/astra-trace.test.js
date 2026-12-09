@@ -75,3 +75,17 @@ test('trace safety: signed links, keys and tokens never reach the store; prompt 
   assert.equal(changed.edited, true);
   assert.deepEqual(changed.removed.map((x) => x.text), ['The lamp glows.']);
 });
+
+test('writer map: the writer cites view ids per sentence; known ids become authoritative owners; unknown ids are reported', async () => {
+  const { claimRegistry, applyWriterMap, attribute } = await import('../src/astra-trace.js');
+  const wv = { lightingResults: [{ direction: 'from frame right', results: ['Warm light grazes her cheekbone.'] }], lightPlan: { background: 'Behind her the café falls darker than her face.' }, colour: { palette: ['amber'] } };
+  const reg = claimRegistry(wv);
+  assert.deepEqual(Object.keys(reg).sort(), ['COL', 'L1', 'P1']);
+  assert.equal(reg.L1.owner, 'C1'); assert.equal(reg.P1.owner, 'code:light-scheme');
+  const prompt = 'Style: Warm light from frame right grazes her cheekbone. Behind her the café falls darker than her face. Amber tones.';
+  const a = attribute(prompt, { writerView: wv });
+  const rep = applyWriterMap(a, [{ sentence: 'Warm light from frame right grazes her cheekbone.', ids: ['L1'] }, { sentence: 'Amber tones.', ids: ['COL', 'X9'] }, { sentence: 'Not in it.', ids: ['L1'] }], reg);
+  assert.equal(rep.used, 2); assert.deepEqual(rep.unknownIds, ['X9']); assert.equal(rep.notInPrompt, 1);
+  assert.equal(a.sentences[0].method, 'writer-map'); assert.deepEqual(a.sentences[0].claimIds, ['L1']); assert.deepEqual(a.sentences[0].owners, ['C1']);
+  assert.ok(Object.keys(reg).every((id) => id.length > 1), 'no one-letter ids (they would match words)');
+});

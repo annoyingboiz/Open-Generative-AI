@@ -9,7 +9,7 @@ import { writerPrompt } from './shot-map-prompts.js';
 import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
 import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak } from './scene-portrait.js';
-import { createTrace, addPass, attribute, finishTrace } from './astra-trace.js';
+import { createTrace, addPass, attribute, finishTrace, claimRegistry, applyWriterMap } from './astra-trace.js';
 import { buildLightBook, statementsOf, contributionEdge, EDGE_WORDS, enforceBackground } from './astra-light.js';
 import { exactAuthorFacts, buildContract, validateContract, newRequestId, authorSentences } from './astra-contract.js';
 import fs from 'node:fs';
@@ -181,7 +181,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     let o;
     try { o = strictJson(text); } catch { return null; }
     if (typeof o.prompt !== 'string' || !o.prompt.trim()) return null;
-    return { prompt: o.prompt, changes: Array.isArray(o.changes) ? o.changes.map(String).slice(0, 4) : [], leftOut: Array.isArray(o.left_out) ? o.left_out.map((x) => clean(x, 60)).filter(Boolean).slice(0, 6) : [], missing: Array.isArray(o.missing) ? o.missing.map((x) => clean(x, 60)).filter(Boolean).slice(0, 6) : null };
+    return { map: Array.isArray(o.map) ? o.map.slice(0, 60).map((m) => ({ sentence: clean(m?.sentence, 600), ids: Array.isArray(m?.ids) ? m.ids.map((x) => clean(x, 40)).slice(0, 8) : [] })) : null, prompt: o.prompt, changes: Array.isArray(o.changes) ? o.changes.map(String).slice(0, 4) : [], leftOut: Array.isArray(o.left_out) ? o.left_out.map((x) => clean(x, 60)).filter(Boolean).slice(0, 6) : [], missing: Array.isArray(o.missing) ? o.missing.map((x) => clean(x, 60)).filter(Boolean).slice(0, 6) : null };
   }
 
   // The model's answer: JSON with prompt/changes, sometimes wrapped in a code fence or text.
@@ -561,7 +561,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     addPass(trace, 'D:output', { output: { c1Final: c1, writerView: map.writerView, retainedContributions: map.retainedContributions, sourceShots: map.sourceShots, warnings: map.warnings, lightScheme: map.lightScheme || null } });
 
     // E — writer, F — checks; hard problems are never returned.
-    const view = JSON.stringify({ ...map.writerView, requiredTags: tags.map((t) => `@${t}`) }, null, 2);
+    // Each part of the view gets the id the writer cites for it (stage B: the writer's own sentence→decision map).
+    const registry = claimRegistry(map.writerView);
+    const view = JSON.stringify({ ...map.writerView, requiredTags: tags.map((t) => `@${t}`), claimIds: Object.fromEntries(Object.entries(registry).map(([id, r]) => [id, r.path.replace(/^writerView\./, '')])) }, null, 2);
     const check = (out) => {
       if (!out?.prompt) return { hard: ['no JSON answer'], soft: [] };
       const okWords = new Set(map.check.allowedWords || []);
@@ -570,6 +572,12 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       // Internal ids never reach the prompt (spec step 2).
       const leak = internalLeak(out.prompt, portrait);
       if (leak) extra.hard.push(`internal id "${leak}" in the prompt`);
+      // The writer's claim ids belong in its map, never in the prompt (author words excepted).
+      const cid = Object.keys(registry).find((id) => new RegExp(`(?<![\\p{L}\\p{N}-])${id}(?![\\p{L}\\p{N}-])`, 'u').test(out.prompt) && !new RegExp(`\\b${id}\\b`).test(typed));
+      if (cid) extra.hard.push(`internal id "${cid}" in the prompt`);
+      // The map is the writer's account of its sentences: one that cites an unknown id or a sentence not in the prompt is noted.
+      if (Array.isArray(out.map)) { const bad = out.map.filter((m) => m.ids.some((id) => !registry[id])); if (bad.length) extra.soft.push(`writer map cites unknown ids: ${[...new Set(bad.flatMap((m) => m.ids.filter((id) => !registry[id])))].slice(0, 4).join(', ')}`); }
+      else extra.soft.push('the writer gave no sentence map');
       return { hard: [...base.filter(isHardProblem), ...extra.hard], soft: [...base.filter((p) => !isHardProblem(p)), ...extra.soft] };
     };
     const runE = async () => {
@@ -629,7 +637,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const d = map.debug;
     // Who owns and who wrote each sentence of the final prompt (trace; observes only).
     const attribution = attribute(outW.prompt.trim(), { writerView: map.writerView, retained: map.retainedContributions || [], contributions: plan?.contributions || [], facts: analysis.facts, styleParameters: director.styleParameters, lightScheme: map.lightScheme || null });
+    const writerMap = applyWriterMap(attribution, outW.map, registry);
     finishTrace(trace, { status: 'resolved', departments, prompt: outW.prompt.trim(), attribution });
+    trace.writerMap = { ...writerMap, given: Array.isArray(outW.map) };
     return {
       prompt: outW.prompt.trim(), changes: outW.changes, lostTags: lostW.map((t) => `@${t}`), leftOut: outW.leftOut || [],
       missing: Array.isArray(outW.missing) ? outW.missing : null,

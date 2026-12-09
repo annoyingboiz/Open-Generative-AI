@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createPromptAdapter, AdaptError, repairPlaceTag } from '../src/prompt-adapter.js';
 import { createSurveyCache } from '../src/survey-cache.js';
 import { normalizeAnalysis } from '../src/shot-map.js';
-import { crewTermsIn, forbiddenIn, mergeCrew, normalizeDirector, productionBrief, validateCrew, negativesOf, normalizeAtmos, normalizeColour, AUDIT_ITEMS } from '../src/crew.js';
+import { crewTermsIn, forbiddenIn, mergeCrew, normalizeDirector, productionBrief, validateCrew, negativesOf, normalizeAtmos, normalizeColour, AUDIT_ITEMS, isHardProblem } from '../src/crew.js';
 import { cafe, planOf, LOOK, PORTRAIT, remapIds } from './crew-fixtures.js';
 import { normalizePortrait } from '../src/scene-portrait.js';
 import { validateContract } from '../src/astra-contract.js';
@@ -578,4 +578,9 @@ test('trace: every run keeps its trace (resolved and failed); the prompt is byte
     return e.status === 424 && ft && ft.status === 'failed' && /camera move/i.test(ft.failure.message);
   });
   assert.equal(llm.calls.length, 0);
+});
+
+test('length (Denis 9.12): up to 500 words is never a hard problem; over 350 is only noted', () => {
+  assert.ok(isHardProblem('length 520 words: over the 500 limit — cut to about 330'));
+  assert.ok(!isHardProblem('long prompt: 400 words (the tested prompts are about 300)'));
 });

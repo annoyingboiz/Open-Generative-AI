@@ -752,7 +752,10 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   }
   // The view's own content has to be there: the focus sentence, every layer, every visible source, most light results.
   const words = text.split(/\s+/).filter(Boolean).length;
-  if (words < 50 || words > 330) errors.push(words > 330 ? `length ${words} words: over the 330 limit — cut to about 290 by shortening your own words (merge light results that say the same, drop repeated descriptions), keep every sentence the view gives word for word` : `length ${words} words (about 120–220)`);
+  // Seedance takes up to about 1,000 English words (official guide, API3: longer prompts scatter). Our own hard limit is
+  // 500 (Denis 9.12: 330 refused valid prompts); over 350 is only noted (the tested 12.59 prompts are about 300).
+  if (words < 50 || words > 500) errors.push(words > 500 ? `length ${words} words: over the 500 limit — cut to about 330 by shortening your own words (merge light results that say the same, drop repeated descriptions), keep every sentence the view gives word for word` : `length ${words} words (about 120–220)`);
+  else if (words > 350) errors.push(`long prompt: ${words} words (the tested prompts are about 300)`);
   const norm = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
   const has = (phrase) => { const ws = norm(phrase).split(' ').filter((w) => w.length > 3 && !/^(?:the|with|from|that|this|their|into|only|stay|stays)$/.test(w)); return !ws.length || ws.filter((w) => norm(text).includes(w)).length >= Math.ceil(ws.length * 0.6); };
   if (resolved.check.focusSentence && !norm(text).includes(norm(resolved.check.focusSentence))) errors.push('the focus sentence is not written word for word');

@@ -1,0 +1,14 @@
+{
+  "version": "astra-scenes/1",
+  "note": "Fixed author inputs of every Astra test (Denis 9.12: everything tested is kept). Pictures by Director generation id. Each run's full input is also in its Astra trace (input.userText, context, look) and every directed clip is linked to its trace.",
+  "look": { "on": true, "camera": "modern", "lens": "clean", "focal": null, "aperture": "f/1.4", "filter": null, "era": null, "light": null, "palette": null, "genre": null, "move": null, "shot": null, "subject": null },
+  "pictures": { "@image1:character": "gen_maP8sMHzM5KiZvSx", "@image2:place-cafe": "gen_YuMBgb1KDGY5tX6b" },
+  "scenes": {
+    "A": { "text": "Evening in the café from @Image2. The woman from @Image1 in a light linen shirt sits at a wooden table and slowly sips her coffee. Waist-up, eye level, facing the camera. The pendant lamps are the only light.", "tags": [["image1", "character"], ["image2", "place"]], "imageLabels": ["@image2"], "source": "exact (Astra trace 660951cf…, Gate 1 input)" },
+    "E": { "text": "Over-the-shoulder shot in a kitchen at night: the back of a man's head and shoulder at frame right, close to the camera; the woman from @Image1 faces him and talks, in focus. The ceiling lamp is the only light. f/2.", "tags": [["image1", "character"]], "imageLabels": [], "source": "RECONSTRUCTED 9.12: the Gate 1 / 12.59 E text was not saved (harness in the browser). Base: cmp-1234 dry-run text ('A ceiling lamp is on. f/2.'), with the Gate 1 sentence 'The ceiling lamp is the only light' (cmp-gate1 README) and f/2 (Gate 1 E clip optics aperture 2). From now on this is the E text." },
+    "DAY-WINDOW": { "text": "Morning in a small kitchen. The woman from @Image1 stands by the window and pours tea. The window is the only light. Waist-up, eye level.", "tags": [["image1", "character"]], "imageLabels": [] },
+    "DAY-STREET": { "text": "Noon on a sunny city street. The woman from @Image1 stands on the corner and checks her phone. Medium shot, eye level.", "tags": [["image1", "character"]], "imageLabels": [] },
+    "TWO-PEOPLE": { "text": "Night in a bar. A bearded man in the foreground at frame left is out of focus; behind him the woman from @Image1 at the counter laughs, in focus. The neon sign is the only light.", "tags": [["image1", "character"]], "imageLabels": [] },
+    "CANDLE": { "text": "Night. The woman from @Image1 sits at a table lit only by a single candle in front of her. Close-up, eye level.", "tags": [["image1", "character"]], "imageLabels": [] }
+  }
+}

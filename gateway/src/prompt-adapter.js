@@ -9,7 +9,7 @@ import { writerPrompt } from './shot-map-prompts.js';
 import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem, lightPlan } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
 import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak } from './scene-portrait.js';
-import { createTrace, addPass, attribute, finishTrace, claimRegistry, applyWriterMap, checkWriterMap } from './astra-trace.js';
+import { createTrace, addPass, attribute, finishTrace, claimRegistry, applyWriterMap, checkWriterMap, writerMapCoverage } from './astra-trace.js';
 import { buildLightBook, statementsOf, contributionEdge, EDGE_WORDS, viewStatements, enforceByPath, accumulate, resolveIntents } from './astra-light.js';
 import { exactAuthorFacts, buildContract, validateContract, newRequestId, authorSentences } from './astra-contract.js';
 import fs from 'node:fs';
@@ -655,6 +655,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // The astra-scene/5 contract (spec step 1): provenance of every fact, department states, prompt hash. A broken
     // contract is our bug, never sent as a success.
     const roleMap = Object.fromEntries(Object.entries(setRoles).map(([k, v]) => [k.toLowerCase(), v]));
+    // The writer's coverage is part of the light book's identity (Codex x163): bound before the contract is built.
+    if (lightBook) { const cov = writerMapCoverage(outW.prompt, outW.map); lightBook.writerCoverage = { mapped: cov.mapped, total: cov.total, given: Array.isArray(outW.map) }; }
     const contract = buildContract({ requestId, typed, labels: (Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => ({ tag: String(t?.tag || ''), label: String(t?.label || '') })), roles: roleMap, analysis, director, plan, map, portrait, departments, lightBook, prompt: outW.prompt.trim(), look: cleanLook(body.look) || null, panelLook: cleanLook(body.panelLook), target: { model: String(body.model?.family || '').slice(0, 120) || null, provider: null, mode: ctx0.mode ? clean(ctx0.mode, 60) : null, duration: Number(ctx0.duration) || null, aspect: ctx0.aspect || null } });
     const cv = validateContract(contract, { portrait, lightBook });
     if (cv.hard.length) fail(`the scene contract is broken: ${cv.hard[0]}`, { problems: cv.hard });

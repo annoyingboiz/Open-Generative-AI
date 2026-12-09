@@ -44,6 +44,18 @@ function writeFromView(view) {
     const known = [...new Set(got)].filter((id) => ids.includes(id));
     return { sentence: t, ids: known.length ? known : ids.filter((id) => /^(?:U|L|P)\d/.test(id)).slice(0, 1) };
   });
+  const framing = lines.find((l) => l.startsWith('Framing:')).replace(/^Framing:\s*/, '');
+  splitSentences(framing).forEach((x) => {
+    const t = x.text; const got = [];
+    if ([v.frame.edges, v.frame.perspective].some((f) => f && f.includes(t))) got.push('FRAME');
+    v.layers.forEach((l, i) => { if (t.startsWith(`${l.names.join(', ')}:`)) got.push(`Y${i + 1}`); });
+    v.visibleEmitters.forEach((e, i) => { if (t.startsWith(`${e.name}:`)) got.push(`V${i + 1}`); });
+    if (v.lightPlan?.background?.includes(t)) got.push('P1');
+    if (v.lightPlan?.guard?.includes(t)) got.push('P2');
+    if (v.focus?.sentence?.includes(t)) got.push('FOCUS');
+    const known = got.filter((id) => ids.includes(id));
+    map.push({ sentence: t, ids: known.length ? known : ['FRAME'].filter((id) => ids.includes(id)) });
+  });
   return JSON.stringify({ prompt: lines.join('\n'), changes: ['crew'], map });
 }
 

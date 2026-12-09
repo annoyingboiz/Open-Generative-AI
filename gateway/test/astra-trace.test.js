@@ -100,3 +100,41 @@ test('x161: the writer map is checked before the prompt is accepted — required
   assert.ok(checkWriterMap(prompt, [{ sentence: 'Warm light from frame right grazes her cheekbone.', ids: ['L9'] }, { sentence: 'Amber tones throughout.', ids: ['COL'] }], reg).hard.some((h) => /unknown ids/.test(h)));
   assert.ok(checkWriterMap(prompt, [{ sentence: 'Amber tones throughout.', ids: ['COL', 'L1-1'] }, { sentence: 'Warm light from frame right grazes her cheekbone.', ids: ['L1'] }], reg).hard.some((h) => /does not say/.test(h)), 'a cited result the sentence does not say');
 });
+
+test('x163: the map covers Framing too; the plan and focus must be said by their own sentence; a faithful paraphrase passes', async () => {
+  const { claimRegistry, checkWriterMap, writerMapCoverage } = await import('../src/astra-trace.js');
+  const reg = claimRegistry({
+    frame: { edges: 'Waist-up shot.' },
+    lightPlan: { background: 'The room behind her stays in deep shadow.' },
+    focus: { sentence: 'Focus holds on her eyes.' },
+    lightingResults: [{ direction: 'from frame right', results: ['Warm light grazes her cheekbones and the rim of the cup.'] }],
+  });
+  const prompt = 'Subject: x.\nFraming: Waist-up shot. The room behind her stays in deep shadow. Focus holds on her eyes.\nStyle: Warm light from frame right skims her cheekbone and the cup rim.';
+  const good = [
+    { sentence: 'Waist-up shot.', ids: ['FRAME'] },
+    { sentence: 'The room behind her stays in deep shadow.', ids: ['P1'] },
+    { sentence: 'Focus holds on her eyes.', ids: ['FOCUS'] },
+    { sentence: 'Warm light from frame right skims her cheekbone and the cup rim.', ids: ['L1', 'L1-1'] },
+  ];
+  assert.deepEqual(checkWriterMap(prompt, good, reg).hard, [], 'cheekbones/cheekbone and rim/rim match by stem');
+  assert.deepEqual(writerMapCoverage(prompt, good), { sentences: good.map((g) => g.sentence), mapped: 4, total: 4 });
+  assert.ok(checkWriterMap(prompt, good.filter((g) => g.ids[0] !== 'FOCUS'), reg).hard.some((h) => /no decision/.test(h)), 'an unmapped Framing sentence');
+  const swapped = good.map((g) => (g.ids[0] === 'P1' ? { ...g, ids: ['FOCUS'] } : g.ids[0] === 'FOCUS' ? { ...g, ids: ['P1'] } : g));
+  assert.ok(checkWriterMap(prompt, swapped, reg).hard.some((h) => /does not say/.test(h)), 'the plan cited on a sentence that is not its text');
+  const lie = good.map((g) => (g.ids[0] === 'FRAME' ? { ...g, ids: ['FRAME', 'L1-1'] } : g));
+  assert.ok(checkWriterMap(prompt, lie, reg).hard.some((h) => /does not say/.test(h)), 'a result cited on the frame sentence');
+});
+
+test('x163: the writer coverage is part of the light book identity', async () => {
+  const { lightBookFingerprint } = await import('../src/astra-contract.js');
+  const b = { schema: 'astra-light/1', atlas: 'light-atlas/1', paths: [], claims: [] };
+  assert.notEqual(lightBookFingerprint({ ...b, writerCoverage: { mapped: 4, total: 4, given: true } }), lightBookFingerprint({ ...b, writerCoverage: { mapped: 3, total: 4, given: true } }));
+});
+
+test('x163: a Framing sentence of the writer\'s own with no light may cite nothing; one with light may not', async () => {
+  const { claimRegistry, checkWriterMap } = await import('../src/astra-trace.js');
+  const reg = claimRegistry({ frame: { edges: 'Waist-up shot.' } });
+  const p = (t) => `Subject: x.\nFraming: Waist-up shot. ${t}`;
+  assert.deepEqual(checkWriterMap(p('A cup sits by her hand.'), [{ sentence: 'Waist-up shot.', ids: ['FRAME'] }, { sentence: 'A cup sits by her hand.', ids: [] }], reg).hard, []);
+  assert.ok(checkWriterMap(p('The wall behind her glows bright.'), [{ sentence: 'Waist-up shot.', ids: ['FRAME'] }, { sentence: 'The wall behind her glows bright.', ids: [] }], reg).hard.some((h) => /no decision/.test(h)));
+});

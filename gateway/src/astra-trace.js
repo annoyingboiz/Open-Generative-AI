@@ -317,33 +317,54 @@ export function applyWriterMap(attribution, map, registry) {
   return report;
 }
 
-// Before the prompt is accepted (Codex x161 #3): the map must exist, cite only known ids, cover every sentence of the
-// light block, and each cited light result must be said by its sentence (shared words). Hard problems.
+// Before the prompt is accepted (Codex x161 #3, x163): the map must exist, cite only known ids, cover every sentence of
+// the Framing and Style lines (light, air, colour, the protected plan, focus and frame), and each cited id must be said
+// by its sentence. Words match by their stem (five letters), and a light-result needs fewer shared stems when it is
+// short, so a faithful paraphrase passes (x163: no false refusal of synonyms). Hard problems.
 const LIGHT_IDS = /^(?:L\d+(?:-\d+)?|P\d|COL|AIR|EXPO|U\d+|SURF\d+|S-.+)$/;
+const STOP = /^(?:from|with|into|that|this|frame|direction|hardness|colour|color|results|medium|zones|physics|palette|contrast|skin|finish|null|their|there|which|while|about|under|over|than|then|very|more|less|stays?|keeps?|remains?)$/;
+const stem = (w) => w.slice(0, 5);
+const LIGHTISH = /\b(?:light|lit|lights|lighting|glow\w*|shad\w*|dark\w*|dim\w*|bright\w*|shin\w*|illumin\w*|candle\w*|lamp\w*|sun\w*|daylight|neon|haze|hazy|silhouett\w*|focus\w*|sharp\w*|blur\w*|soft\w*|black\w*|glare|reflect\w*|highlight\w*)\b/i;
+const stems = (t) => new Set(words(t).filter((w) => w.length > 3 && !STOP.test(w)).map(stem));
+export function writerMapCoverage(prompt, map) {
+  const lines = String(prompt).split('\n').filter((l) => /^(?:Framing|Style):/.test(l));
+  const sents = lines.flatMap((l) => splitSentences(l.replace(/^(?:Framing|Style):\s*/, '')).map((s) => s.text));
+  const bare = (x) => String(x || '').trim().replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, '');
+  const mapped = sents.filter((s) => (map || []).some((x) => (bare(x.sentence) === s || x.sentence === s) && x.ids.length));
+  return { sentences: sents, mapped: mapped.length, total: sents.length };
+}
 export function checkWriterMap(prompt, map, registry) {
   const hard = [];
   if (!Array.isArray(map)) return { hard: ['the writer gave no sentence map'] };
   const unknown = [...new Set(map.flatMap((m) => m.ids).filter((id) => !registry[id]))];
   if (unknown.length) hard.push(`the writer's map cites unknown ids: ${unknown.slice(0, 4).join(', ')}`);
-  const style = (String(prompt).match(/^Style:\s*(.*)$/m) || [])[1] || '';
-  const sents = splitSentences(style).map((s) => s.text);
   const bare = (x) => String(x || '').trim().replace(/^[A-Z][A-Za-z ]{1,20}:\s*/, '');
-  for (const s of sents) {
+  const style = (String(prompt).match(/^Style:\s*(.*)$/m) || [])[1] || '';
+  const styleSents = new Set(splitSentences(style).map((s) => s.text));
+  for (const s of writerMapCoverage(prompt, map).sentences) {
     const m = map.find((x) => bare(x.sentence) === s || x.sentence === s);
-    if (!m || !m.ids.some((id) => registry[id] && LIGHT_IDS.test(id))) { hard.push(`a light sentence has no decision in the writer's map: "${s.slice(0, 80)}"`); break; }
+    const known = (m?.ids || []).filter((id) => registry[id]);
+    // A Style sentence renders a light decision; a Framing sentence that speaks of light, shadow, brightness or focus
+    // renders some decision of the view (frame, layer, source, plan, focus). A Framing sentence of the writer's own
+    // with none of that may cite nothing.
+    const needs = styleSents.has(s) || LIGHTISH.test(s);
+    if (needs && (!known.length || (styleSents.has(s) && !known.some((id) => LIGHT_IDS.test(id))))) { hard.push(`a sentence has no decision in the writer's map: "${s.slice(0, 80)}"`); break; }
   }
-  // Every cited light, air or colour id must be said by its sentence: a result by two of its words, a light (direction,
-  // edge, colour) or the air or the colour by one of their own words (Codex x162: no composite escape hatch).
   const DIR = /\b(?:left|right|above|below|behind|front|overhead|high|low|side|top|camera|frame)\b/i;
   for (const m of map) for (const id of m.ids) {
     const r = registry[id];
-    if (!r || !/^(?:L\d+(?:-\d+)?|COL|AIR)$/.test(id)) continue;
-    const b = new Set(words(m.sentence));
-    const a = new Set(words(r.text).filter((w) => w.length > 3 && !/^(?:from|with|into|that|this|frame|direction|hardness|colour|results|medium|zones|physics|palette|contrast|skin|finish|null)$/.test(w)));
-    const shared = [...a].filter((w) => b.has(w)).length;
-    const need = /^L\d+-\d+$/.test(id) ? Math.min(2, a.size) : 1;
-    const ok = shared >= need || (/^L\d+$/.test(id) && DIR.test(m.sentence) && /\b(?:light|lit|glow|sun|daylight|lamp|candle|neon)\w*/i.test(m.sentence));
-    if (a.size && !ok) { hard.push(`the writer's map says "${m.sentence.slice(0, 60)}" renders ${id}, which it does not say`); break; }
+    if (!r) continue;
+    const sent = String(m.sentence || '');
+    let ok = true;
+    // The protected plan and the focus sentence: the sentence is (part of) their exact text.
+    if (/^P\d$/.test(id) || id === 'FOCUS') ok = r.text.includes(bare(sent).replace(/[.]+$/, '')) || bare(sent).includes(r.text.replace(/[.]+$/, ''));
+    else if (/^(?:L\d+(?:-\d+)?|COL|AIR|FRAME|Y\d+|V\d+)$/.test(id)) {
+      const a = stems(r.text); const b = stems(sent);
+      const shared = [...a].filter((w) => b.has(w)).length;
+      const need = /^L\d+-\d+$/.test(id) ? (a.size >= 5 ? 2 : 1) : 1;
+      ok = !a.size || shared >= need || (/^L\d+$/.test(id) && DIR.test(sent) && /\b(?:light|lit|glow|sun|daylight|lamp|candle|neon|illuminat)\w*/i.test(sent));
+    }
+    if (!ok) { hard.push(`the writer's map says "${sent.slice(0, 60)}" renders ${id}, which it does not say`); break; }
   }
   return { hard };
 }

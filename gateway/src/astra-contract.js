@@ -180,7 +180,7 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
     const uiRole = roles[String(r.tag).toLowerCase()];
     return {
       id: refId(r.tag), tag: r.tag, mediaType: 'image', role: r.role, roleAuthority: uiRole ? 'ui' : 'astra',
-      contributes: r.contributes || [], excludes: r.excludes || [], observationIds: (r.entityIds || []).filter((x) => entIds.has(x)).map((x) => nsId(x, 'object')),
+      contributes: r.contributes || [], excludes: r.excludes || [], observationIds: portrait ? portrait.sources.flatMap((ps) => (ps.seenIn || []).filter((v) => v.tag === String(r.tag).toLowerCase()).map((v) => `obs:${createHash('sha256').update(`${v.tag}|${ps.id}`).digest('hex').slice(0, 16)}`)) : (r.entityIds || []).filter((x) => entIds.has(x)).map((x) => nsId(x, 'object')),
       sourceCamera: r.view ? { position: r.view.from, lookDirection: r.view.lookAt || null, heightClass: null, confidence: null } : null,
       provenance: uiRole
         ? { kind: 'panel', sourceId: `ui-role:${r.tag}`, sourceRef: 'ui', sourceSpan: null, confidence: 1, locked: true, derivedFrom: [], pass: 'P0' }
@@ -206,7 +206,8 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
   const visible = new Map((map?.writerView?.visibleEmitters || []).map((v) => [String(v.name || '').toLowerCase(), v]));
   const sources = portrait ? portrait.sources.map((ps) => {
     const sh = shotOf[ps.id] || null;
-    const obsId = ps.seenIn?.[0] ? `obs:${createHash('sha256').update(`${ps.seenIn[0].tag}|${ps.id}`).digest('hex').slice(0, 10)}` : null;
+    const obsOf = (v) => `obs:${createHash('sha256').update(`${v.tag}|${ps.id}`).digest('hex').slice(0, 16)}`;
+    const obsId = ps.seenIn?.[0] ? obsOf(ps.seenIn[0]) : null;
     const identity = ps.stateAuthority === 'inferred-uncertain'
       ? { kind: 'default', sourceId: ps.id, sourceRef: null, sourceSpan: null, confidence: 0.4, locked: false, derivedFrom: [], pass: 'P1', inferred: true }
       : ps.seenIn?.length ? { kind: 'reference_observation', sourceId: ps.id, sourceRef: ps.seenIn[0].tag, observationId: obsId, sourceSpan: null, confidence: 0.85, locked: false, derivedFrom: [obsId], pass: 'P1' }
@@ -218,7 +219,7 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
           : { kind: 'default', sourceId: `${ps.id}#state`, sourceRef: null, sourceSpan: null, confidence: 0.4, locked: false, derivedFrom: [], pass: 'P1', inferred: true },
       anchor: ps.anchor ? { relation: ps.anchor.relation, objectId: ps.anchor.objectId || null, words: ps.anchor.words } : null,
       placePosition: { basisId: 'place:b1', coord: ps.sceneCoord || null, coordMode: ps.coordMode },
-      visibleInReference: (ps.seenIn || []).map((v) => ({ ...v, observationId: obsId })),
+      visibleInReference: (ps.seenIn || []).map((v) => ({ ...v, observationId: obsOf(v) })),
       physical: { colour: ps.colour || null, hardness: ps.hardness || null, size: ps.size || null, spread: null },
       renderPolicy: ps.renderPolicy,
       shots: { 'shot:1': { visible: sh ? sh.visible : null, disposition: sh?.disposition || null, visibilityConfidence: sh ? 0.9 : null, visibilityBasis: sh?.visibilityBasis || null, frameRegion: sh?.frameRegion || null, depth: sh?.depthRelation || null, visibleAppearance: null, contributionIds: [], noReachReason: coverage[ps.id] ?? null } },
@@ -252,7 +253,13 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
     contributions.push({ id, sourceId: src ? nsId(src, 'light') : null, shotId: 'shot:1', kind: c.kind, role: c.role || null, path: (c.pathSurfaceIds || []).map((s) => ({ kind: 'via', surfaceId: s })), results, hardness: c.hardness || null, colour: c.colour || null,
       provenance: { kind: 'computed', sourceId: id, sourceRef: 'C1', sourceSpan: null, confidence: 0.7, locked: false, derivedFrom: src ? [nsId(src, 'light')] : [], pass: 'C1' } });
   }
-  for (const k of contributions) { const s = sources.find((x) => x.id === k.sourceId); if (s) s.shots['shot:1'].contributionIds.push(k.id); }
+  // Only contributions that survive into the shot bind to their source (Codex x136); without the resolver's list, all.
+  const retained = map?.retainedContributions ? new Set(map.retainedContributions.map((r) => `contribution:${r.id}`)) : null;
+  for (const k of contributions) {
+    k.retained = retained ? retained.has(k.id) : true;
+    const s = sources.find((x) => x.id === k.sourceId);
+    if (s && k.retained) s.shots['shot:1'].contributionIds.push(k.id);
+  }
   const d = map?.debug || {};
   const reviewed = String(prompt ?? '');
   const lookFingerprint = sha256(JSON.stringify(look || null));
@@ -267,7 +274,7 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
       unresolvedConflicts: [],
     },
     references,
-    place: { id: 'place:p1', basis: A.scene?.basis ? { id: 'place:b1', originObjectId: A.scene.basis.from ? `object:${A.scene.basis.from}` : null, axisToObjectId: A.scene.basis.to ? `object:${A.scene.basis.to}` : null, up: 'gravity' } : null,
+    place: { id: 'place:p1', basis: A.scene?.basis ? { id: 'place:b1', originObjectId: A.scene.basis.from ? nsId(A.scene.basis.from, 'object') : null, axisToObjectId: A.scene.basis.to ? nsId(A.scene.basis.to, 'object') : null, up: 'gravity' } : null,
       insideOutside: env.insideOutside || null, scaleClass: env.scale || null, timeOfDay: env.timeOfDay || null, materials: [], stableObjectIds: stableObjects.map((o) => o.id), uncertainties: [] },
     subjects,
     stableObjects,
@@ -285,7 +292,7 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
 
 // --- Validate (spec 07-checks.md §2–4 and what step 1 can check of §5) -----------------------------------------------
 // Returns { hard: [], soft: [] } with record ids in every message. Soft findings name what a later step enforces.
-export function validateContract(c) {
+export function validateContract(c, { portrait = null } = {}) {
   const hard = [];
   const soft = [];
   if (!c || typeof c !== 'object') return { hard: ['contract: missing'], soft };
@@ -355,11 +362,21 @@ export function validateContract(c) {
     const pushIf = (cond, msg) => { if (cond) (step2 ? hard : soft).push(msg); };
     pushIf(s.state === 'on' && !lit && !sh.noReachReason && !s.noReachReason, `${s.id}: an active source with no contribution and no reason`);
     pushIf(sh.visible == null, `${s.id}: visibility in this shot unknown`);
-    if (sh.visible === true && !sh.frameRegion) (step2 && sh.disposition === 'visible' ? hard : soft).push(`${s.id}: in the frame without a frame region`);
+    if (sh.visible === true && !sh.frameRegion) (step2 ? hard : soft).push(`${s.id}: in the frame without a frame region`);
     if (step2 && s.provenance?.kind === 'reference_observation' && (!s.provenance.sourceRef || !s.provenance.observationId)) hard.push(`${s.id}: a reference observation without its tag and observation id`);
     if (s.groupId && !(groups.get(s.groupId)?.memberIds || []).includes(s.id)) hard.push(`${s.id}: its group ${s.groupId} does not list it`);
   }
   for (const g of groups.values()) for (const m of g.memberIds || []) if (!sourceIds.has(m)) hard.push(`${g.id}: member ${m} is not a source`);
+  // The inventory is the portrait's, unchanged (ids, fixtures, groups, states, authority, anchors).
+  if (portrait) {
+    const core = (x) => JSON.stringify({ id: x.id, obj: x.objectId ?? x.entityId ?? null, g: x.groupId ?? null, st: x.state, au: x.stateAuthority, an: x.anchor ? [x.anchor.relation ?? null, x.anchor.objectId ?? null, x.anchor.words ?? null] : null });
+    const a = portrait.sources.map(core).sort();
+    const b = (c.lightInventory?.sources || []).map(core).sort();
+    if (JSON.stringify(a) !== JSON.stringify(b)) hard.push('lightInventory: the sources differ from the scene portrait');
+    if (c.lightInventory?.portraitFingerprint !== portrait.fingerprint) hard.push('lightInventory: portrait fingerprint mismatch');
+  }
+  const objIds = new Set([...(c.stableObjects || []), ...(c.subjects || [])].map((o) => o.id));
+  for (const s of c.lightInventory?.sources || []) if (step2 && s.entityId && !objIds.has(s.entityId)) hard.push(`${s.id}: its fixture ${s.entityId} is not an object of the scene`);
   for (const k of c.lightInventory?.contributions || []) {
     unique(k.id, 'contribution'); prov(k, k.id || 'contribution');
     if (k.sourceId && !sourceIds.has(k.sourceId) && !additions.has(k.sourceId)) hard.push(`${k.id}: source ${k.sourceId} is not in the inventory`);

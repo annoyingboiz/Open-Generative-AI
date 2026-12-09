@@ -19,8 +19,8 @@ test('durable ids: the same evidence gives the same ids whatever the model\'s or
   const r2 = JSON.parse(JSON.stringify(PORTRAIT()).replace(/"lamp"/g, '"s9"').replace(/"pendant"/g, '"o7"'));
   const c = norm(r2);
   assert.deepEqual(a.sources.map((s) => s.id).sort(), c.sources.map((s) => s.id).sort());
-  assert.ok(a.sources.every((s) => /^light:[a-f0-9]{10}$/.test(s.id)));
-  assert.ok(a.objects.every((o) => /^(?:object|subject):[a-f0-9]{10}$/.test(o.id)));
+  assert.ok(a.sources.every((s) => /^light:[a-f0-9]{16}$/.test(s.id)));
+  assert.ok(a.objects.every((o) => /^(?:object|subject):[a-f0-9]{16}$/.test(o.id)));
 });
 
 test('switching a source off keeps its id but changes the fingerprint; two same-kind lamps get distinct ids left to right', () => {
@@ -92,4 +92,24 @@ test('internal tokens: durable ids and digit local keys, never ordinary words; t
   const renamed = PORTRAIT(); renamed.objects[3].name = 'the hanging light';
   assert.equal(sourceTopologySignature(norm(renamed)), sourceTopologySignature(p));
   assert.equal(portraitFingerprint(p), p.fingerprint);
+});
+
+test('x136: a free rename keeps ids; a picture state must match a sighting; an uncertain source is never an emitter; leaks of any id form are found', async () => {
+  const { internalLeak } = await import('../src/scene-portrait.js');
+  const a = norm(PORTRAIT());
+  const r = PORTRAIT(); r.sources[0].kind = 'hanging light'; r.objects[3].name = 'the hanging light';
+  assert.deepEqual(norm(r).sources.map((s) => s.id).sort(), a.sources.map((s) => s.id).sort());
+  const c = PORTRAIT(); c.sources[0].state = 'off';
+  assert.throws(() => norm(c), /no sighting shows it off/);
+  const au = PORTRAIT(); au.sources[1] = { ...au.sources[1], state: 'off', stateEvidence: 'author', authorQuote: 'the woman' };
+  assert.equal(norm(au).sources.find((s) => s.kind === 'window').state, 'off', 'the author can switch a seen source off');
+  const inf = PORTRAIT(); inf.sources.push({ localId: 'sky1', kind: 'sky', coordMode: 'incoming-direction', sceneCoord: { bearing: 'axis-left', elevation: 'sky' }, state: 'uncertain', stateEvidence: 'reference', seenIn: [{ tag: '@image2', observedState: 'on' }] });
+  const p = norm(inf);
+  const sky = p.sources.find((s) => s.kind === 'sky');
+  assert.equal(sky.stateAuthority, 'inferred-uncertain');
+  const cov = p.sources.map((s) => ({ emitterId: s.id, noReachReason: 'r' }));
+  assert.throws(() => checkCoverage({ contributions: [{ emitterId: sky.id }], sourceCoverage: cov }, { contributions: [{ emitterId: sky.id }] }, p), /may only motivate/);
+  assert.equal(internalLeak('warm light from contribution:c1', null), 'contribution:c1');
+  assert.equal(internalLeak('soft light: warm and low', null), null);
+  assert.equal(internalLeak(`glow of ${a.sources[0].id}`, a), a.sources[0].id);
 });

@@ -20,11 +20,14 @@ const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 const box = (b) => (Array.isArray(b) && b.length === 4 && b.every((v) => num(v) != null && v >= 0 && v <= 1) && b[2] > b[0] && b[3] > b[1] ? b.map(Number) : null);
 const coord = (c) => (c && typeof c === 'object' ? { bearing: pick(c.bearing, BEARINGS, null), radius: pick(c.radius, RADII, null), elevation: pick(c.elevation, ELEVATIONS, 'level') } : null);
 const tagOf = (t) => { const s = String(t || '').trim(); return /^@[a-z][a-z0-9_]*$/i.test(s) ? s.toLowerCase() : null; };
+// Identity never uses free names: a source is identified by its coarse class, an object by its kind (Codex x136).
+const SOURCE_CLASSES = [['sun', /\bsun(?:light|shine)?\b/], ['sky', /\bsky(?:light)?\b|\bdaylight\b|\bovercast\b/], ['opening', /\bwindow|skylight|door(?:way)?|opening|arch\b|glazing|curtain/], ['flame', /\bcandle|fire|flame|torch|lantern|fireplace/], ['screen', /\bscreen|monitor|tv\b|television|display|sign|neon|billboard|phone|laptop/], ['fixture', /lamp|light|bulb|pendant|chandelier|sconce|spot|fixture|led|tube|fluorescent|strip|fairy|string|headlight|torch/], ['reflection', /reflect|glint|mirror|water/]];
+export const sourceClass = (k) => { const t = String(k || '').toLowerCase(); return (SOURCE_CLASSES.find(([, re]) => re.test(t)) || ['other'])[0]; };
 const kindKey = (k) => String(k || '').toLowerCase().replace(/^(?:the|a|an)\s+/, '').replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().replace(/\s+/g, ' ').replace(/(?:ies)$/, 'y').replace(/(?<!s)s$/, '');
 
 // Stable JSON (sorted keys) → short hash: the durable id.
 const stable = (v) => (Array.isArray(v) ? `[${v.map(stable).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(',')}}` : JSON.stringify(v ?? null));
-export const stableId = (ns, key) => `${ns}:${createHash('sha256').update(`astra-portrait-id/1\0${stable(key)}`).digest('hex').slice(0, 10)}`;
+export const stableId = (ns, key) => `${ns}:${createHash('sha256').update(`astra-portrait-id/1\0${stable(key)}`).digest('hex').slice(0, 16)}`;
 
 // Left-to-right, top-to-bottom order of boxes (small box noise never changes ids unless two items cross).
 const centre = (b) => (b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, (b[2] - b[0]) * (b[3] - b[1])] : [9, 9, 0]);
@@ -54,8 +57,10 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
   const seenLocal = new Set();
   const local = (id, what) => { const s = str(id, 40); if (!s) throw new ShotMapError(`portrait: ${what} without localId`); if (seenLocal.has(s)) throw new ShotMapError(`portrait: duplicate localId ${s}`); seenLocal.add(s); return s; };
   const place = raw.place && typeof raw.place === 'object' ? raw.place : {};
-  const objectsRaw = (Array.isArray(raw.objects) ? raw.objects : []).slice(0, 60);
-  const sourcesRaw = (Array.isArray(raw.sources) ? raw.sources : []).slice(0, 40);
+  if (raw.version && raw.version !== PORTRAIT_VERSION) throw new ShotMapError(`portrait: version ${str(raw.version, 30)}, expected ${PORTRAIT_VERSION}`);
+  const objectsRaw = Array.isArray(raw.objects) ? raw.objects : [];
+  const sourcesRaw = Array.isArray(raw.sources) ? raw.sources : [];
+  if (objectsRaw.length > 60 || sourcesRaw.length > 40) throw new ShotMapError('portrait: more than 60 objects or 40 sources — merge the small things, keep every light source');
   if (!objectsRaw.length) throw new ShotMapError('portrait: no objects');
   // Objects.
   const objects = objectsRaw.map((o) => {
@@ -63,6 +68,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     const evidence = pick(o?.evidence, EVIDENCE, 'inferred');
     const refTag = tagOk(o?.refTag);
     if (evidence === 'reference' && !refTag) throw new ShotMapError(`portrait: object ${localId} is a reference observation without a valid reference tag`);
+    if (o?.refBox != null && !box(o.refBox)) throw new ShotMapError(`portrait: object ${localId} has an invalid refBox`);
     const rec = { localId, kind: pick(o?.kind, OBJECT_KINDS, 'prop'), name: str(o?.name, 60) || localId, aliases: (Array.isArray(o?.aliases) ? o.aliases : []).map((a) => str(a, 60)).filter(Boolean).slice(0, 4),
       sceneCoord: coord(o?.sceneCoord), anchor: o?.anchor && typeof o.anchor === 'object' ? { relation: str(o.anchor.relation, 30) || null, objectLocalId: str(o.anchor.objectLocalId, 40) || null, words: str(o.anchor.words, 80) || null } : null,
       evidence, refTag, refBox: box(o?.refBox), authorQuote: str(o?.authorQuote, 200) || null, surfaces: (Array.isArray(o?.surfaces) ? o.surfaces : []).map((s) => str(s, 30)).filter(Boolean).slice(0, 8) };
@@ -71,14 +77,15 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     return rec;
   });
   // Object ids: author → its exact span; reference → tag + kind + left-to-right rank; inferred → kind + coordinate + rank.
-  const refRank = ranks(objects.filter((o) => o.evidence === 'reference'), (o) => `${o.refTag}|${kindKey(o.kind)}|${kindKey(o.name)}`, (o) => o.refBox);
-  const infRank = ranks(objects.filter((o) => o.evidence === 'inferred'), (o) => `${kindKey(o.kind)}|${kindKey(o.name)}|${o.coordKey}`, (o) => o.refBox);
+  const refRank = ranks(objects.filter((o) => o.evidence === 'reference'), (o) => `${o.refTag}|${o.kind}`, (o) => o.refBox);
+  const infRank = ranks(objects.filter((o) => o.evidence === 'inferred'), (o) => `${o.kind}|${o.coordKey}`, (o) => o.refBox);
+  const authRank = ranks(objects.filter((o) => o.evidence === 'author'), (o) => `${o.span.start}|${o.span.end}|${o.kind}|${o.refTag || ''}`, (o) => o.refBox);
   const objId = new Map();
   for (const o of objects) {
     const ns = o.kind === 'person' ? 'subject' : 'object';
-    const key = o.evidence === 'author' ? { e: 'author', span: o.span, kind: o.kind === 'person' ? 'person' : 'thing' }
-      : o.evidence === 'reference' ? { e: 'reference', tag: o.refTag, kind: kindKey(o.kind), name: kindKey(o.name), rank: refRank.get(o) }
-        : { e: 'inferred', kind: kindKey(o.kind), name: kindKey(o.name), coord: o.coordKey, rank: infRank.get(o) };
+    const key = o.evidence === 'author' ? { e: 'author', span: o.span, kind: o.kind, tag: o.refTag || null, rank: authRank.get(o) }
+      : o.evidence === 'reference' ? { e: 'reference', tag: o.refTag, kind: o.kind, rank: refRank.get(o) }
+        : { e: 'inferred', kind: o.kind, coord: o.coordKey, rank: infRank.get(o) };
     o.id = stableId(ns, key);
     objId.set(o.localId, o.id);
   }
@@ -93,31 +100,38 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     if (objectLocalId && !objectId) throw new ShotMapError(`portrait: source ${localId} points to an unknown object ${objectLocalId}`);
     let evidence = pick(s?.stateEvidence, EVIDENCE, 'inferred');
     let state = pick(s?.state, STATES, 'uncertain');
-    const seenIn = (Array.isArray(s?.seenIn) ? s.seenIn : []).map((v) => ({ tag: tagOk(v?.tag), refBox: box(v?.refBox), observedState: pick(v?.observedState, ['on', 'off'], null) })).filter((v) => v.tag).slice(0, 6);
+    const seenIn = (Array.isArray(s?.seenIn) ? s.seenIn : []).map((v) => {
+      if (v?.refBox != null && !box(v.refBox)) throw new ShotMapError(`portrait: source ${localId} has an invalid sighting box`);
+      return { tag: tagOk(v?.tag), refBox: box(v?.refBox), observedState: pick(v?.observedState, ['on', 'off'], null) };
+    }).filter((v) => v.tag).sort((a, b) => a.tag.localeCompare(b.tag) || centre(a.refBox)[0] - centre(b.refBox)[0]);
     const rec = { localId, kind: str(s?.kind, 40) || 'light', objectId, objectLocalId, coordMode: s?.coordMode === 'incoming-direction' ? 'incoming-direction' : 'position', sceneCoord: coord(s?.sceneCoord),
       anchor: s?.anchor && typeof s.anchor === 'object' ? { relation: str(s.anchor.relation, 30) || null, objectLocalId: str(s.anchor.objectLocalId, 40) || null, words: str(s.anchor.words, 80) || null } : null,
       seenIn, colour: str(s?.colour, 40) || null, hardness: pick(s?.hardness, ['hard', 'soft', 'mixed'], null), size: pick(s?.size, SIZES, 'small'), groupLocalId: str(s?.groupLocalId, 40) || null, authorQuote: str(s?.authorQuote, 200) || null };
     if (rec.anchor?.objectLocalId) { rec.anchor.objectId = objId.get(rec.anchor.objectLocalId) || null; if (!rec.anchor.objectId) throw new ShotMapError(`portrait: source ${localId} is anchored to an unknown object`); }
+    // One rule for uncertainty: an inferred source, or any source whose state is uncertain, is result-only — never a
+    // fixture and never seen in a picture (Codex x136).
+    if (evidence === 'inferred' || state === 'uncertain') { evidence = 'inferred'; state = 'uncertain'; rec.seenIn = []; rec.objectId = null; rec.anchor = rec.anchor ? { ...rec.anchor } : null; }
     if (evidence === 'author') rec.stateSpan = authorSpan(typed, rec.authorQuote, `source ${localId}`);
-    if (evidence === 'reference' && !seenIn.some((v) => v.observedState)) throw new ShotMapError(`portrait: source ${localId} has a reference-observed state but no reference sighting with that state`);
-    // An inferred source stays uncertain and result-only: never a fixture, never seen in a picture.
-    if (evidence === 'inferred') { state = 'uncertain'; rec.seenIn = []; rec.objectId = null; }
-    if (state === 'uncertain' && evidence !== 'inferred') evidence = 'inferred';
+    if (evidence === 'reference') {
+      if (!rec.seenIn.some((v) => v.observedState)) throw new ShotMapError(`portrait: source ${localId} has a reference-observed state but no reference sighting with that state`);
+      if (!rec.seenIn.some((v) => v.observedState === state)) throw new ShotMapError(`portrait: source ${localId} is "${state}" by the picture, but no sighting shows it ${state} (an author change of state needs stateEvidence "author")`);
+    }
     rec.state = state;
     rec.stateAuthority = evidence === 'author' ? 'author' : evidence === 'reference' ? 'reference-observed' : 'inferred-uncertain';
     rec.renderPolicy = evidence === 'inferred' ? 'result-only' : 'source-and-results';
     rec.refTag = rec.seenIn[0]?.tag || null;
     rec.refBox = rec.seenIn[0]?.refBox || null;
     rec.coordKey = rec.sceneCoord ? `${rec.sceneCoord.bearing}|${rec.sceneCoord.elevation}` : '';
+    rec.cls = sourceClass(rec.kind);
     return rec;
   });
   // The same physical source twice (same kind, fixture and sighting) is a duplicate, not two sources.
   const physical = new Set();
-  for (const s of sources) { const k = `${kindKey(s.kind)}|${s.objectId || ''}|${s.refTag || ''}|${JSON.stringify(s.refBox)}|${s.objectId || s.refTag ? '' : s.coordKey}`; if (physical.has(k)) throw new ShotMapError(`portrait: duplicate source ${s.localId} (${s.kind})`); physical.add(k); }
-  const srcRank = ranks(sources, (s) => `${kindKey(s.kind)}|${s.objectId || ''}|${s.refTag || ''}|${s.objectId || s.refTag ? '' : s.coordKey}`, (s) => s.refBox);
+  for (const s of sources) { const k = `${s.cls}|${s.objectId || ''}|${s.refTag || ''}|${JSON.stringify(s.refBox)}|${s.objectId ? '' : s.coordKey}`; if (physical.has(k)) throw new ShotMapError(`portrait: duplicate source ${s.localId} (${s.kind})`); physical.add(k); }
+  const srcRank = ranks(sources, (s) => `${s.cls}|${s.objectId || ''}|${s.refTag || ''}|${s.objectId ? '' : s.coordKey}`, (s) => s.refBox);
   for (const s of sources) {
-    // State is not part of the identity: switching a lamp off keeps its id.
-    s.id = stableId('light', { kind: kindKey(s.kind), object: s.objectId, tag: s.refTag, direction: s.objectId || s.refTag ? null : s.coordKey, rank: srcRank.get(s) });
+    // State and free names are not part of the identity: switching a lamp off, or calling it another name, keeps its id.
+    s.id = stableId('light', { cls: s.cls, object: s.objectId, tag: s.refTag, direction: s.objectId ? null : s.coordKey, rank: srcRank.get(s) });
   }
   const sids = new Set();
   for (const s of sources) { if (sids.has(s.id)) throw new ShotMapError(`portrait: two light sources have the same identity (${s.kind})`); sids.add(s.id); }
@@ -131,17 +145,26 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     const sorted = [...members].sort();
     return { localId: str(g?.localId, 40) || null, id: stableId('light-group', sorted), memberIds: sorted, renderAsOnePhrase: g?.renderAsOnePhrase !== false };
   }).filter(Boolean);
+  const gseen = new Set();
+  for (const g of groups) { if (gseen.has(g.id)) throw new ShotMapError('portrait: the same group twice'); gseen.add(g.id); }
   for (const s of sources) {
-    const g = groups.find((x) => x.memberIds.includes(s.id));
-    s.groupId = g ? g.id : null;
+    const gs = groups.filter((x) => x.memberIds.includes(s.id));
+    if (gs.length > 1) throw new ShotMapError(`portrait: source ${s.localId} is in two groups`);
+    s.groupId = gs[0]?.id || null;
   }
   const portrait = {
     version: PORTRAIT_VERSION,
     place: { insideOutside: pick(place.insideOutside, ['interior', 'exterior', 'mixed'], null), scale: str(place.scale, 30) || null,
-      basis: place.basis && typeof place.basis === 'object' ? { fromObjectId: objId.get(str(place.basis.fromObjectLocalId, 40)) || null, toObjectId: objId.get(str(place.basis.toObjectLocalId, 40)) || null, confidence: num(place.basis.confidence) } : null },
+      basis: (() => {
+        const b = place.basis && typeof place.basis === 'object' ? place.basis : null;
+        if (!b) return null;
+        const from = str(b.fromObjectLocalId, 40); const to = str(b.toObjectLocalId, 40);
+        if ((from && !objId.get(from)) || (to && !objId.get(to))) throw new ShotMapError('portrait: the place basis names an unknown object');
+        return { fromObjectId: objId.get(from) || null, toObjectId: objId.get(to) || null, confidence: num(b.confidence) };
+      })() },
     objects: objects.map(({ coordKey, ...o }) => o),
     references: (Array.isArray(raw.references) ? raw.references : []).map((r) => ({ tag: tagOk(r?.tag), viewFrom: coord(r?.viewFrom), viewLookAt: pick(r?.viewLookAt, BEARINGS, null), confidence: num(r?.confidence) })).filter((r) => r.tag),
-    sources: sources.map(({ coordKey, ...s }) => s),
+    sources: sources.map(({ coordKey, cls, ...s }) => ({ ...s, sourceClass: cls })),
     groups,
     uncertainties: (Array.isArray(raw.uncertainties) ? raw.uncertainties : []).map((u) => str(u, 160)).filter(Boolean).slice(0, 12),
   };
@@ -150,7 +173,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
 }
 
 // The part of a source no later pass may change.
-export const sourceCore = (s) => ({ id: s.id, kind: s.kind, objectId: s.objectId ?? s.entityId?.replace?.(/^object:|^subject:/, '') ?? null, groupId: s.groupId ?? null, state: s.state, stateAuthority: s.stateAuthority, anchor: s.anchor ? { relation: s.anchor.relation ?? null, objectId: s.anchor.objectId ?? null, words: s.anchor.words ?? null } : null });
+export const sourceCore = (s) => ({ id: s.id, kind: s.kind, objectId: s.objectId ?? s.entityId ?? null, groupId: s.groupId ?? null, state: s.state, stateAuthority: s.stateAuthority, anchor: s.anchor ? { relation: s.anchor.relation ?? null, objectId: s.anchor.objectId ?? null, words: s.anchor.words ?? null } : null });
 export function portraitFingerprint(p) {
   const core = (p.sources || []).map((s) => ({ ...sourceCore(s), sceneCoord: s.sceneCoord, physical: [s.colour, s.hardness, s.size], seenIn: s.seenIn, renderPolicy: s.renderPolicy })).sort((a, b) => a.id.localeCompare(b.id));
   return `sha256:${createHash('sha256').update(stable({ core, groups: (p.groups || []).map((g) => g.id).sort() })).digest('hex')}`;
@@ -159,10 +182,10 @@ export function portraitFingerprint(p) {
 export const sourceTopologySignature = (p) => stable((p.sources || []).map((s) => [kindKey(s.kind), s.stateAuthority, s.state, Boolean(s.objectId), s.groupId ? 1 : 0, s.renderPolicy]).sort());
 
 // Every id and local key the prompt must never contain.
-// Local keys count only when they cannot be ordinary words ("s12", "src_2"; never "lamp").
+// Local keys count only when they look like schema keys ("src_2", "obj12"; never "lamp").
 export const internalTokens = (p) => [...new Set([
   ...[...(p.objects || []), ...(p.sources || []), ...(p.groups || [])].map((x) => x.id),
-  ...[...(p.objects || []), ...(p.sources || []), ...(p.groups || [])].map((x) => x.localId).filter((x) => x && String(x).length >= 3 && /[0-9_]/.test(x) && /[a-z]/i.test(x)),
+  ...[...(p.objects || []), ...(p.sources || []), ...(p.groups || [])].map((x) => x.localId).filter((x) => x && /^[a-z]{1,6}_?\d+$/i.test(x) && x.length >= 3),
 ].filter(Boolean))];
 
 // --- Projection into the analysis the director and resolver already read --------------------------------------------
@@ -224,6 +247,10 @@ export function checkCoverage(rawPlan, plan, portrait) {
     cov.set(id, str(e?.noReachReason, 160) || null);
   }
   const used = new Set((plan?.contributions || []).map((c) => c.emitterId).filter(Boolean));
+  const uncertain = new Set(portrait.sources.filter((s) => s.state === 'uncertain').map((s) => s.id));
+  for (const c of Array.isArray(rawPlan?.contributions) ? rawPlan.contributions : []) {
+    if (c?.emitterId && uncertain.has(String(c.emitterId))) problems.push(`${c.emitterId} is uncertain (result-only): it may only motivate an added light (motivationEmitterId of a creative-unseen contribution), never be its emitter`);
+  }
   for (const s of portrait.sources) {
     if (!cov.has(s.id)) { problems.push(`sourceCoverage is missing ${s.id} (${s.kind})`); continue; }
     if (s.state === 'off' && used.has(s.id)) problems.push(`${s.id} (${s.kind}) is off but lights something`);
@@ -231,4 +258,18 @@ export function checkCoverage(rawPlan, plan, portrait) {
   }
   if (problems.length) throw new ShotMapError(`light plan: ${problems.slice(0, 4).join('; ')}`);
   return Object.fromEntries([...cov]);
+}
+
+// Internal ids in a written prompt (spec step 2): the reserved grammar of every namespace, plus the portrait's own
+// tokens. Returns the first leak or null.
+const RESERVED = /\b(?:light-group|light|object|subject|obs|contribution|addition|ref|place):[a-z0-9._-]+/i;
+export function internalLeak(prompt, portrait) {
+  const text = String(prompt || '');
+  const r = RESERVED.exec(text);
+  if (r) return r[0];
+  for (const t of portrait ? internalTokens(portrait) : []) {
+    const re = new RegExp(`(^|[^A-Za-z0-9_-])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Za-z0-9_-])`);
+    if (re.test(text)) return t;
+  }
+  return null;
 }

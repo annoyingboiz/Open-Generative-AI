@@ -568,7 +568,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const sourceShots = {};
   for (const m of A.scene.emitters) {
     const x = m.entityId ? byItem.get(m.entityId) : null;
-    if (!m.entityId) { sourceShots[m.id] = { visible: false, disposition: 'result-only', frameRegion: null, depthRelation: null, visibilityBasis: 'no fixture' }; continue; }
+    if (!m.entityId) { sourceShots[m.id] = { visible: false, disposition: 'hidden', frameRegion: null, depthRelation: null, visibilityBasis: 'result-only (no fixture)' }; continue; }
     if (!x || x.state !== 'visible') { sourceShots[m.id] = { visible: false, disposition: 'hidden', frameRegion: null, depthRelation: null, visibilityBasis: 'computed geometry' }; continue; }
     const depthRelation = x.z[1] < F ? 'in_front_of_focus' : x.z[0] > F ? 'behind_focus' : 'at_focus';
     sourceShots[m.id] = { visible: true, disposition: quiet(x) ? 'quiet' : depthRelation === 'behind_focus' ? 'behind_focus' : 'visible', frameRegion: x.s?.screenRegion || null, depthRelation, visibilityBasis: 'computed geometry' };
@@ -659,10 +659,13 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     return { tag: r.tag, role: r.role, contributes: r.contributes, excludes: r.excludes };
   });
   const lightingResults = [];
+  // The contributions that survive into the shot (with their source ids) — what the contract binds (Codex x136).
+  const retainedContributions = [];
   for (const c of contributions) {
     const x = c.src?.entityId ? byItem.get(c.src.entityId) : null;
     const results = c.targetResults.map((t) => t.effect).filter((r) => { const l = leak(r); if (l) warnings.push({ id: 'leak', note: `A light result named something out of frame (${l}); dropped.` }); return !l; });
     if (!results.length) continue;
+    retainedContributions.push({ id: c.id, kind: c.kind, emitterId: c.emitterId || null, motivationEmitterId: c.motivationEmitterId || null });
     lightingResults.push({ direction: c.frameDirection, hardness: c.hardness || c.src?.hardness || null, colour: c.colour || c.src?.colour || null, ...(x?.state === 'visible' && !quiet(x) ? { from: x.e.name } : {}), results });
   }
   const factsFor = (blocks) => A.facts.filter((x) => blocks.includes(x.block)).map((x) => (x.verbatim ? x.original : x.normalized || x.original));
@@ -699,7 +702,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     entities: A.scene.entities.filter((e) => e.kind !== 'person').map((e) => ({ id: e.id, name: e.name, kind: e.kind, sceneCoord: e.sceneCoord, anchor: e.anchor })),
   };
   return {
-    sourceShots,
+    sourceShots, retainedContributions,
     status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: P.lightScheme,
     check: { facts: A.facts.filter((x) => x.required), allFacts: A.facts, offNames, anchors, focusSentence, ...(perspective ? { perspective } : {}),
       layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.asBackgroundJob).map((x) => x.asBackgroundJob), placeTags: references.filter((x) => x.role === 'place' || x.role === 'background-piece').map((x) => x.tag), emitterNames: visibleEmitters.map((e) => e.name), quietNames, lightResults: lightingResults.flatMap((l) => l.results) },

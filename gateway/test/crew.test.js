@@ -128,7 +128,7 @@ test('failures: a director that never answers JSON is a clear error, never the o
   assert.equal(llm.calls.filter((c) => c.purpose === 'adapt-prompt').length, 0);
   llm = crewLlm(ANSWERS({ 'crew-light': 'prose' }));
   await assert.rejects(createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY()), (e) => e instanceof AdaptError && e.status === 424 && e.details.shotMap.status === 'failed'
-    && e.details.shotMap.departments.C1.state === 'failed' && e.details.shotMap.departments.C3.state === 'ok' && /light department/.test(e.message));
+    && e.details.shotMap.departments.C1.state === 'invalid' && e.details.shotMap.departments.C3.state === 'ok' && /light department/.test(e.message));
   assert.equal(llm.calls.filter((c) => c.purpose === 'adapt-prompt').length, 0, 'no prompt is written without the light plan');
   // A department whose audit is incomplete is asked once more — only that one.
   llm = crewLlm(ANSWERS({ 'crew-colour': [{ paletteUse: ['warm amber'] }, C4()] }));
@@ -385,4 +385,13 @@ test('step 2: a written prompt with an internal id is a hard problem (rewritten,
   const llm = crewLlm(ANSWERS({ 'adapt-prompt': (body) => { const t = JSON.parse(writeFromView(body.prompt.replace(/^WRITER VIEW \(data\):\n/, ''))); t.prompt += ` Glow from ${ids.get('lamp')}.`; return JSON.stringify(t); } }));
   await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, BODY()), (e) => e instanceof AdaptError && /internal id/.test(e.message));
   assert.equal(llm.calls.filter((x) => x.purpose === 'adapt-prompt').length, 2);
+});
+
+test('x136: a director that leaves out a light-source object of the portrait is asked again, then fails — never a silently hidden fixture', async () => {
+  const drop = () => { const d = DIRECTOR(); d.shot.entities = d.shot.entities.filter((e) => e.entityId !== 'pendant'); return d; };
+  const llm = crewLlm(ANSWERS({ 'crew-director': drop() }));
+  await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, BODY()), (e) => e instanceof AdaptError && e.details.shotMap.departments.B.state === 'invalid');
+  const dir = llm.calls.filter((c) => c.purpose === 'crew-director');
+  assert.equal(dir.length, 2);
+  assert.match(dir[1].prompt, /shot\.entities needs a record for every light-source object/);
 });

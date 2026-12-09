@@ -146,8 +146,10 @@ const PLURAL_GENERIC = (w) => /^(?:lamps|lights)$/.test(w) || /^ламп(?:ы|а
 export class AuthorAmbiguity extends Error {}
 const objName = (o) => tokens(o?.name).filter((w) => !/^(?:the|a|an)$/.test(w)).join(' ');
 function nameCandidates(quote, sources, objects) {
-  const known = sources.filter((x) => x.state !== 'uncertain');
   const objOf = (x) => objects.find((o) => (x.objectId && o.id === x.objectId) || (x.objectLocalId && o.localId === x.objectLocalId));
+  // Candidates: every established source — one with a known state, or an uncertain one whose fixture the author or a
+  // picture gives (Codex x151); only wholly inferred sources are left out.
+  const known = sources.filter((x) => x.state !== 'uncertain' || ['author', 'reference'].includes(objOf(x)?.evidence));
   const q = ` ${tokens(quote).join(' ')} `;
   // A full object name in the quote ("the left table lamp") picks that object before any kind word does.
   const exact = known.filter((x) => { const k = objName(objOf(x)); return k.includes(' ') && q.includes(` ${k} `); });
@@ -171,9 +173,10 @@ function nameCandidates(quote, sources, objects) {
 const ambiguous = (quote, set) => new AuthorAmbiguity(`Your text says "${str(quote, 80)}", but the scene has ${set.length} of them (${set.map((x) => x.kind).join(', ')}). Say which one — for example where it is — and try again.`);
 // What the author's words say about a source's state: "off" words, "on" words, or nothing (then the claim stands on the
 // quote naming it). Both or neither → no polarity (Codex x149).
-const OFF_WORDS = /\b(?:off|unlit|switched off|turned off|not (?:be |been |being )?(?:lit|on|burning|glowing|shining|switched on|turned on))\b|выключ|не гор|не свет|не включ|погас/i;
+const OFF_WORDS = /\b(?:off|unlit|switched off|turned off|not (?:be |been |being )?(?:lit|on|burn|burns|burning|glow|glows|glowing|shine|shines|shining|switched on|turned on))\b|выключ|не гор|не свет|не включ|погас/i;
+const NOT_OFF = /\bnot (?:be |been )?(?:off|switched off|turned off|unlit)\b|не выключ|не погас/i;
 const ON_WORDS = /\b(?:is on|are on|turned on|switched on|lit|glows?|glowing|burns?|burning|shines?|shining)\b|включ|горит|горят|светит|светят/i;
-const polarityOf = (q0) => { const q = String(q0 || '').replace(/[’']/g, "'").replace(/\b(ca|wo|is|are|was|were|does|do|did|has|have|had|should|would|could)n't\b/gi, (m, a) => `${a === 'wo' ? 'will' : a === 'ca' ? 'can' : a} not`); const off = OFF_WORDS.test(q); const on = ON_WORDS.test(q.replace(OFF_WORDS, ' ')); return off && !on ? 'off' : on && !off ? 'on' : null; };
+const polarityOf = (q0) => { const q = String(q0 || '').replace(/[’']/g, "'").replace(/\b(ca|wo|is|are|was|were|does|do|did|has|have|had|should|would|could)n't\b/gi, (m, a) => `${a === 'wo' ? 'will' : a === 'ca' ? 'can' : a} not`); if (NOT_OFF.test(q)) return OFF_WORDS.test(q.replace(NOT_OFF, ' ')) ? null : 'on'; const off = OFF_WORDS.test(q); const on = ON_WORDS.test(q.replace(OFF_WORDS, ' ')); return off && !on ? 'off' : on && !off ? 'on' : null; };
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
 function quoteNamesObject(quote, obj) {

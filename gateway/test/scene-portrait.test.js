@@ -300,3 +300,19 @@ test('x150: several explicit names or a plural with shared head name those sourc
     assert.throws(() => norm(bad, `${TYPED} ${q}.`), /say off, not on/, q);
   }
 });
+
+test('x151: an author-named fixture with an uncertain source still counts for ambiguity; negated base verbs and negated off-words', () => {
+  const T = `${TYPED} There are two street lamps. The lamp is off.`;
+  const p = PORTRAIT();
+  for (const [id, x] of [['sl1', 0.1], ['sl2', 0.8]]) p.objects.push({ localId: id, kind: 'light-fixture', name: id === 'sl1' ? 'the near street lamp' : 'the far street lamp', evidence: 'author', authorQuote: 'two street lamps', sceneCoord: { bearing: 'axis-right', radius: 'far', elevation: 'high' } });
+  p.sources.push({ localId: 'sls1', kind: 'street lamp', objectLocalId: 'sl1', sceneCoord: { bearing: 'axis-right', radius: 'far', elevation: 'high' }, state: 'off', stateEvidence: 'author', authorQuote: 'The lamp is off' });
+  p.sources.push({ localId: 'sls2', kind: 'street lamp', objectLocalId: 'sl2', sceneCoord: { bearing: 'axis-right', radius: 'far', elevation: 'high' }, state: 'uncertain', stateEvidence: 'inferred' });
+  p.sources = p.sources.filter((x) => x.localId !== 'lamp'); p.objects = p.objects.filter((o) => o.localId !== 'pendant');
+  assert.throws(() => norm(p, T), AuthorAmbiguity);
+  for (const [q, st] of [["The pendant lamp doesn't glow", 'off'], ["The pendant lamp isn't off", 'on'], ['Подвесная лампа не выключена', 'on']]) {
+    const good = PORTRAIT(); good.sources[0] = { ...good.sources[0], state: st, stateEvidence: 'author', authorQuote: q };
+    assert.equal(norm(good, `${TYPED} ${q}.`).sources.find((s) => s.kind === 'pendant lamp').state, st, q);
+    const bad = PORTRAIT(); bad.sources[0] = { ...bad.sources[0], state: st === 'on' ? 'off' : 'on', stateEvidence: 'author', authorQuote: q };
+    assert.throws(() => norm(bad, `${TYPED} ${q}.`), /say/, q);
+  }
+});

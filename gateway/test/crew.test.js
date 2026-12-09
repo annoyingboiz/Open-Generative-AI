@@ -545,6 +545,8 @@ test('trace: every run keeps its trace (resolved and failed); the prompt is byte
   assert.equal(t.status, 'resolved');
   assert.ok(t.passes.some((p) => p.pass === 'P1:output') && t.passes.some((p) => p.pass === 'E:output') && t.passes.some((p) => p.call === 'crew-light'));
   for (const s of t.sentences) assert.equal(b.prompt.slice(s.span.start, s.span.end), s.text);
+  const lb = t.passes.find((p) => p.pass === 'L:light-book');
+  assert.equal(lb?.output?.schema, 'astra-light/1', 'the light book is recorded in the trace');
   assert.ok(t.coverage.linked > 0);
   // A failed run keeps its trace too.
   await assert.rejects(createPromptAdapter({ llm: crewLlm(ANSWERS({ 'crew-portrait': 'not json' })), traces }).adapt({ id: 1 }, BODY()), (e) => {

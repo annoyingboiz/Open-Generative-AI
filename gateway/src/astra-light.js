@@ -1,0 +1,184 @@
+// astra-light/1 — the light book of one shot (stage B, Denis 9.12; Codex x153, x158; Claude x153, x159).
+//
+// Kept beside the scene contract (astra-scene/5), never inside it. It holds:
+//   paths      — every way a source's light can reach this shot, with its edge class at the subject, computed by code from
+//                the source's emitting family (light-atlas/1) and the coarse geometry; never a fixture-wide "hardness";
+//   claims     — protected exposure/readability claims (the tested night plan) that later passes cannot weaken;
+//   owners     — which pass may say what about light;
+//   pressures  — statements that push a protected target the wrong way, summed per target (accumulation).
+// Edge classes: crisp | defined | broad | shadowless | unresolved. "unresolved" writes no hardness word.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { scenePos } from './shot-map.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const ATLAS = JSON.parse(fs.readFileSync(path.join(HERE, 'crew', 'light-atlas-v1.json'), 'utf8'));
+export const LIGHT_SCHEMA = 'astra-light/1';
+export const FAMILIES = Object.keys(ATLAS.families);
+export const EDGES = ['crisp', 'defined', 'broad', 'shadowless', 'unresolved'];
+
+// Who may say what about light (one owner per kind of statement).
+export const OWNERS = {
+  observation: 'P1',            // sources, their family, state, place; materials of surfaces
+  intent: 'B',                  // what the shot wants (face over background, modelling), never light prose
+  medium: 'C3',                 // the air
+  lightResult: 'C1',            // every light result on a target: side, edge, bounce, rim, background value
+  finish: 'C4',                 // curve, finish, colour words of existing surfaces — no brightness or readability
+  opticalReadability: 'D',      // focus: what is sharp or unreadable by depth of field
+  protected: 'code:light-plan', // the tested night plan (12.59): background, guard, grade
+};
+
+// ── Geometry ─────────────────────────────────────────────────────────────────────────────────────────────────────
+const ELEV_M = { below: -0.6, low: -0.2, level: 0, high: 1.0, overhead: 1.4, sky: 1000 };
+// Distance interval (metres) from a source to the subject: coarse positions are ±50 %.
+export function distanceToSubject(source, subjectCoord) {
+  if (source.coordMode === 'incoming-direction') return [1000, 1e9];
+  const sp = subjectCoord?.bearing ? scenePos(subjectCoord) : [0, 0];
+  const q = scenePos(source.sceneCoord || {});
+  const dz = ELEV_M[source.sceneCoord?.elevation || 'level'] ?? 0;
+  const d = Math.hypot(q[0] - sp[0], q[1] - sp[1], Math.min(dz, 50));
+  const base = Math.max(0.4, d || (source.sceneCoord?.radius === 'contact' ? 0.4 : 1.2));
+  return [base * 0.5, base * 1.5];
+}
+const deg = (rad) => (rad * 180) / Math.PI;
+const angular = (D, r) => deg(2 * Math.atan(D / (2 * r)));
+// Edge class from an interval of angular sizes (degrees). Guide (Codex x153 §2.2), to be calibrated on clips:
+// crisp < 1°, defined 1–5°, broad > 5°; an interval crossing a boundary is unresolved.
+export function edgeOf([lo, hi]) {
+  if (!(hi > 0)) return 'unresolved';
+  const cls = (a) => (a < 1 ? 'crisp' : a <= 5 ? 'defined' : 'broad');
+  return cls(lo) === cls(hi) ? cls(lo) : 'unresolved';
+}
+
+// The size classes a portrait may give for the part that throws the light (metres).
+export const APERTURE_M = { point: [0.001, 0.03], small: [0.03, 0.15], area: [0.15, 1], extended: [1, 5] };
+// Central estimate (geometric means of size and distance) with a ×1.5 band: a band that crosses a class boundary is
+// unresolved. Coarse positions make wider intervals meaningless (they would leave every path unresolved).
+export function edgeOfSize([dLo, dHi], [rLo, rHi]) {
+  const a = angular(Math.sqrt(dLo * dHi), Math.sqrt(rLo * rHi));
+  return { edge: edgeOf([a / 1.5, a * 1.5]), angleDeg: Math.round(a * 100) / 100 };
+}
+
+// Paths of one portrait source: one per emitting part of its family; the shade's own glow is seen, it lights nothing.
+export function pathsOf(source, { subjectCoord = null } = {}) {
+  const fam = ATLAS.families[source.family] ? source.family : 'unknown';
+  const F = ATLAS.families[fam];
+  const [rLo, rHi] = distanceToSubject(source, subjectCoord);
+  return F.parts.map((part) => {
+    let edge = 'unresolved';
+    let angleDeg = null;
+    if (part.distribution === 'environment') edge = 'shadowless';
+    else if (part.angularDeg) edge = edgeOf(part.angularDeg);
+    else if (part.sizeM) {
+      // A line is soft along, defined across: its width decides the edge. The portrait's observed size of the part that
+      // throws the light narrows the family's prior (never widens it).
+      const prior = part.lineWidthM || part.sizeM;
+      const obs = !part.lineWidthM && !part.visibleOnly && APERTURE_M[source.apertureSize];
+      const D = obs ? [Math.max(prior[0], obs[0]), Math.min(prior[1], obs[1])] : prior;
+      ({ edge, angleDeg } = edgeOfSize(D[0] <= D[1] ? D : prior, [rLo, rHi]));
+    }
+    return {
+      id: `path:${source.id}:${part.part}`, sourceId: source.id, family: fam, part: part.part, edge, angleDeg,
+      throw: part.throw || 'unknown', lightsTargets: !part.visibleOnly, weak: Boolean(part.weak), secondary: Boolean(part.secondary),
+      distanceM: [Math.round(rLo * 10) / 10, Math.round(rHi * 10) / 10],
+    };
+  });
+}
+
+// ── Protected claims ─────────────────────────────────────────────────────────────────────────────────────────────
+// The night plan (crew.js lightPlan) as claims: the background stays below the face and unreadable, the frame's lit
+// sources are only the allowed ones, the blacks stay deep. Their sentences are the tested 12.59 bytes; the claims are
+// what later passes may not weaken.
+export function protectedClaims(lightPlan, { backgroundNames = [] } = {}) {
+  if (!lightPlan) return [];
+  const claims = [{ id: 'claim:bg-below-face', kind: 'exposure', target: 'background', relation: 'below-face', minEv: 1.25, sentence: lightPlan.background, owner: OWNERS.protected, backgroundNames },
+    { id: 'claim:bg-unreadable', kind: 'readability', target: 'background', relation: 'large-shapes-only', owner: OWNERS.protected, backgroundNames },
+    { id: 'claim:deep-blacks', kind: 'tone', target: 'frame', relation: 'deep-blacks', sentence: lightPlan.grade, owner: OWNERS.protected }];
+  if (lightPlan.guard) claims.push({ id: 'claim:only-allowed-glow', kind: 'sources', target: 'frame', relation: 'only-allowed-sources', sentence: lightPlan.guard, owner: OWNERS.protected });
+  return claims;
+}
+
+// ── Pressure (accumulation) ──────────────────────────────────────────────────────────────────────────────────────
+// Statements that push a protected background up (brighter or more readable). Weights are renderer-response data from
+// Gate 1 (Codex x153 §4.6), not physics; the limit is what one protected background tolerates.
+export const PRESSURE = [
+  { kind: 'detail-legibility', weight: 3, re: /\b(?:legible|readable|readability|crisp detail|in detail|clearly visible|clear detail)\b/i },
+  { kind: 'faint-visibility', weight: 2, re: /\b(?:(?:faintly|softly|dimly|still|partly|partially) (?:visible|readable|seen|lit)|remain(?:s)? (?:faintly |softly )?visible|stay(?:s)? visible|keep(?:s)? (?:their |its )?(?:shape|detail|outline)s?|outlines? (?:stay|remain|show)|edges? (?:remain|stay|show|catch))\b/i },
+  { kind: 'lift', weight: 2, re: /\b(?:lift(?:s|ed)?|brighten(?:s|ed)?|illuminat(?:es|ed)|reveal(?:s|ed)?|lit up|washes?|fills? (?:the )?(?:room|background|shelves|wall))\b/i },
+  { kind: 'light-material', weight: 1, re: /\b(?:cream|white|pale|ivory|beige|plaster|light[- ](?:wood|wall|walls|stone))\b/i },
+  { kind: 'uncontrolled-soft-spill', weight: 1, re: /\b(?:soft (?:key|fill|wash|spill)|even(?:ly)? (?:lit|light)|wrap(?:s|ping)? (?:around )?the (?:room|background))\b/i },
+];
+const DARKENING = /\b(?:dark(?:er|ens?)?|deep(?:er)? shadow|shadowed|falls? (?:off|away|into)|near[- ]black|black|dim(?:mer)?|silhouett)/i;
+const BG_WORDS = /\b(?:background|behind (?:her|him|them|the subject)|far (?:wall|side)|corners?|the room)\b/i;
+
+// Does a statement talk about the protected background? By the background's own names (the place and the things
+// behind the focus) or by plain background words.
+// Names match by their stem (shelves ~ shelf: the first four letters of a word of five or more).
+const stemOf = (w) => (w.length >= 5 ? w.slice(0, 4) : w);
+export function aboutBackground(text, names = []) {
+  const t = String(text || '').toLowerCase();
+  if (BG_WORDS.test(t)) return true;
+  const words = new Set((t.match(/\p{L}+/gu) || []).map(stemOf));
+  return names.some((n) => String(n || '').toLowerCase().replace(/^(?:the|a|an) /, '').match(/\p{L}+/gu)?.filter((w) => w.length > 2).some((w) => words.has(stemOf(w))));
+}
+
+// Every statement's pressure on the protected background. A statement that only darkens the background is no pressure;
+// "dark shelves stay legible" is (legibility beats the word dark).
+// target "background" (a typed statement about the background: a light result on a thing behind the focus, a colour
+// word of the background's surfaces) skips the word test.
+export function pressureOf(text, names = [], { target = null } = {}) {
+  if (target !== 'background' && !aboutBackground(text, names)) return [];
+  const hits = PRESSURE.filter((p) => p.re.test(text)).map((p) => ({ kind: p.kind, weight: p.weight }));
+  if (!hits.length) return [];
+  const onlyMaterialOrSoft = hits.every((h) => h.kind === 'light-material' || h.kind === 'uncontrolled-soft-spill');
+  if (onlyMaterialOrSoft && DARKENING.test(text)) return [];
+  return hits;
+}
+
+// Sum the pressure of every statement (by its owner) against the protected background claim. limit 1: one light-material
+// word may stand (a real surface colour), anything that adds legibility, visibility or lift does not.
+export function accumulate(statements, claims, { limit = 1 } = {}) {
+  const bg = claims.find((c) => c.id === 'claim:bg-below-face');
+  if (!bg) return { target: null, total: 0, limit, pressures: [], verdict: 'no protected background' };
+  const pressures = [];
+  for (const s of statements) {
+    const hits = pressureOf(s.text, bg.backgroundNames || [], { target: s.target || null });
+    if (hits.length) pressures.push({ owner: s.owner, field: s.field, text: s.text, hits, weight: hits.reduce((a, h) => a + h.weight, 0) });
+  }
+  const total = pressures.reduce((a, p) => a + p.weight, 0);
+  return { target: 'background', claim: bg.id, total, limit, pressures, verdict: total > limit ? 'reject' : 'ok' };
+}
+
+// ── The light book ───────────────────────────────────────────────────────────────────────────────────────────────
+export function buildLightBook({ portrait = null, analysis = null, lightPlan = null, statements = [], backgroundNames = [] } = {}) {
+  const subject = analysis?.scene?.entities?.find((e) => e.id === analysis?.shot?.camera?.lookAtEntityId) || analysis?.scene?.entities?.find((e) => e.kind === 'person') || null;
+  const sources = (portrait?.sources || []).filter((s) => s.state !== 'off');
+  const paths = sources.flatMap((s) => pathsOf(s, { subjectCoord: subject?.sceneCoord || null }));
+  const claims = protectedClaims(lightPlan, { backgroundNames });
+  const pressure = accumulate(statements, claims);
+  return { schema: LIGHT_SCHEMA, atlas: ATLAS.version, owners: OWNERS, paths, claims, pressure };
+}
+
+// Every light statement the passes made for this shot, with its owner and, where the record says it, its target:
+// C1 results on things behind the focus are typed "background"; C4 colour words are about the whole frame; B and C3
+// prose by words. (Stage B step 2: observed only — step 6 enforces.)
+export function statementsOf({ analysis = null, director = null, c1 = null, c3 = null, c4 = null, map = null } = {}) {
+  const ents = analysis?.scene?.entities || [];
+  const F = map?.debug?.F || 0;
+  const behind = new Set((map?.debug?.items || []).filter((x) => x.z?.[0] > F).map((x) => x.id));
+  const placeId = analysis?.scene?.environment?.placeObjectId;
+  if (placeId) behind.add(placeId);
+  const out = [];
+  for (const c of c1?.contributions || []) for (const t of c.targetResults || []) {
+    out.push({ owner: 'C1', field: `contribution:${c.id}:${c.role || c.kind}`, text: t.effect, ...(t.entityId && behind.has(t.entityId) ? { target: 'background' } : {}) });
+  }
+  for (const k of ['separation', 'exposure']) { const a = c1?.audit?.[k]; if (a?.status === 'use' && a.result) out.push({ owner: 'C1', field: `audit:${k}`, text: a.result }); }
+  for (const [k, v] of Object.entries(director?.styleParameters || {})) if (v?.value) out.push({ owner: 'B', field: `style:${k}`, text: v.value });
+  if (c3?.result) out.push({ owner: 'C3', field: 'result', text: c3.result });
+  if (c3?.zones?.far) out.push({ owner: 'C3', field: 'zones.far', text: c3.zones.far, target: 'background' });
+  for (const k of ['curve', 'blacks', 'highlights', 'skin', 'finish']) if (c4?.[k]) out.push({ owner: 'C4', field: k, text: c4[k] });
+  for (const p of c4?.paletteUse || []) out.push({ owner: 'C4', field: 'palette', text: p, target: 'background' });
+  const backgroundNames = [...behind].map((id) => ents.find((e) => e.id === id)?.name).filter(Boolean);
+  return { statements: out, backgroundNames };
+}

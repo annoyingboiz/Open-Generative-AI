@@ -10,6 +10,7 @@ import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, produc
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
 import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak } from './scene-portrait.js';
 import { createTrace, addPass, attribute, finishTrace } from './astra-trace.js';
+import { buildLightBook, statementsOf } from './astra-light.js';
 import { exactAuthorFacts, buildContract, validateContract, newRequestId, authorSentences } from './astra-contract.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -537,6 +538,12 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       fail(`resolving the shot: ${error.message}`);
     }
     departments.D = { state: 'ok' };
+    // Stage B step 2: the light book of this shot (paths, protected claims, pressure on the protected background) —
+    // recorded only; it does not change the prompt yet.
+    try {
+      const { statements, backgroundNames } = statementsOf({ analysis, director, c1, c3, c4, map });
+      addPass(trace, 'L:light-book', { output: buildLightBook({ portrait, analysis, lightPlan: map.writerView.lightPlan || null, statements, backgroundNames }) });
+    } catch (error) { addPass(trace, 'L:light-book', { status: 'error', note: clean(error.message, 200) }); }
     addPass(trace, 'D:output', { output: { c1Final: c1, writerView: map.writerView, retainedContributions: map.retainedContributions, sourceShots: map.sourceShots, warnings: map.warnings, lightScheme: map.lightScheme || null } });
 
     // E — writer, F — checks; hard problems are never returned.

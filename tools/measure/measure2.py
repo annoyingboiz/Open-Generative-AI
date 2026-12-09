@@ -290,7 +290,7 @@ def summary(v):
     return {"median": round(float(np.median(v)), 4), "p05": round(float(np.percentile(v, 5)), 4), "p95": round(float(np.percentile(v, 95)), 4), "n": len(v)}
 
 
-def controls(ref, rng, cv2):
+def controls(ref, rng, cv2, mild=False):
     """Transformed copies of a picture: viewpoint (perspective, zoom, shift, quadrant parallax), exposure, blur, white
     balance, compression — the changes a faithful clip may show (Codex x176)."""
     H, W = ref.shape[:2]
@@ -309,10 +309,10 @@ def controls(ref, rng, cv2):
                 d = rng.uniform(-0.02, 0.02, 2) * [W, H]
                 M = np.float32([[1, 0, d[0]], [0, 1, d[1]]])
                 x[y0:y1, x0:x1] = cv2.warpAffine(x, M, (W, H), borderMode=cv2.BORDER_REFLECT)[y0:y1, x0:x1]
-        v = m1.scene_linear(np.clip(x, 0, 255) / 255.0) * 2 ** rng.uniform(-4, 1)
+        v = m1.scene_linear(np.clip(x, 0, 255) / 255.0) * 2 ** rng.uniform(-2 if mild else -4, 1)
         v = v * np.array([1 + rng.uniform(-0.15, 0.15), 1, 1 + rng.uniform(-0.15, 0.15)], np.float32)
         x = enc(v)
-        s = rng.choice([0, 2, 4, 6, 8, 12]) * min(H, W) / 480.0
+        s = rng.choice([0, 2, 4, 6] if mild else [0, 2, 4, 6, 8, 12]) * min(H, W) / 480.0
         if s:
             x = cv2.GaussianBlur(x, (0, 0), s)
         okj, buf = cv2.imencode(".jpg", cv2.cvtColor(x, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, int(rng.integers(30, 80))])
@@ -336,8 +336,8 @@ def calibrate(M2, ref_path, positives, negatives, out_path):
     rng = np.random.default_rng(20261210)
     load = lambda p: np.asarray(Image.open(p).convert("RGB"))
     ref = load(ref_path); rig = M2.person_mask(ref)
-    pos_imgs = [("synthetic", x) for x in controls(ref, rng, cv2)] + [(p, x) for p in positives for x in [load(p)] + controls(load(p), rng, cv2)[:3]]
-    neg_imgs = [("swapped", x) for x in [swap_quadrants(ref)] + controls(swap_quadrants(ref), rng, cv2)[:5]] + [(p, x) for p in negatives for x in [load(p)] + controls(load(p), rng, cv2)[:3]]
+    pos_imgs = [("synthetic", x) for x in controls(ref, rng, cv2)] + [(p, x) for p in positives for x in [load(p)] + controls(load(p), rng, cv2, mild=True)[:3]]
+    neg_imgs = [("swapped", x) for x in [swap_quadrants(ref)] + controls(swap_quadrants(ref), rng, cv2)[:5]] + [(p, x) for p in negatives for x in [load(p)] + controls(load(p), rng, cv2, mild=True)[:3]]
     def score(items):
         rows = []
         for name, x in items:

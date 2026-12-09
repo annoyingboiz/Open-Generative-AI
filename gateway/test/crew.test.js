@@ -203,7 +203,8 @@ test('writer view: a crew word of the author arrives as its look', async () => {
 
 test('the director sees pictures only when needed: two place views, a failed survey, or when it asks', async () => {
   const two = BODY({ context: { mode: 'reference-to-video', images: ['/media/g/a/0.jpg', '/media/g/b/0.jpg', '/media/g/c/0.jpg'], tags: [{ tag: 'image1', role: 'character' }, { tag: 'image2', role: 'place' }, { tag: 'image3', role: 'place' }] }, prompt: `${PROMPT} @image3` });
-  let llm = crewLlm(ANSWERS({ 'adapt-prompt': (b) => { const v = JSON.parse(b.prompt.replace(/^WRITER VIEW \(data\):\n/, '')); return JSON.stringify({ prompt: `${JSON.parse(writeFromView(v)).prompt} @image3`, changes: [] }); } }));
+  const three = () => { const d = DIRECTOR(); d.scene.references = [...d.scene.references, { tag: '@image3', role: 'object' }]; return d; };
+  let llm = crewLlm(ANSWERS({ 'crew-director': three(), 'adapt-prompt': (b) => { const v = JSON.parse(b.prompt.replace(/^WRITER VIEW \(data\):\n/, '')); return JSON.stringify({ prompt: `${JSON.parse(writeFromView(v)).prompt.split('\n').filter((l) => !l.startsWith('References: @image3')).join('\n')}\nReferences: @image3 is the same place from another side.`, changes: [] }); } }));
   await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, two);
   assert.deepEqual(llm.calls.find((c) => c.purpose === 'crew-director').images, ['/media/g/b/0.jpg', '/media/g/c/0.jpg']);
   llm = crewLlm(ANSWERS({ 'crew-survey': (b) => (/\/b\//.test(b.images[0]) ? 'prose' : SURVEY(b)) }));

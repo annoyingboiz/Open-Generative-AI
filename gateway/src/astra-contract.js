@@ -297,7 +297,7 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
       composition: null, depthPlanes: [], focus: { mode: map?.writerView?.focus?.mode || null, targetEntityId: null, targetSurfaceId: null, transitions: [] } }],
     lightInventory: { sources, groups: (portrait?.groups || []).map((g) => ({ id: g.id, memberIds: g.memberIds, renderAsOnePhrase: g.renderAsOnePhrase })), cinematicAdditions, contributions, portraitFingerprint: portrait?.fingerprint || null, authorExclusive: portrait?.exclusive || null },
     atlas: { featureVector: null, candidates: [], selectedTechniqueIds: [], archetypes: director?.archetypes || [], selectionVersion: 'crew/3.2-words' },
-    engine: { registryVersion: null, lookFingerprint, panelFingerprint: panelLook ? sha256(JSON.stringify(panelLook)) : null, settings: look || null, phrases: [], suppressed: [], note: 'Step 1: engine phrases are still added at send time (look.js); they move before writing in step 4.' },
+    engine: { registryVersion: null, lookFingerprint, panelFingerprint: panelLook ? sha256(JSON.stringify(panelLook)) : null, panelSettings: panelLook || null, settings: look || null, phrases: [], suppressed: [], note: 'Step 1: engine phrases are still added at send time (look.js); they move before writing in step 4.' },
     departments: departments || {},
     assembly: { writerDraft: null, reviewedPrompt: reviewed, providerPrompt: null, authorFactCoverage: {}, sourceMentionPlan: {}, enginePhraseCoverage: {}, promptHash: sha256(reviewed), reviewedLookFingerprint: lookFingerprint, providerBytesHash: null },
     status: { state: 'validated', pass: 'F', departmentStates: Object.fromEntries(Object.entries(departments || {}).map(([k, v]) => [k, v?.state || null])), errors: [], warnings: [], userMessage: null },
@@ -317,7 +317,7 @@ export function validateContract(c, { portrait = null } = {}) {
     place: ['id', 'basis', 'insideOutside', 'scaleClass', 'materials', 'stableObjectIds', 'uncertainties'],
     lightInventory: ['sources', 'groups', 'cinematicAdditions', 'contributions', 'authorExclusive'],
     atlas: ['featureVector', 'candidates', 'selectedTechniqueIds', 'selectionVersion'],
-    engine: ['registryVersion', 'lookFingerprint', 'settings', 'phrases', 'suppressed'],
+    engine: ['registryVersion', 'lookFingerprint', 'panelFingerprint', 'settings', 'phrases', 'suppressed'],
     assembly: ['writerDraft', 'reviewedPrompt', 'providerPrompt', 'authorFactCoverage', 'sourceMentionPlan', 'enginePhraseCoverage', 'promptHash', 'reviewedLookFingerprint', 'providerBytesHash'],
     status: ['state', 'pass', 'departmentStates', 'errors', 'warnings', 'userMessage'],
   };

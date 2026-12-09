@@ -102,8 +102,13 @@ test('x136: a free rename keeps ids; a picture state must match a sighting; an u
   assert.deepEqual(norm(r).sources.map((s) => s.id).sort(), a.sources.map((s) => s.id).sort());
   const c = PORTRAIT(); c.sources[0].state = 'off';
   assert.throws(() => norm(c), /no sighting shows it off/);
+  // An author claim names its own thing: "the woman" never switches the window off (Codex x143).
   const au = PORTRAIT(); au.sources[1] = { ...au.sources[1], state: 'off', stateEvidence: 'author', authorQuote: 'the woman' };
-  assert.equal(norm(au).sources.find((s) => s.kind === 'window').state, 'off', 'the author can switch a seen source off');
+  assert.throws(() => norm(au), /does not name it/);
+  const au2 = PORTRAIT(); au2.sources[1] = { ...au2.sources[1], state: 'off', stateEvidence: 'author', authorQuote: 'the window is dark' };
+  assert.equal(norm(au2, `${TYPED} Behind her the window is dark.`).sources.find((s) => s.kind === 'window').state, 'off', 'the author can switch a seen source off');
+  const au3 = PORTRAIT(); au3.sources[1] = { ...au3.sources[1], state: 'off', stateEvidence: 'author', authorQuote: 'окно тёмное' };
+  assert.equal(norm(au3, `${TYPED} За ней окно тёмное.`).sources.find((s) => s.kind === 'window').state, 'off', 'Russian names a source by its alias');
   const inf = PORTRAIT(); inf.sources.push({ localId: 'sky1', kind: 'sky', coordMode: 'incoming-direction', sceneCoord: { bearing: 'axis-left', elevation: 'sky' }, state: 'uncertain', stateEvidence: 'reference', seenIn: [{ tag: '@image2', observedState: 'on' }] });
   const p = norm(inf);
   const sky = p.sources.find((s) => s.kind === 'sky');
@@ -171,4 +176,11 @@ test('x141: an off source says exactly "off"; "the only light in <place words> i
   const { EXCLUSIVE } = await import('../src/scene-portrait.js');
   for (const t of ['The only light in the room is the ceiling lamp.', 'The only light in the old dark hall comes from the candles.', 'The pendant lamps are the only light.']) assert.ok(EXCLUSIVE.test(t), t);
   assert.ok(!EXCLUSIVE.test('The light in the room is warm. The only problem is the noise.'));
+});
+
+test('x143: a known source has boxed sightings and a place', () => {
+  const nb = PORTRAIT(); nb.sources[0].seenIn = nb.sources[0].seenIn.map((v) => ({ ...v, refBox: undefined }));
+  assert.throws(() => norm(nb), /sighting without its refBox/);
+  const np = PORTRAIT(); const s0 = np.sources[1]; delete s0.sceneCoord; s0.anchor = null; s0.objectLocalId = null;
+  assert.throws(() => norm(np), /has no place/);
 });

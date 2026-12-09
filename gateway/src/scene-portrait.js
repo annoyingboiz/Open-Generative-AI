@@ -105,6 +105,24 @@ const mentionedKinds = (q) => new Set(Object.entries(ALIASES).filter(([, re]) =>
 // Words a quote may use for a source: its canonical noun, its head word, and its own kind words.
 const nounsOf = (x) => { const c = canonicalKind(x.kind, x.cls || x.sourceClass); const own = String(x.kind || '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3 && !/^(?:light|lamp)$/.test(w)); return [...new Set([c, c.split(' ').pop(), ...own, ...(c === 'pendant lamp' ? ['pendant'] : []), ...(/lamp$/.test(c) ? ['lamp'] : []), 'light'].filter(Boolean))].filter((n) => n !== 'light' || /light/.test(c)); };
 
+// An author claim must name its own thing (Codex x143): a quote that is the author's words but about something else
+// never gives author authority. A source is named by an alias of its kind (English or Russian) or a word of its object's
+// name; an object by a word of its name. A quote without Latin letters is checked for sources by the aliases only;
+// for objects that language check belongs to step 3 (reference and author authority).
+const SKYWORDS = { sky: /\bsk(?:y|ies)\b|неб/i, sun: /\bsun(?:light|shine)?\b|солн/i };
+const wordsOf = (...xs) => new Set(xs.flatMap((x) => String(x || '').toLowerCase().split(/[^a-z]+/)).filter((w) => w.length > 2 && !/^(?:the|and|with|from|light|lights|lamp|lamps)$/.test(w)));
+const hasWord = (quote, words) => String(quote || '').toLowerCase().split(/[^a-z]+/).some((w) => w && (words.has(w) || words.has(w.replace(/(?:es|s)$/, ''))));
+function quoteNamesSource(quote, src, obj) {
+  const c = canonicalKind(src.kind, src.sourceClass);
+  if (SKYWORDS[c]?.test(quote)) return true;
+  if (mentionedKinds(quote).has(c)) return true;
+  return hasWord(quote, wordsOf(src.kind, obj?.name, ...(obj?.aliases || [])));
+}
+function quoteNamesObject(quote, obj) {
+  if (!/[a-z]/i.test(String(quote || ''))) return true;
+  return hasWord(quote, wordsOf(obj.name, ...(obj.aliases || [])));
+}
+
 // --- Normalize + durable ids ------------------------------------------------------------------------------------------
 export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ShotMapError('portrait: not an object');
@@ -130,6 +148,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
       sceneCoord: coord(o?.sceneCoord), anchor: o?.anchor && typeof o.anchor === 'object' ? { relation: str(o.anchor.relation, 30) || null, objectLocalId: str(o.anchor.objectLocalId, 40) || null, words: str(o.anchor.words, 80) || null } : null,
       evidence, refTag, refBox: box(o?.refBox), authorQuote: str(o?.authorQuote, 200) || null, surfaces: (Array.isArray(o?.surfaces) ? o.surfaces : []).map((s) => str(s, 30)).filter(Boolean).slice(0, 8) };
     if (evidence === 'author') rec.span = authorSpan(typed, rec.authorQuote, `object ${localId}`);
+    if (evidence === 'author' && !quoteNamesObject(rec.authorQuote, rec)) throw new ShotMapError(`portrait: object ${localId} is marked as the author's, but "${str(rec.authorQuote, 60)}" does not name it`);
     rec.coordKey = rec.sceneCoord ? `${rec.sceneCoord.bearing}|${rec.sceneCoord.radius}|${rec.sceneCoord.elevation}` : '';
     return rec;
   });
@@ -169,6 +188,14 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     // fixture and never seen in a picture (Codex x136).
     if (evidence === 'inferred' || state === 'uncertain') { evidence = 'inferred'; state = 'uncertain'; rec.seenIn = []; rec.objectId = null; rec.anchor = rec.anchor ? { ...rec.anchor } : null; }
     if (evidence === 'author') rec.stateSpan = authorSpan(typed, rec.authorQuote, `source ${localId}`);
+    if (evidence === 'author' && !quoteNamesSource(rec.authorQuote, { kind: rec.kind, sourceClass: sourceClass(rec.kind) }, objects.find((o) => o.localId === objectLocalId))) throw new ShotMapError(`portrait: source ${localId} (${rec.kind}) is set by the author, but "${str(rec.authorQuote, 60)}" does not name it`);
+    // A known source is placed (Codex x143): every sighting has its box, and the source has a place coordinate, an
+    // anchor, or a fixture that has one — else it is not known enough to be the picture's or the author's.
+    if (evidence !== 'inferred') {
+      if (rec.seenIn.some((v) => !v.refBox)) throw new ShotMapError(`portrait: source ${localId} has a sighting without its refBox`);
+      const obj = objects.find((o) => o.localId === objectLocalId);
+      if (!rec.sceneCoord && !rec.anchor?.objectId && !(obj && (obj.sceneCoord || obj.refBox || obj.anchor?.objectId))) throw new ShotMapError(`portrait: source ${localId} (${rec.kind}) has no place: give its sceneCoord, an anchor, or its fixture object with a place`);
+    }
     if (evidence === 'reference') {
       if (!rec.seenIn.some((v) => v.observedState)) throw new ShotMapError(`portrait: source ${localId} has a reference-observed state but no reference sighting with that state`);
       if (!rec.seenIn.some((v) => v.observedState === state)) throw new ShotMapError(`portrait: source ${localId} is "${state}" by the picture, but no sighting shows it ${state} (an author change of state needs stateEvidence "author")`);

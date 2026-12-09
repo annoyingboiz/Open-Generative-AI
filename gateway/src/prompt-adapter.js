@@ -2,7 +2,7 @@
 // notes of the chosen image/video model (src/prompt-memos/*.md — short notes
 // from the official guides, editable in the repo). The user sees the result,
 // edits it and only then generates; nothing is rewritten without the button.
-import { opticsBrief, cleanLook, REF_ROLES, cleanRoles, placeTagOf } from './look.js';
+import { opticsBrief, cleanLook, REF_ROLES, cleanRoles, placeTagOf, CAMERAS } from './look.js';
 import { directorLayer, DIRECTIONS } from './cinema.js';
 import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMapApplies, mergePriorScene, ShotMapError, ROLES } from './shot-map.js';
 import { writerPrompt } from './shot-map-prompts.js';
@@ -226,7 +226,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const tags = (Array.isArray(ctx0.tags) ? ctx0.tags : []).filter((t) => /^[a-z][a-z0-9_]*$/i.test(String(t?.tag || '')));
     const roles = cleanRoles(ctx0.roles);
     return urls.map((url, i) => {
-      const t = tags.length === urls.length ? tags[i] : tags.find((x) => String(x?.url || '') === url) || null;
+      // The studio names each sent picture's tag in order (imageLabels); else the tag with that url; else the same count.
+      const label = Array.isArray(ctx0.imageLabels) ? String(ctx0.imageLabels[i] || '').replace(/^@/, '').toLowerCase() : '';
+      const t = (label && tags.find((x) => String(x.tag).toLowerCase() === label)) || tags.find((x) => String(x?.url || '') === url) || (tags.length === urls.length ? tags[i] : null);
       const tag = t ? `@${t.tag}` : `@img${i + 1}`;
       const role = (t && REF_ROLES.includes(t.role) ? t.role : roles[tag.toLowerCase()]) || null;
       return { url, tag, role };
@@ -348,13 +350,17 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         // kept as set; otherwise the director's role must be one of the known roles (Codex x142; full reference
         // authority is step 3).
         if (!Array.isArray(j.scene.references)) j.scene.references = [];
+        // The attached pictures come from the studio's list (imageLabels), not from what a vision model was sent.
+        const manifest = new Set([...(Array.isArray(ctx0.imageLabels) ? ctx0.imageLabels : []).map((x) => `@${String(x || '').replace(/^@/, '')}`.toLowerCase()), ...refList.filter((r) => r.attachedPicture).map((r) => r.tag)]);
+        const noRecord = [...manifest].filter((tag) => !j.scene.references.some((x) => String(x?.tag || '').toLowerCase() === tag));
+        if (noRecord.length) throw new ShotMapError(`scene.references needs a record for every attached picture; missing: ${noRecord.slice(0, 4).join(', ')}`);
         for (const r of refList) {
           if (!REF_ROLES.includes(r.role)) continue;
           const rec = j.scene.references.find((x) => String(x?.tag || '').toLowerCase() === r.tag);
           if (rec) rec.role = r.role;
         }
         const bRole = new Map(j.scene.references.map((r) => [String(r?.tag || '').toLowerCase(), r?.role]));
-        const badRole = refList.filter((r) => r.attachedPicture && !REF_ROLES.includes(r.role) && !ROLES.includes(bRole.get(r.tag)));
+        const badRole = [...manifest].map((tag) => refList.find((r) => r.tag === tag) || { tag, role: null }).filter((r) => !REF_ROLES.includes(r.role) && !ROLES.includes(bRole.get(r.tag)));
         if (badRole.length) throw new ShotMapError(`scene.references needs one role (${ROLES.join(' | ')}) for every attached picture: ${badRole.slice(0, 4).map((r) => r.tag).join(', ')}`);
         const an = normalizeAnalysis(j);
         // Every author fact must be an exact span of what the author typed (the prompt, or the label of the reference the
@@ -545,7 +551,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // The astra-scene/5 contract (spec step 1): provenance of every fact, department states, prompt hash. A broken
     // contract is our bug, never sent as a success.
     const roleMap = Object.fromEntries(Object.entries(setRoles).map(([k, v]) => [k.toLowerCase(), v]));
-    const contract = buildContract({ requestId, typed, labels: (Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => ({ tag: String(t?.tag || ''), label: String(t?.label || '') })), roles: roleMap, analysis, director, plan, map, portrait, departments, prompt: outW.prompt.trim(), look: cleanLook(body.look) || null, panelLook: body.panelLook && typeof body.panelLook === 'object' ? body.panelLook : null, target: { model: String(body.model?.family || '').slice(0, 120) || null, provider: null, mode: ctx0.mode ? clean(ctx0.mode, 60) : null, duration: Number(ctx0.duration) || null, aspect: ctx0.aspect || null } });
+    const contract = buildContract({ requestId, typed, labels: (Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => ({ tag: String(t?.tag || ''), label: String(t?.label || '') })), roles: roleMap, analysis, director, plan, map, portrait, departments, prompt: outW.prompt.trim(), look: cleanLook(body.look) || null, panelLook: cleanLook(body.panelLook), target: { model: String(body.model?.family || '').slice(0, 120) || null, provider: null, mode: ctx0.mode ? clean(ctx0.mode, 60) : null, duration: Number(ctx0.duration) || null, aspect: ctx0.aspect || null } });
     const cv = validateContract(contract, { portrait });
     if (cv.hard.length) fail(`the scene contract is broken: ${cv.hard[0]}`, { problems: cv.hard });
     contract.status.warnings = cv.soft;
@@ -633,7 +639,11 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     if (dirOk && memo.id === 'seedance' && kind === 'video') {
       // A camera move chosen in the studio panel counts like one in the text (Codex x142): it would be added at
       // generation after Astra planned a still shot.
-      const panelMove = String(body.move || body.panelLook?.move || '').trim();
+      const panel = cleanLook(body.panelLook) || cleanLook(body.look);
+      const panelMove = String(body.move || panel?.move || '').trim();
+      // A camera body that moves by itself (a handheld phone) is a camera move too: its motion is added at generation.
+      const bodyMotion = panel?.on !== false && CAMERAS.find((c) => c.id === panel?.camera)?.behaviour;
+      if (bodyMotion) throw new AdaptError('Auto-direct does not support a handheld camera yet. Nothing was generated; turn Auto-direct off or choose another camera.', 424, { shotMap: { status: 'failed', reason: 'unsupported by Astra yet (a camera that moves by itself)' } });
       if (panelMove && panelMove !== 'static') throw new AdaptError('Auto-direct does not support camera moves yet. Nothing was generated; turn Auto-direct off or set the camera to static.', 424, { shotMap: { status: 'failed', reason: 'unsupported by Astra yet (camera move from the panel)' } });
       if (!shotMapApplies({ family: memo.id, kind, direction: dirOk, json, mode: ctx0.mode, text: typed })) {
         throw new AdaptError('Auto-direct does not support camera moves, focus pulls, several shots or this mode yet. Nothing was generated; turn Auto-direct off to send your own prompt.', 424, { shotMap: { status: 'failed', reason: 'unsupported by Astra yet (camera move, focus pull, several shots, JSON or mode)' } });

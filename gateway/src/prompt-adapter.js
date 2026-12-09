@@ -269,7 +269,16 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // Reasoning effort per node: the server's setting; a debug request may try others (dry runs, no redeploy).
     const effortOf = (node) => (body.debug === true && body.crewEffort && typeof body.crewEffort === 'object' && typeof body.crewEffort[node] === 'string' ? body.crewEffort[node] : crewEffort[node]) || null;
     const resolvedLlm = body.llm || (llm.quickList ? (await llm.quickList(user).catch(() => null))?.default : null) || '';
-    const call = (node, system, msg, purpose, imgs = [], maxTokens = 8000, temperature = 0.2) => llm.chat(user, { model: modelFor(node, body) || resolvedLlm || undefined, system, prompt: msg, purpose, maxTokens, temperature, deadline, ...(effortOf(node) ? { reasoningEffort: effortOf(node) } : {}), ...(imgs.length ? { images: imgs } : {}) }).then((r) => { addCost(node, r); return r; });
+    // One more try when the connection broke mid-answer (an answer that was cut off, not a refused or wrong one), while
+    // the deadline leaves room (dry runs 9.12: two of ~40 runs lost a whole plan to one cut connection).
+    const call = async (node, system, msg, purpose, imgs = [], maxTokens = 8000, temperature = 0.2) => {
+      const once = () => llm.chat(user, { model: modelFor(node, body) || resolvedLlm || undefined, system, prompt: msg, purpose, maxTokens, temperature, deadline, ...(effortOf(node) ? { reasoningEffort: effortOf(node) } : {}), ...(imgs.length ? { images: imgs } : {}) }).then((r) => { addCost(node, r); return r; });;
+      try { return await once(); } catch (error) {
+        if (!/answer was cut off/i.test(String(error?.message || '')) || (deadline && deadline - Date.now() < 60_000)) throw error;
+        log?.warn?.(`crew ${node}: connection cut, one more try`);
+        return once();
+      }
+    };
     // One deliberate retry for a refused answer (schema), with the same pictures; a provider error after sending is
     // never repeated.
     const twice = async (node, system, msg, purpose, norm, imgs = [], maxTokens = 8000, temperature = 0.2) => {

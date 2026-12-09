@@ -495,3 +495,16 @@ test('x146: reference labels must match the pictures one to one', async () => {
   await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, b), (e) => e instanceof AdaptError && e.status === 424);
   assert.equal(llm.calls.length, 0);
 });
+
+test('a connection cut mid-answer is tried once more; a second cut fails the pass', async () => {
+  let n = 0;
+  const cut = (ok) => (body) => { n += 1; if (n === 1 || !ok) throw new Error('The ChatGPT answer was cut off. Try again.'); return PORTRAIT(); };
+  let llm = crewLlm(ANSWERS({ 'crew-portrait': cut(true) }));
+  const r = await createPromptAdapter({ llm }).adapt({ id: 1 }, BODY());
+  assert.equal(r.shotMap.status, 'resolved');
+  assert.equal(llm.calls.filter((c) => c.purpose === 'crew-portrait').length, 2);
+  n = 0;
+  llm = crewLlm(ANSWERS({ 'crew-portrait': cut(false) }));
+  await assert.rejects(createPromptAdapter({ llm }).adapt({ id: 1 }, BODY()), (e) => e instanceof AdaptError && e.details.shotMap.departments.P1.state !== 'ok');
+  assert.equal(llm.calls.filter((c) => c.purpose === 'crew-portrait').length, 2);
+});

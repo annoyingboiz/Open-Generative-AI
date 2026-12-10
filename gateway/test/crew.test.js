@@ -684,6 +684,9 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
     const llmV = crewLlm(ANSWERS({ 'crew-portrait': unplaced(), 'crew-director': D2 }));
     const rv = await createPromptAdapter({ crewSurveys: true, llm: llmV }).adapt({ id: 1 }, BODY({ debug: true, prompt: typed2 }));
     assert.ok(rv.prompt.includes('The lamp makes me feel safe.'), 'dialogue kept word for word');
+    // ... and the writer still may not name the hidden lamp anywhere else (Codex x211 #1).
+    const llmW = crewLlm(ANSWERS({ 'crew-portrait': unplaced(), 'crew-director': D2, 'adapt-prompt': naming('The lamp glows softly.') }));
+    await assert.rejects(createPromptAdapter({ crewSurveys: true, llm: llmW }).adapt({ id: 1 }, BODY({ debug: true, prompt: typed2 })), (e) => /hidden light source is named/.test(JSON.stringify(e.details || e.message)));
     IDS_TYPED = typed;
   }
   // By day there is no night plan, but the placed light still gets its linked sentence (Codex x208 #6).

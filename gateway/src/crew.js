@@ -435,11 +435,10 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
       for (const k of Object.keys(v.style?.parameters || {})) if (typeof v.style.parameters[k] === 'string') v.style.parameters[k] = swap(v.style.parameters[k]);
       if (map.check.lightResults) map.check.lightResults = map.check.lightResults.map(swap);
       if (map.check.keyResults) map.check.keyResults = map.check.keyResults.map((g) => g.map(swap));
-      const verbatim = (map.check.allFacts || []).filter((f) => f.verbatim).map((f) => String(f.original || '').toLowerCase());
       const bad = (t) => HIDDEN_FIXTURE_WORDS.some((w) => hasWord(String(t), w)) || phrases.some((ph) => hasWord(String(t), ph));
       for (const f of map.check.facts.concat(map.check.allFacts || [])) { f.terms = (f.terms || []).filter((t) => !bad(t)); f.own = (f.own || []).filter((t) => !bad(t)); }
       const protectedText = [...pl.sentences, lk?.guard || '', lk?.grade || ''].join(' ');
-      map.check.hiddenWords = [...new Set([...HIDDEN_FIXTURE_WORDS, ...phrases])].filter((w) => !verbatim.some((t) => hasWord(t, w)) && !hasWord(protectedText, w) && !shared(w));
+      map.check.hiddenWords = [...new Set([...HIDDEN_FIXTURE_WORDS, ...phrases])].filter((w) => !hasWord(protectedText, w) && !shared(w));
     }
   }
 
@@ -651,8 +650,12 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
     const pair = tones.length === 2 ? `${tones[0]} and ${tones[1]}` : null;
     const colourW = pair ? `${pair} colours` : tone ? `${tone} colour` : many ? 'own colours' : 'own colour';
     const one = shown.length === 1 && !many;
-    // Shown sources (the author's or a picture's) keep their count; the director's are covered by their own sentence.
-    const guard = shown.length ? `Only the ${one ? 'single ' : ''}${lights} may glow in the frame; no other light source is visible in the frame.` : null;
+    // The guard names every source that may glow in the frame: the shown ones (the author's or a picture's) and a placed
+    // one the director made visible (Codex x211 #2); a hidden placed one is never named.
+    const glowing = [...shown, ...placed.filter(({ m }) => m.placed.mode === 'visible')];
+    const gk = kindsOf(glowing);
+    const gOne = glowing.length === 1 && gk.length === 1;
+    const guard = glowing.length ? `Only the ${gOne ? 'single ' : ''}${andList(gk.map(([kk, n]) => (n === 1 ? kk : `${NUM[n] || n} ${plural(kk, n)}`)))} may glow in the frame; no other light source is visible in the frame.` : null;
     // Nothing glows behind her unless a source the plan keeps may glow (the author's or a picture's lamps, a visible one
     // standing behind her).
     const behind = shown.length > 0 || (v.visibleEmitters || []).some((e) => e.where === 'behind the focus') || placed.some(({ m }) => m.placed.mode === 'visible' && frameOf?.(m.entityId)?.behind);
@@ -701,7 +704,9 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
   // ... and exactly once (Codex x206 #6).
   for (const t of map.check.lightPlan || []) if (text.split(t).length > 2) { hard.push('a light-plan sentence is written more than once'); break; }
   // A hidden source is never named (Denis 10.12): no fixture word anywhere outside the author's dialogue.
-  for (const w of map.check.hiddenWords || []) if (hasWord(prose, w)) { hard.push(`a hidden light source is named ("${w}"): say only its light from beyond the frame`); break; }
+  // The author's verbatim words are theirs (Codex x211 #1): only the rest of the prompt may not name the hidden fixture.
+  const proseNoVerbatim = (map.check.allFacts || []).filter((f) => f.verbatim && f.original).reduce((t, f) => t.split(f.original).join(' '), prose);
+  for (const w of map.check.hiddenWords || []) if (hasWord(proseNoVerbatim, w)) { hard.push(`a hidden light source is named ("${w}"): say only its light from beyond the frame`); break; }
   // With a linked light the cheek is named by its screen side only: "her left cheek" is the screen's right (Codex x202).
   if ((map.check.lightPlan || []).some((t) => /screen-(?:left|right) brow and cheek|onto (?:her|his|the subject's) brow and cheek/.test(t)) && /\b(?:her|his|their)\s+(?:left|right)\s+(?:cheek|cheekbone|brow|temple|jaw|eye|side)\b/i.test(prose)) hard.push('a cheek or brow is named by the person\'s own left or right: use the screen side');
   // Stage B step 7: no sentence of the prompt may lift the protected background (brighter, more visible, more readable).

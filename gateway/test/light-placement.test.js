@@ -378,3 +378,10 @@ test('x209: a thing that is not a person gets its own side, never a cheek; a fam
   const guess = PORTRAIT(); guess.sources[0].family = 'translucent-envelope-emitter'; guess.sources[0].familyEvidence = null;
   assert.equal(normalizePlacements([REC()], guess)[0].family, 'shielded-downward-emitter', 'no evidence: the director may choose');
 });
+
+test('x211: a visible placed lamp is in the guard with the shown sources', () => {
+  const an = NIGHT([PL('a', 'f1', 'warm', 'visible', 'upper-left'), { id: 'w1', entityId: 'w', kind: 'window', state: 'on', source: 'reference-observation', colour: 'cool' }]);
+  assert.equal(LP(an).guard, 'Only the window and lamp may glow in the frame; no other light source is visible in the frame.');
+  assert.equal(LP(NIGHT([PL('a', 'f1', 'warm', 'visible', 'upper-left')])).guard, 'Only the single lamp may glow in the frame; no other light source is visible in the frame.');
+  assert.equal(LP(NIGHT([PL('a', 'f1', 'warm', 'hidden')])).guard, undefined, 'a hidden one is never named');
+});

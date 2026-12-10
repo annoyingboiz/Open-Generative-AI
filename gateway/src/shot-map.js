@@ -383,6 +383,9 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     const em = emitterEntity.get(id);
     const where = em?.coordMode === 'position' && em?.sceneCoord?.bearing ? em.sceneCoord : ents.get(id)?.sceneCoord;
     if (inView(where, camCoord, framed.sceneCoord, hfov, 25) === false) return 'offFrame';
+    // A light fixture whose place is not known (height only) is never put in the frame by a region the director chose:
+    // that is an invented position (Codex x186); the author asks for it to be seen with presence "required".
+    if (em && !(where?.bearing)) return 'offFrame';
     return 'visible';
   };
   const items = A.scene.entities.map((e) => {

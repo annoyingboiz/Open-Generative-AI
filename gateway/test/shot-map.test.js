@@ -351,3 +351,16 @@ test('Codex x171: a position without its distance says the height only; a direct
   const k = r.writerView.lightingResults.find((l) => l.results.some((x) => /cheek/.test(x)));
   assert.ok(k && !/front/.test(k.direction), k?.direction);
 });
+
+test('Codex x186: a light fixture with no known place is not put in the frame by a region the director chose', () => {
+  const a = cafe();
+  a.scene.emitters.find((m) => m.entityId === 'pendant').sceneCoord = { bearing: null, radius: null, elevation: 'overhead' };
+  const ent = a.scene.entities.find((e) => e.id === 'pendant'); if (ent) ent.sceneCoord = { bearing: null, radius: null, elevation: 'overhead' };
+  const sh = a.shot.entities.find((x) => x.entityId === 'pendant');
+  if (sh) { sh.presence = 'allowed'; sh.screenRegion = 'top-right'; sh.frameState = 'unknown'; }
+  else a.shot.entities.push({ entityId: 'pendant', presence: 'allowed', frameState: 'unknown', screenRegion: 'top-right', depthLayer: 'background' });
+  assert.equal(item(run(a), 'pendant').state, 'offFrame');
+  // Asked for by the author: seen.
+  a.shot.entities.find((x) => x.entityId === 'pendant').presence = 'required';
+  assert.equal(item(run(a), 'pendant').state, 'visible');
+});

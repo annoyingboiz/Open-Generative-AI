@@ -523,12 +523,16 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
     const seen = fin ? fin.state === 'visible' : one?.frame?.inFrame;
     const region = fin ? fin.region : one?.frame?.region || null;
     const where = one?.placementId ? (seen ? FRAME_WORDS[region] || null : 'outside') : null;
-    const guard = one
+    // Several placed sources that the shot keeps out of the frame are said to stay out (Codex x191); a mix keeps 12.59.
+    const allOut = !one && frameOf && lit.length > 0 && lit.every((m) => m.placementId && frameOf(m.entityId)?.state === 'offFrame');
+    const guard = allOut
+      ? `The ${place}'s ${own ? 'own ' : ''}${lights} stay outside the frame; no light source is visible in the frame.`
+      : one
       ? (where === 'outside'
         ? `The ${place}'s ${own ? 'own ' : ''}single ${lights} stays outside the frame; no light source is visible in the frame.`
         : `Only the ${place}'s ${own ? 'own ' : ''}single ${lights}${where ? `, fully inside the frame ${where},` : ''} may glow in the frame; no other light source is visible in the frame.`)
       : `Only the ${place}'s ${own ? 'own ' : ''}${lights} may glow in the frame; no other light source is visible in the frame.`;
-    const tail = where === 'outside' ? 'the brightest parts roll off softly' : `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} ${colourW} through a soft highlight roll-off`;
+    const tail = where === 'outside' || allOut ? 'the brightest parts roll off softly' : `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} ${colourW} through a soft highlight roll-off`;
     if (inside) return {
       scheme: 'night-interior', replacesLayer: true,
       background: `Behind ${who} the ${place} falls darker than ${pos} face: its light fades from ${pair ? `faint ${pair} patches` : `a faint ${toneW}patch`} behind ${pos} shoulder into near-black edges.`,
@@ -539,7 +543,7 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
       scheme: 'night-exterior', replacesLayer: true,
       background: lightsBehind ? `Behind ${who} the ${place} falls darker than ${pos} face: its lights dissolve into soft glowing shapes in the dark.` : `Behind ${who} the ${place} falls darker than ${pos} face and fades into the night.`,
       guard,
-      grade: `Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and ${where === 'outside' ? 'the brightest parts roll off softly' : `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} colour through a soft highlight roll-off`}.`,
+      grade: `Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and ${where === 'outside' || allOut ? 'the brightest parts roll off softly' : `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} colour through a soft highlight roll-off`}.`,
     };
   }
   // Day: no plan (12.61: "the café sits a little darker than her face" did nothing, and a white wall brighter than the

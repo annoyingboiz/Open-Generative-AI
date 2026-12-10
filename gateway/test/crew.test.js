@@ -649,11 +649,12 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
     const r = await createPromptAdapter({ crewSurveys: true, llm, traces }).adapt({ id: 1 }, BODY({ debug: true, prompt: typed }));
     return { llm, r, t: traces.get(1, r.shotMap.traceId) };
   };
-  const inside = await run(D({ lightPlacements: [rec({ inFrame: true, region: 'upper-left', share: 'small' })] }));
+  const inside = await run(D({ lightPlacements: [rec({ inFrame: true, region: 'upper-left' })] }));
   const book = inside.t.passes.find((p) => p.pass === 'L:light-book')?.output;
   assert.equal(book?.placements?.length, 1, 'the placement is in the light book'); assert.equal(book.placements[0].owner, 'B');
   assert.equal(book.placements[0].provenance, 'director-decision');
   assert.ok(inside.t.passes.some((p) => p.pass === 'B:placements'));
+  assert.equal(typeof book.placements[0].shown, 'boolean', 'what the shot finally shows is recorded (x191)');
   const fx = inside.r.shotMap.raw.writerView;
   console.log('DBG', JSON.stringify({ plan: fx.lightPlan, vis: fx.visibleEmitters, prompt: inside.r.prompt }));
   assert.match(fx.lightPlan?.guard || '', /single pendant lamp, fully inside the frame at the upper left,/);
@@ -661,7 +662,7 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
   assert.match(outside.r.shotMap.raw.writerView.lightPlan?.guard || '', /stays outside the frame/);
   assert.notEqual(inside.r.shotMap.contract.lightBook.fingerprint, outside.r.shotMap.contract.lightBook.fingerprint, 'the frame decision is part of the book identity');
   // No record: the director is asked once more, then the answer with the record is used.
-  const again = await run([D(), D({ lightPlacements: [rec({ inFrame: true, region: 'upper-left', share: 'small' })] })]);
+  const again = await run([D(), D({ lightPlacements: [rec({ inFrame: true, region: 'upper-left' })] })]);
   assert.equal(again.llm.calls.filter((c) => c.purpose === 'crew-director').length, 2);
   IDS_TYPED = null;
 });

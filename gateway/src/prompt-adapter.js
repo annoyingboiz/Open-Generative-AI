@@ -9,7 +9,7 @@ import { writerPrompt } from './shot-map-prompts.js';
 import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem, lightPlan } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
 import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak } from './scene-portrait.js';
-import { needsPlacement, normalizePlacements, applyPlacements, geometryPortrait } from './light-placement.js';
+import { needsPlacement, normalizePlacements, applyPlacements, checkPlacementView, geometryPortrait } from './light-placement.js';
 import { createTrace, addPass, attribute, finishTrace, claimRegistry, applyWriterMap, checkWriterMap, writerMapCoverage } from './astra-trace.js';
 import { buildLightBook, statementsOf, contributionEdge, EDGE_WORDS, viewStatements, enforceByPath, accumulate, resolveIntents } from './astra-light.js';
 import { exactAuthorFacts, buildContract, validateContract, newRequestId, authorSentences } from './astra-contract.js';
@@ -421,6 +421,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         // its light's direction and its visibility; refused and asked again when a needed record is missing.
         const pls = normalizePlacements(j?.lightPlacements ?? j?.director?.lightPlacements, portrait);
         applyPlacements(an, pls);
+        checkPlacementView(an, pls);
         placements = pls;
         raw = j;
         return an;
@@ -473,6 +474,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     try {
       const pre = resolveShot(analysis, null, { look: body.look, userText: typed, family: memo.id, priorScene: prior, measured });
       preShots = pre.sourceShots;
+      // What the shot finally shows of each placed fixture is recorded next to the wish (Codex x191): the light book and
+      // the trace never claim a fixture in the frame that the resolver kept out.
+      for (const pl of placements) { const it = (pre.debug?.items || []).find((x) => x.id === pl.objectId); pl.shown = it ? it.state === 'visible' : null; }
       // The protected plan, known before the light department plans (Codex x161 #1): the director's light wishes are
       // resolved against it first; the department gets the resolved intents.
       const F0 = pre.debug?.F || 0;

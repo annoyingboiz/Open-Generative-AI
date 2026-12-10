@@ -1,7 +1,7 @@
 // Director placement of unplaced sources and the night template's count, frame place and colour (Denis 10.12, Codex x187).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { needsPlacement, normalizePlacements, applyPlacements, geometryPortrait } from '../src/light-placement.js';
+import { needsPlacement, normalizePlacements, applyPlacements, geometryPortrait, depthLayerOf, checkPlacementView } from '../src/light-placement.js';
 import { lightPlan, toneOf } from '../src/crew.js';
 import { ShotMapError } from '../src/shot-map.js';
 import { lightBookFingerprint } from '../src/astra-contract.js';
@@ -28,16 +28,16 @@ test('x187: a missing or broken record makes the director answer again', () => {
   assert.throws(() => normalizePlacements([REC({ coord: { bearing: 'up-there', radius: 'near' } })], PORTRAIT()), ShotMapError, 'unknown bearing');
   assert.throws(() => normalizePlacements([REC({ coord: { bearing: 'axis-left', radius: 'infinite' } })], PORTRAIT()), ShotMapError, 'a room lamp is not infinitely far');
   assert.throws(() => normalizePlacements([REC({ frame: { inFrame: true, region: 'top-right', share: 'small' } })], PORTRAIT()), ShotMapError, 'unknown region');
-  assert.throws(() => normalizePlacements([REC({ frame: { inFrame: true, region: 'upper-right' } })], PORTRAIT()), ShotMapError, 'no share');
+  assert.throws(() => normalizePlacements([REC({ frame: { inFrame: true } })], PORTRAIT()), ShotMapError, 'no region');
 });
 
 test('x187: a valid record is the director\'s, never the author\'s', () => {
   const [p] = normalizePlacements([REC()], PORTRAIT());
   assert.equal(p.id, 'PL1'); assert.equal(p.owner, 'B'); assert.equal(p.provenance, 'director-decision');
   assert.deepEqual(p.coord, { bearing: 'forward-left', radius: 'near', elevation: 'high' });
-  assert.deepEqual(p.frame, { inFrame: true, region: 'upper-centre', share: 'small' });
+  assert.deepEqual(p.frame, { inFrame: true, region: 'upper-centre' }, 'no size: nothing uses it (x191)');
   const [o] = normalizePlacements([REC({ frame: { inFrame: false, region: 'upper-left', share: 'small' } })], PORTRAIT());
-  assert.deepEqual(o.frame, { inFrame: false, region: null, share: null }, 'outside the frame keeps no region');
+  assert.deepEqual(o.frame, { inFrame: false, region: null }, 'outside the frame keeps no region');
   const [c] = normalizePlacements([REC({ coord: { bearing: 'centre', radius: 'far' } })], PORTRAIT());
   assert.equal(c.coord.radius, null, 'centre has no radius');
 });
@@ -184,4 +184,29 @@ test('x188: without a placement the light book identity and the director prompt 
   assert.equal(portraitForDirector(pf, { placement: true }).sources[0].positionEvidence, 'side');
   const b = { schema: 'astra-light/1', atlas: 'light-atlas/1', paths: [], claims: [] };
   assert.equal(lightBookFingerprint({ ...b, placements: [] }), lightBookFingerprint(b));
+});
+
+test('x191: several placed sources the shot keeps out are said to stay out; a mix keeps the 12.59 wording', () => {
+  const two = NIGHT([L('a', 'f1', 'warm', { inFrame: false, region: null }), L('b', 'f2', 'warm', { inFrame: false, region: null })]);
+  const p = lightPlan(V, two, { frameOf: () => ({ state: 'offFrame', region: null }) });
+  assert.equal(p.guard, "The room's two lamps stay outside the frame; no light source is visible in the frame.");
+  assert.match(p.grade, /the brightest parts roll off softly\.$/);
+  const q = lightPlan(V, two, { frameOf: (id) => ({ state: id === 'f1' ? 'visible' : 'offFrame', region: 'upper-left' }) });
+  assert.equal(q.guard, "Only the room's two lamps may glow in the frame; no other light source is visible in the frame.");
+});
+
+test('x191: an in-frame wish beside or behind the camera is refused; the depth layer follows the place', () => {
+  const cam = { bearing: 'axis-back', radius: 'mid' };
+  const an = (coord) => ({ scene: { emitters: [], entities: [{ id: 'her', sceneCoord: { bearing: 'centre' } }] }, shot: { camera: { coord: cam, lookAtEntityId: 'her' }, entities: [] } });
+  const pl = (coord, inFrame = true) => [{ sourceId: 'lamp', coord, frame: { inFrame, region: inFrame ? 'upper-left' : null } }];
+  assert.throws(() => checkPlacementView(an(), pl({ bearing: 'axis-back', radius: 'far' })), ShotMapError, 'behind the camera');
+  assert.doesNotThrow(() => checkPlacementView(an(), pl({ bearing: 'axis-back', radius: 'far' }, false)), 'outside is fine anywhere');
+  assert.doesNotThrow(() => checkPlacementView(an(), pl({ bearing: 'forward-left', radius: 'near' })));
+  assert.equal(depthLayerOf({ bearing: 'axis-forward', radius: 'far' }, cam), 'far');
+  assert.equal(depthLayerOf({ bearing: 'axis-forward', radius: 'near' }, cam), 'near');
+  assert.equal(depthLayerOf({ bearing: 'back-left', radius: 'near' }, cam), 'foreground');
+  assert.equal(depthLayerOf({ bearing: 'axis-forward', radius: 'far' }, null), null, 'unknown camera');
+  const a2 = { scene: { emitters: [{ id: 'lamp', entityId: 'fixture', sceneCoord: {} }], entities: [{ id: 'fixture', sceneCoord: {} }, { id: 'her', sceneCoord: { bearing: 'centre' } }] }, shot: { camera: { coord: cam, lookAtEntityId: 'her' }, entities: [{ entityId: 'fixture', depthLayer: 'foreground', depthRangeM: [0.2, 0.5] }] } };
+  applyPlacements(a2, normalizePlacements([REC({ coord: { bearing: 'axis-forward', radius: 'far' } })], PORTRAIT()));
+  assert.equal(a2.shot.entities[0].depthLayer, 'far'); assert.equal(a2.shot.entities[0].depthRangeM, undefined);
 });

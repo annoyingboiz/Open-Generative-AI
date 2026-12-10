@@ -6,10 +6,9 @@
 // light's direction on the face, the light book's paths, the fixture's visibility in the frame and the night template.
 // The portrait itself stays unchanged (its fingerprint too); the shot's analysis and a geometry copy of the portrait
 // carry the chosen place.
-import { ShotMapError, BEARINGS, RADII } from './shot-map.js';
+import { ShotMapError, BEARINGS, RADII, scenePos, inView } from './shot-map.js';
 
 export const FRAME_REGIONS = ['upper-left', 'upper-centre', 'upper-right', 'left', 'right', 'edge'];
-export const FRAME_SHARES = ['tiny', 'small', 'medium'];
 const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 
 // The sources that need the director's place: on (not uncertain, Codex x188), placed by nothing but their height, not a
@@ -38,14 +37,14 @@ export function normalizePlacements(raw, portrait) {
     const inFrame = r.frame.inFrame;
     if (inFrame && src.renderPolicy === 'result-only') { problems.push(`${src.id} is result-only and is never seen in the frame`); return; }
     const region = inFrame ? (FRAME_REGIONS.includes(r?.frame?.region) ? r.frame.region : null) : null;
-    const share = inFrame ? (FRAME_SHARES.includes(r?.frame?.share) ? r.frame.share : null) : null;
-    if (inFrame && (!region || !share)) { problems.push(`${src.id} is in the frame but has no frame.region or frame.share`); return; }
+    // No size: nothing downstream can use it, so it is not asked (Codex x191).
+    if (inFrame && !region) { problems.push(`${src.id} is in the frame but has no frame.region`); return; }
     // Its height is the portrait's: the source's own, else its fixture's (Codex x188 #5) — one value for every consumer.
     const fixture = src.objectId ? (portrait.objects || []).find((o) => o.id === src.objectId) : null;
     const elevation = src.sceneCoord?.elevation || fixture?.sceneCoord?.elevation || null;
     // A colour only where the portrait has none: the director's choice, never over the author's or a picture's.
     const colour = src.colour ? null : (str(r?.colour, 40).toLowerCase() || null);
-    out.push({ id: `PL${k + 1}`, sourceId: src.id, objectId: src.objectId || null, kind: src.kind, coord: { bearing, radius: bearing === 'centre' ? null : radius, elevation }, frame: { inFrame, region, share }, colour, reason: str(r?.reason, 200) || null, owner: 'B', provenance: 'director-decision' });
+    out.push({ id: `PL${k + 1}`, sourceId: src.id, objectId: src.objectId || null, kind: src.kind, coord: { bearing, radius: bearing === 'centre' ? null : radius, elevation }, frame: { inFrame, region }, colour, reason: str(r?.reason, 200) || null, owner: 'B', provenance: 'director-decision' });
   });
   if (problems.length) throw new ShotMapError(`lightPlacements: ${problems.slice(0, 4).join('; ')} — give one record for every height-only source that is on`);
   return out;
@@ -67,6 +66,9 @@ export function applyPlacements(an, placements) {
       if (ent) { ent.sceneCoord = { ...c }; ent.placementId = pl.id; }
       const sh = (an.shot.entities || []).find((x) => x.entityId === pl.objectId);
       // The author's word wins: a forbidden fixture stays out, a required one is in (Codex x188 #4, x189).
+      // Its depth in the shot follows the chosen place (Codex x191): in front of the subject or how far beyond it.
+      const layer = depthLayerOf(c, an.shot?.camera?.coord);
+      if (sh && layer) { sh.depthLayer = layer; delete sh.depthRangeM; }
       if (sh && sh.presence === 'required') sh.frameState = 'visible';
       else if (sh && sh.presence !== 'forbidden') {
         sh.frameState = pl.frame.inFrame ? 'visible' : 'offFrame';
@@ -77,6 +79,28 @@ export function applyPlacements(an, placements) {
   const subj = an.scene.entities.find((e) => e.id === an.shot?.camera?.lookAtEntityId);
   if (subj && !subj.sceneCoord?.bearing) { subj.sceneCoord = { bearing: 'centre', radius: null, elevation: subj.sceneCoord?.elevation || 'level' }; subj.stagedBy = 'director'; }
   return an;
+}
+
+// The depth layer of a placed thing seen from a placed camera (subject at the centre): nearer than the subject →
+// foreground; beyond it → near / middle / far by how far beyond. Unknown camera → null (the record stays as it was).
+export function depthLayerOf(coord, camCoord) {
+  if (!coord?.bearing || !camCoord?.bearing || camCoord.bearing === 'centre' || (coord.bearing !== 'centre' && !coord.radius)) return null;
+  const c = scenePos(camCoord);
+  const p = scenePos(coord);
+  const len = Math.hypot(-c[0], -c[1]);
+  if (len < 1e-6) return null;
+  const along = ((p[0] - c[0]) * -c[0] + (p[1] - c[1]) * -c[1]) / len - len; // beyond the subject along the view, m
+  if (along < -0.3) return 'foreground';
+  return along < 1.5 ? 'near' : along < 5 ? 'middle' : 'far';
+}
+
+// A placement seen in the frame has to stand in front of the camera (Codex x191): one clearly beside or behind it is
+// refused and the director is asked again. The exact frame edge stays the resolver's (its own field of view).
+export function checkPlacementView(an, placements) {
+  const cam = an.shot?.camera?.coord;
+  const subj = an.scene.entities.find((e) => e.id === an.shot?.camera?.lookAtEntityId)?.sceneCoord || null;
+  const bad = (placements || []).filter((pl) => pl.frame.inFrame && inView(pl.coord, cam, subj, 90, 0) === false);
+  if (bad.length) throw new ShotMapError(`lightPlacements: ${bad.map((pl) => pl.sourceId).join(', ')} is marked in the frame but stands beside or behind the camera — place it in front of the camera or keep it outside the frame`);
 }
 
 // A copy of the portrait for light geometry only (paths, edges, distances): placed sources and their fixtures carry

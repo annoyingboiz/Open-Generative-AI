@@ -124,6 +124,8 @@ export function contributionEdge(c, portrait, { subjectCoord = null } = {}) {
 // what later passes may not weaken.
 export function protectedClaims(lightPlan, { backgroundNames = [] } = {}) {
   if (!lightPlan) return [];
+  // A picture's own-sources guard alone (no dark plan) protects only which sources glow (Denis 11.12, Codex x217).
+  if (!lightPlan.background) return lightPlan.guard ? [{ id: 'claim:only-allowed-glow', kind: 'sources', target: 'frame', relation: 'only-allowed-sources', sentence: lightPlan.guard, owner: OWNERS.protected }] : [];
   const claims = [{ id: 'claim:bg-below-face', kind: 'exposure', target: 'background', relation: 'below-face', minEv: 1.25, sentence: lightPlan.background, owner: OWNERS.protected, backgroundNames },
     { id: 'claim:bg-unreadable', kind: 'readability', target: 'background', relation: 'large-shapes-only', owner: OWNERS.protected, backgroundNames },
     { id: 'claim:deep-blacks', kind: 'tone', target: 'frame', relation: 'deep-blacks', sentence: lightPlan.grade, owner: OWNERS.protected }];
@@ -238,9 +240,9 @@ export function buildLightBook({ portrait = null, analysis = null, lightPlan = n
   // The protected plan wins over a director intent that wants the background brighter (recorded, not silent).
   const conflicts = [...intentConflicts];
   const fb = claims.find((c) => c.id === 'claim:intent-face-over-background');
-  if (lightPlan && fb && !['brighter', 'much-brighter'].includes(fb.relation)) conflicts.push({ claims: ['claim:bg-below-face', fb.id], resolution: 'protected plan wins' });
+  if (lightPlan?.background && fb && !['brighter', 'much-brighter'].includes(fb.relation)) conflicts.push({ claims: ['claim:bg-below-face', fb.id], resolution: 'protected plan wins' });
   const rd = claims.find((c) => c.id === 'claim:intent-background-readability');
-  if (lightPlan && rd && rd.relation !== 'large-shapes-only') conflicts.push({ claims: ['claim:bg-unreadable', rd.id], resolution: 'protected plan wins' });
+  if (lightPlan?.background && rd && rd.relation !== 'large-shapes-only') conflicts.push({ claims: ['claim:bg-unreadable', rd.id], resolution: 'protected plan wins' });
   const pressure = accumulate(statements, claims);
   const protection = backgroundProtection(claims);
   const mi = claims.find((c) => c.id === 'claim:intent-modelling');
@@ -304,7 +306,7 @@ export function enforceBackground(writerView, pressure) {
 export function resolveIntents(intents, planPreview) {
   const out = { ...(intents || {}) };
   const conflicts = [];
-  if (planPreview) {
+  if (planPreview?.background) {
     // The protected plan wants the background at least 1.25 EV under the face (12.59: 1.6–3.2 EV): much brighter.
     if (out.faceOverBackground !== 'much-brighter') { if (out.faceOverBackground) conflicts.push({ claims: ['claim:bg-below-face', 'claim:intent-face-over-background'], wanted: out.faceOverBackground, resolution: 'protected plan wins (much brighter)' }); out.faceOverBackground = 'much-brighter'; }
     if (out.backgroundReadability !== 'large-shapes-only') { if (out.backgroundReadability) conflicts.push({ claims: ['claim:bg-unreadable', 'claim:intent-background-readability'], wanted: out.backgroundReadability, resolution: 'protected plan wins (large shapes only)' }); out.backgroundReadability = 'large-shapes-only'; }

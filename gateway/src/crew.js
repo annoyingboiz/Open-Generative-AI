@@ -380,10 +380,14 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   if (lk) {
     v.lightPlan = lk;
     if (lk.replacesLayer) placeAsWash(v, map.check, analysis);
-    if (v.colour) { delete v.colour.shadows; delete v.colour.highlights; }
-    delete v.exposure;
-    // The plan says how the background stands to the face: a style value saying it otherwise goes (Codex x120).
-    if (v.style?.parameters?.background) delete v.style.parameters.background;
+    // Only a dark plan says the blacks and how the background stands to the face; a picture's own-sources guard leaves the
+    // colourist, the exposure and the director's background words to the scene (Denis 11.12, Codex x217).
+    if (lk.background) {
+      if (v.colour) { delete v.colour.shadows; delete v.colour.highlights; }
+      delete v.exposure;
+      // The plan says how the background stands to the face: a style value saying it otherwise goes (Codex x120).
+      if (v.style?.parameters?.background) delete v.style.parameters.background;
+    }
     if (lk.guard) {
       // Visible sources behind the focus are covered by the guard: no place, no position (proven rule 1, 8).
       const hidden = new Set((v.visibleEmitters || []).filter((e) => e.where === 'behind the focus').map((e) => e.name));
@@ -401,7 +405,7 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
       if (map.check.focusSentence) map.check.focusSentence = nob(map.check.focusSentence);
       v.layers = (v.layers || []).map((l) => (l.looks ? { ...l, looks: nob(l.looks) } : l));
     }
-    map.check.lightPlan = [lk.background, ...(lk.guard ? [lk.guard] : []), lk.grade];
+    map.check.lightPlan = [lk.background, lk.guard, lk.grade].filter(Boolean);
   }
   // The director's placed sources, in every shot (night or not, Codex x208 #6): one linked sentence each (Denis 10.12),
   // said by it only — not again as a visible emitter; a hidden one is never named — the author's words say "the light
@@ -605,7 +609,7 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
   // (the tested picture-aware night, still keyed to night until the picture rule lands); without one only the director's
   // low-level decision brings the dark wording — never the time of day by itself.
   const hasPlacePicture = (analysis.scene.references || []).some((r) => r.role === 'place' || r.role === 'background-piece');
-  if (hasPlacePicture ? night : level === 'low') {
+  if (hasPlacePicture || level === 'low') {
     if (!inside && !outside) return null;
     // The place's lit sources: distinct things, by a controlled kind.
     const byKind = new Map();
@@ -629,8 +633,12 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
     // placed sources keep their linked sentences; none of the old placement clauses (where / allOut) come back.
     if (hasPlacePicture) {
       const place = singular(placeRaw.toLowerCase()) === placeRaw.toLowerCase() ? placeRaw : placeRaw.replace(/s$/i, '');
+      // The tested dark wording only when the director decided a dark frame at night (Denis 11.12, Codex x217); else the
+      // picture owns the light and the place: our code adds only which sources may glow (a level from an older answer
+      // that has none keeps the tested night).
+      const dark = night && (level === 'low' || level == null);
       if (!byKind.size) {
-        if (inside) return null;
+        if (inside || !dark) return null;
         return pictureOwned({
           scheme: 'night-exterior', replacesLayer: true,
           background: `Behind ${who} the ${place} falls darker than ${pos} face and fades into the night.`,
@@ -666,6 +674,9 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
       const own = !glowing.some(({ m }) => m.placementId) && glowing.every(fromPicture);
       const guard = glowing.length ? `Only the ${place}'s ${own ? 'own ' : ''}${gOne ? 'single ' : ''}${andP(gk.map(([kk, n]) => (n === 1 ? kk : `${NUM[n] || n} ${plural(kk, n)}`)))} may glow in the frame; no other light source is visible in the frame.` : null;
       const tail = shownP.length ? `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} ${colourW} through a soft highlight roll-off` : 'the brightest parts roll off softly';
+      // Not dark: no background, no grade, no layer replaced — only the picture's own sources may glow (proven rule:
+      // naming the sources once keeps the model from adding its own lamps).
+      if (!dark) return guard ? pictureOwned({ scheme: 'picture-own-sources', guard }) : null;
       if (inside) return pictureOwned({
         scheme: 'night-interior', replacesLayer: true,
         background: `Behind ${who} the ${place} falls darker than ${pos} face: its light fades from ${pair ? `faint ${pair} patches` : `a faint ${toneW}patch`} behind ${pos} shoulder into near-black edges.`,
@@ -776,7 +787,13 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
   const proseNoVerbatim = (map.check.allFacts || []).filter((f) => f.verbatim && f.original).reduce((t, f) => t.split(f.original).join(' '), prose);
   for (const w of map.check.hiddenWords || []) if (hasWord(proseNoVerbatim, w)) { hard.push(`a hidden light source is named ("${w}"): say only its light from beyond the frame`); break; }
   // With a linked light the cheek is named by its screen side only: "her left cheek" is the screen's right (Codex x202).
-  if ((map.check.lightPlan || []).some((t) => /screen-(?:left|right) brow and cheek|onto (?:her|his|the subject's) brow and cheek/.test(t)) && /\b(?:her|his|their)\s+(?:left|right)\s+(?:cheek|cheekbone|brow|temple|jaw|eye|side)\b/i.test(prose)) hard.push('a cheek or brow is named by the person\'s own left or right: use the screen side');
+  // In every shot (Denis 11.12, Gate 1f Anew_3: "light from frame right ... her right cheekbone" lit the wrong side): a
+  // face part is named by its screen side only; the author's own words stay theirs.
+  {
+    const proseNoAuthor = (map.check.allFacts || []).filter((f) => f.original && f.original.length > 3).reduce((t, f) => t.split(f.original).join(' '), prose);
+    const linked = (map.check.lightPlan || []).some((t) => /screen-(?:left|right) brow and cheek|onto (?:her|his|the subject's) brow and cheek/.test(t));
+    if (/\b(?:her|his|their)\s+(?:left|right)\s+(?:cheek|cheekbone|brow|temple|jaw|eye)s?\b/i.test(proseNoAuthor) || (linked && /\b(?:her|his|their)\s+(?:left|right)\s+side\b/i.test(proseNoAuthor))) hard.push('a cheek or brow is named by the person\'s own left or right: use the screen side');
+  }
   // Stage B step 7: no sentence of the prompt may lift the protected background (brighter, more visible, more readable).
   if (map.check.protectedBackground) {
     // Only the exact bytes of the protected sentences and the focus sentence are skipped (Codex x160: a clause glued to

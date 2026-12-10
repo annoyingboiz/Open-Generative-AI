@@ -93,6 +93,11 @@ test('golden (x217): without a place picture the dark wording follows the direct
   for (const level of ['mid', 'high', null]) assert.equal(lightPlan(V(), noPic('night'), { level }), null, `night, level ${level}: no dark wording`);
   const day = lightPlan(V(), noPic('day'), { level: 'low' });
   assert.equal(day.background, 'Everything behind the woman stays much darker than her face and falls toward near-black at the frame edges.', 'a dark frame by day when the director decides it');
-  // With a place picture the level does not switch the picture wording (until the picture rule lands): byte for byte A.
-  assert.equal(lightPlan(V(), A(), { level: 'mid' }).background, A_BG);
+});
+
+test('golden (picture rule): a place picture and a mid/high frame, or day → only the picture\'s own sources may glow; no background, no grade', () => {
+  for (const level of ['mid', 'high']) assert.deepEqual(plan(A(), { level }), { scheme: 'picture-own-sources', guard: A_GUARD });
+  assert.deepEqual(plan(A({ env: { timeOfDay: 'day' } })), { scheme: 'picture-own-sources', guard: A_GUARD }, 'day + low: the dark night wording is night only');
+  assert.equal(plan(A({ env: { timeOfDay: 'day' }, emitters: [] })), null, 'no source of its own: nothing from our code');
+  assert.deepEqual(plan(A(), { level: null }), { scheme: 'night-interior', replacesLayer: true, background: A_BG, guard: A_GUARD, grade: A_GRADE }, 'an answer with no level keeps the tested night');
 });

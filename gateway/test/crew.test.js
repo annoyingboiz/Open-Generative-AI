@@ -26,8 +26,8 @@ function writeFromView(view) {
     `Action: ${v.action.map((a) => (/^[^a-z]*[А-я]/.test(a) ? `{${a}}` : a)).join(' ')}`,
     ...v.references.filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => (r.asBackground ? `References: ${r.tag} is the place: ${r.asBackground}` : `References: ${r.tag} is the place: it gives the ${r.contributes.join(' and ')}, not ${r.excludes.join(' or ')}.`)),
     `Scene: an evening café. ${(v.surfaces || []).join('. ')}`,
-    `Framing: ${v.frame.edges || ''} ${v.frame.perspective || ''} ${v.layers.filter((l) => !(v.lightPlan?.replacesLayer && l.byColour)).map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${(v.linkedLight?.sentences || []).join(' ')} ${v.lightPlan ? `${v.lightPlan.background} ${v.lightPlan.guard || ''}` : ''} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
-    `Style: ${v.authorLight.join(' ')} ${v.lightingResults.map((l) => `${l.direction ? `Light ${l.direction}` : 'Its light'}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour && !v.lightPlan ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.contrast, v.colour.shadows, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''} ${v.exposure || ''} ${v.lightPlan ? v.lightPlan.grade : ''}`,
+    `Framing: ${v.frame.edges || ''} ${v.frame.perspective || ''} ${v.layers.filter((l) => !(v.lightPlan?.replacesLayer && l.byColour)).map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${(v.linkedLight?.sentences || []).join(' ')} ${v.lightPlan ? `${v.lightPlan.background || ''} ${v.lightPlan.guard || ''}` : ''} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
+    `Style: ${v.authorLight.join(' ')} ${v.lightingResults.map((l) => `${l.direction ? `Light ${l.direction}` : 'Its light'}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour && !v.lightPlan?.grade ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.contrast, v.colour.shadows, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''} ${v.exposure || ''} ${v.lightPlan?.grade || ''}`,
     'Camera: Locked-off camera, eye-level, straight-on front view.',
   ];
   // A good writer also says which decision each light sentence renders (stage B map).
@@ -40,7 +40,7 @@ function writeFromView(view) {
     if (v.atmosphere && t.includes(`${v.atmosphere.medium}:`)) got.push('AIR');
     if (/^Colour:/.test(t)) got.push('COL');
     if (v.exposure && t.includes(v.exposure)) got.push('EXPO');
-    if (v.lightPlan && t.includes(v.lightPlan.grade)) got.push('P3');
+    if (v.lightPlan?.grade && t.includes(v.lightPlan.grade)) got.push('P3');
     const known = [...new Set(got)].filter((id) => ids.includes(id));
     return { sentence: t, ids: known.length ? known : ids.filter((id) => /^(?:U|L|P)\d/.test(id)).slice(0, 1) };
   });
@@ -362,11 +362,13 @@ test('12.58: an evening interior gets the low key — background by its light, t
   assert.match(r4.shotMap.raw.writerView.lightPlan.guard, /no other light source is visible in the frame\.$/);
 });
 
-test('12.61: no light plan by day (a white wall brighter than the face is normal; the day sentences did nothing)', async () => {
+test('12.61: no dark plan by day (a white wall brighter than the face is normal; the day sentences did nothing)', async () => {
   const day = (d, io) => ({ ...d, scene: { ...d.scene, environment: { ...d.scene.environment, timeOfDay: 'day', insideOutside: io } } });
   for (const io of ['interior', 'exterior']) {
     const r = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': day(DIRECTOR(), io) })) }).adapt({ id: 1 }, BODY({ debug: true }));
-    assert.equal(r.shotMap.raw.writerView.lightPlan, undefined);
+    // A place picture by day (Denis 11.12): only which of its own sources may glow — no dark wording, no grade.
+    const lp = r.shotMap.raw.writerView.lightPlan;
+    assert.ok(!lp || (!lp.background && !lp.grade && /^Only the café's .+ may glow in the frame; no other light source is visible in the frame\.$/.test(lp.guard)), JSON.stringify(lp));
   }
 });
 

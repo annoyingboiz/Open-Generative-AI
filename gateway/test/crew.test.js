@@ -26,7 +26,7 @@ function writeFromView(view) {
     `Action: ${v.action.map((a) => (/^[^a-z]*[А-я]/.test(a) ? `{${a}}` : a)).join(' ')}`,
     ...v.references.filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => (r.asBackground ? `References: ${r.tag} is the place: ${r.asBackground}` : `References: ${r.tag} is the place: it gives the ${r.contributes.join(' and ')}, not ${r.excludes.join(' or ')}.`)),
     `Scene: an evening café. ${(v.surfaces || []).join('. ')}`,
-    `Framing: ${v.frame.edges || ''} ${v.frame.perspective || ''} ${v.layers.filter((l) => !(v.lightPlan?.replacesLayer && l.byColour)).map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${v.lightPlan ? `${(v.lightPlan.linked || []).join(' ')} ${v.lightPlan.background} ${v.lightPlan.guard || ''}` : ''} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
+    `Framing: ${v.frame.edges || ''} ${v.frame.perspective || ''} ${v.layers.filter((l) => !(v.lightPlan?.replacesLayer && l.byColour)).map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${(v.linkedLight?.sentences || []).join(' ')} ${v.lightPlan ? `${v.lightPlan.background} ${v.lightPlan.guard || ''}` : ''} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
     `Style: ${v.authorLight.join(' ')} ${v.lightingResults.map((l) => `${l.direction ? `Light ${l.direction}` : 'Its light'}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour && !v.lightPlan ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.contrast, v.colour.shadows, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''} ${v.exposure || ''} ${v.lightPlan ? v.lightPlan.grade : ''}`,
     'Camera: Locked-off camera, eye-level, straight-on front view.',
   ];
@@ -52,7 +52,7 @@ function writeFromView(view) {
     v.visibleEmitters.forEach((e, i) => { if (t.startsWith(`${e.name}:`)) got.push(`V${i + 1}`); });
     if (v.lightPlan?.background?.includes(t)) got.push('P1');
     if (v.lightPlan?.guard?.includes(t)) got.push('P2');
-    (v.lightPlan?.linked || []).forEach((x, i) => { if (x.includes(t)) got.push(`P${4 + i}`); });
+    (v.linkedLight?.sentences || []).forEach((x, i) => { if (x.includes(t)) got.push(`P${4 + i}`); });
     if (v.focus?.sentence?.includes(t)) got.push('FOCUS');
     const known = got.filter((id) => ids.includes(id));
     map.push({ sentence: t, ids: known.length ? known : ['FRAME'].filter((id) => ids.includes(id)) });
@@ -663,10 +663,10 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
   assert.match(cj, /"placePositionBy":\{"kind":"director","placementId":"PL1"/, 'the fixture place is the director\'s in the contract (x198)');
   assert.match(cj, /"directorPlacement":\{"placementId":"PL1"/, 'the source carries the director\'s placement (x198)');
   const fx = inside.r.shotMap.raw.writerView;
-  assert.match((fx.lightPlan?.linked || [])[0] || '', /^The single lamp with an opaque shade that opens downward hangs just above her head, fully visible in the upper left of the frame,/);
+  assert.match((fx.linkedLight?.sentences || [])[0] || '', /^The single lamp with an opaque shade that opens downward hangs just above her head, fully visible in the upper left of the frame,/);
   const outside = await run(D({ lightPlacements: [rec({ inFrame: false })] }));
-  const ol = outside.r.shotMap.raw.writerView.lightPlan;
-  assert.match((ol?.linked || [])[0] || '', /^A warm pool of light falls from just above the top edge of the frame at screen left onto her screen-left brow and cheek/);
+  const ol = outside.r.shotMap.raw.writerView.linkedLight;
+  assert.match((ol?.sentences || [])[0] || '', /^A warm pool of light falls from just above the top edge of the frame at screen left onto her screen-left brow and cheek/);
   assert.doesNotMatch(outside.r.prompt, /\blamps?\b|pendant|shade/i, 'a hidden source is never named');
   assert.notEqual(inside.r.shotMap.contract.lightBook.fingerprint, outside.r.shotMap.contract.lightBook.fingerprint, 'the frame decision is part of the book identity');
   // A writer that names the hidden lamp, or names a cheek by her own left, is refused (hard): asked again, then fails.
@@ -675,6 +675,12 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
     const llmN = crewLlm(ANSWERS({ 'crew-portrait': unplaced(), 'crew-director': D({ lightPlacements: [rec({ inFrame: false })] }), 'adapt-prompt': naming(word) }));
     await assert.rejects(createPromptAdapter({ crewSurveys: true, llm: llmN }).adapt({ id: 1 }, BODY({ debug: true, prompt: typed })), (e) => /hidden light source is named|person's own left or right/.test(JSON.stringify(e.details || e.message)), word);
   }
+  // By day there is no night plan, but the placed light still gets its linked sentence (Codex x208 #6).
+  const dayD = (o) => { const d = D(o); return { ...d, scene: { ...d.scene, environment: { ...d.scene.environment, timeOfDay: 'day' } } }; };
+  const byDay = await run(dayD({ lightPlacements: [rec({ inFrame: false })] }));
+  assert.equal(byDay.r.shotMap.raw.writerView.lightPlan, undefined);
+  assert.match((byDay.r.shotMap.raw.writerView.linkedLight?.sentences || [])[0] || '', /^A warm pool of light falls from just above the top edge of the frame/);
+  assert.ok(byDay.r.prompt.includes(byDay.r.shotMap.raw.writerView.linkedLight.sentences[0]));
   // No record: the director is asked once more, then the answer with the record is used.
   const again = await run([D(), D({ lightPlacements: [rec({ inFrame: true, region: 'upper-left' })] })]);
   assert.equal(again.llm.calls.filter((c) => c.purpose === 'crew-director').length, 2);

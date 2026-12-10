@@ -388,6 +388,21 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
       v.lightingResults = (v.lightingResults || []).map((l) => (l.from && hidden.has(l.from) ? (({ from, ...rest }) => rest)(l) : l));
       map.check.emitterNames = v.visibleEmitters.map((e) => e.name);
     }
+    // Night: the focus sentence and the layers lose "round bokeh" — it asks for points of light behind her (bridge
+    // test 10.12: no points without it).
+    const nob = (t) => String(t).replace(/soft shapes of their own colours with round bokeh/g, 'soft shapes of their own colours').replace(/soft shapes with round bokeh/g, 'soft tonal shapes');
+    if (v.focus?.sentence) v.focus.sentence = nob(v.focus.sentence);
+    if (map.check.focusSentence) map.check.focusSentence = nob(map.check.focusSentence);
+    v.layers = (v.layers || []).map((l) => (l.looks ? { ...l, looks: nob(l.looks) } : l));
+    map.check.lightPlan = [lk.background, ...(lk.guard ? [lk.guard] : []), lk.grade];
+  }
+  // The director's placed sources, in every shot (night or not, Codex x208 #6): one linked sentence each (Denis 10.12),
+  // said by it only — not again as a visible emitter; a hidden one is never named — the author's words say "the light
+  // from beyond the frame" instead, and no written word may name it (checked in validateCrew).
+  const pl = placedLight(v, analysis, { frameOf: (id) => states.get(id) || null });
+  if (pl) {
+    v.linkedLight = { sentences: pl.sentences, ...(pl.hidden.length ? { neverNameTheFixture: true } : {}) };
+    map.check.lightPlan = [...pl.sentences, ...(map.check.lightPlan || [])];
     // The director's placed sources are said by their linked sentences only (Denis 10.12): not again as a visible
     // emitter; a hidden one is never named — the author's light words say "the light from beyond the frame" instead,
     // and no written word may name a fixture (checked in validateCrew).
@@ -396,35 +411,36 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
       v.visibleEmitters = (v.visibleEmitters || []).filter((e) => !placedNames.has(e.name));
       map.check.emitterNames = (v.visibleEmitters || []).map((e) => e.name);
     }
-    if (lk.hidden?.length) {
+    if (pl.hidden?.length) {
       // Source-specific (Codex x207 #3): a word another, shown source also goes by is never swapped or forbidden — the
       // hidden one is then not named by its own words only.
-      const hiddenIds = new Set(lk.hidden.map((h) => h.entityId));
+      const hiddenIds = new Set(pl.hidden.map((h) => h.entityId));
       const otherNames = analysis.scene.emitters.filter((m) => m.state === 'on' && m.entityId && !hiddenIds.has(m.entityId)).flatMap((m) => [String(m.kind || '').toLowerCase(), String(analysis.scene.entities.find((e) => e.id === m.entityId)?.name || '').toLowerCase().replace(/^(?:the|a|an) /, '')]).filter(Boolean);
-      const shared = (w) => otherNames.some((n) => hasWord(n, w) || hasWord(w, n));
-      const phrases = [...new Set(lk.hidden.flatMap((h) => [h.name, h.kind]).filter((x) => x && x.length > 2 && !shared(x)))].sort((a, b) => b.length - a.length);
+      const shared = (w) => otherNames.some((n) => n === w || hasWord(n, w));
+      // Its own name and kind, and any fixture word no shown source goes by ("the lamp" in a crew line by day).
+      const phrases = [...new Set([...pl.hidden.flatMap((h) => [h.name, h.kind]), ...HIDDEN_FIXTURE_WORDS.filter((w) => !/s$/.test(w))].filter((x) => x && x.length > 2 && !shared(x)))].sort((a, b) => b.length - a.length);
       const re = phrases.length ? new RegExp(`\\b(?:the|a|an|this|that|its)?\\s*(?:${phrases.map(esc).join('|')})s?\\b`, 'gi') : null;
       const swap = (t) => (!re ? String(t) : String(t).replace(re, (m0) => (/^[A-Z]/.test(m0) ? 'The single light from beyond the frame' : 'the single light from beyond the frame')));
       // Everywhere the writer reads words (Codex x206 #3), except the author's verbatim words (dialogue, on-screen text).
       for (const k of ['authorLight', 'sceneFacts', 'subject', 'action', 'authorFraming', 'keep', 'sound']) if (Array.isArray(v[k])) v[k] = v[k].map(swap);
       if (v.style?.facts) v.style.facts = v.style.facts.map(swap);
       v.lightingResults = (v.lightingResults || []).map((l) => ({ ...l, results: (l.results || []).map(swap) }));
+      // ... and the crew's words (colour, exposure, air, surfaces, style values), which by day are not replaced by a plan.
+      if (v.colour) for (const k of Object.keys(v.colour)) if (typeof v.colour[k] === 'string') v.colour[k] = swap(v.colour[k]);
+      if (typeof v.exposure === 'string') v.exposure = swap(v.exposure);
+      if (v.atmosphere) v.atmosphere = { ...v.atmosphere, ...(v.atmosphere.result ? { result: swap(v.atmosphere.result) } : {}), zones: (v.atmosphere.zones || []).map(swap) };
+      v.surfaces = (v.surfaces || []).map(swap);
+      for (const k of Object.keys(v.style?.parameters || {})) if (typeof v.style.parameters[k] === 'string') v.style.parameters[k] = swap(v.style.parameters[k]);
       if (map.check.lightResults) map.check.lightResults = map.check.lightResults.map(swap);
       if (map.check.keyResults) map.check.keyResults = map.check.keyResults.map((g) => g.map(swap));
       const verbatim = (map.check.allFacts || []).filter((f) => f.verbatim).map((f) => String(f.original || '').toLowerCase());
       const bad = (t) => HIDDEN_FIXTURE_WORDS.some((w) => hasWord(String(t), w)) || phrases.some((ph) => hasWord(String(t), ph));
       for (const f of map.check.facts.concat(map.check.allFacts || [])) { f.terms = (f.terms || []).filter((t) => !bad(t)); f.own = (f.own || []).filter((t) => !bad(t)); }
-      const protectedText = [...(lk.linked || []), lk.guard || '', lk.grade].join(' ');
+      const protectedText = [...pl.sentences, lk?.guard || '', lk?.grade || ''].join(' ');
       map.check.hiddenWords = [...new Set([...HIDDEN_FIXTURE_WORDS, ...phrases])].filter((w) => !verbatim.some((t) => hasWord(t, w)) && !hasWord(protectedText, w) && !shared(w));
     }
-    // Night: the focus sentence and the layers lose "round bokeh" — it asks for points of light behind her (bridge
-    // test 10.12: no points without it).
-    const nob = (t) => String(t).replace(/soft shapes of their own colours with round bokeh/g, 'soft shapes of their own colours').replace(/soft shapes with round bokeh/g, 'soft tonal shapes');
-    if (v.focus?.sentence) v.focus.sentence = nob(v.focus.sentence);
-    if (map.check.focusSentence) map.check.focusSentence = nob(map.check.focusSentence);
-    v.layers = (v.layers || []).map((l) => (l.looks ? { ...l, looks: nob(l.looks) } : l));
-    map.check.lightPlan = [...(lk.linked || []), lk.background, ...(lk.guard ? [lk.guard] : []), lk.grade];
   }
+
   v.intent = { notice: director.intent.notice || null };
   // Checks: fact terms without the crew word; atmosphere and palette present; negatives and claims.
   for (const f of map.check.facts.concat(map.check.allFacts || [])) {
@@ -532,6 +548,29 @@ function linkedSentence(m, k, { pos, objP, camera, subjectAt }) {
   const points = w.part ? `its ${w.part} points toward ${objP}, and ` : '';
   return `The single ${w.body} ${w.verb} ${HEIGHT_WORDS(pos, objP)[m.placed.heightVsHead]}, fully visible ${VIS_PLACE[m.placed.region] || 'in the frame'}, and looks ${BODY_WORDS(pos)[m.placed.bodySize]}; ${points}its ${w.adj}${cW}${pool ? 'pool of light' : 'light'} falls on ${cheek}${stop}.`;
 }
+// The linked sentences of every source the director placed (Denis 10.12), night or not (Codex x208 #6). The mode follows
+// what the shot map finally shows (Codex x188/x189): kept out (the resolver, the author's "forbidden") → hidden; the
+// author's "required" → visible with its resolved region, or none.
+export function placedLight(v, analysis, { frameOf = null } = {}) {
+  const target = analysis.scene.entities.find((e) => e.name === v.focus?.target) || analysis.scene.entities.find((e) => e.id === analysis.shot?.camera?.lookAtEntityId);
+  const who = String(target?.name || '');
+  const pos = /\b(?:woman|girl|lady|mother|daughter|actress|bride|grandmother|wife|sister)\b/i.test(who) ? 'her' : /\b(?:man|boy|guy|father|son|actor|groom|grandfather|husband|brother)\b/i.test(who) ? 'his' : "the subject's";
+  const objP = pos === 'her' ? 'her' : pos === 'his' ? 'him' : 'the subject';
+  const subjectAt = analysis.scene.entities.find((e) => e.id === analysis.shot?.camera?.lookAtEntityId)?.sceneCoord || null;
+  const sentences = []; const hidden = [];
+  for (const m0 of analysis.scene.emitters) {
+    if (m0.state !== 'on' || !m0.placementId || !m0.placed || !m0.entityId) continue;
+    const e = analysis.scene.entities.find((x) => x.id === m0.entityId);
+    const k = singular(String(m0.kind || e?.name || '').toLowerCase().replace(/^(?:the|a|an) /, '').trim());
+    const fin = frameOf ? frameOf(m0.entityId) : null;
+    const mode = fin ? (fin.state === 'visible' ? 'visible' : 'hidden') : m0.placed.mode;
+    const region = fin ? (mode === 'visible' ? fin.region || m0.placed.region || null : null) : m0.placed.region;
+    const m = { ...m0, placed: { ...m0.placed, mode, region } };
+    sentences.push(linkedSentence(m, k, { pos, objP, camera: analysis.shot?.camera?.coord, subjectAt }));
+    if (mode === 'hidden') hidden.push({ kind: k, name: String(e?.name || '').toLowerCase().replace(/^(?:the|a|an) /, ''), entityId: m0.entityId });
+  }
+  return sentences.length ? { sentences, hidden } : null;
+}
 export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, frameOf = null } = {}) {
   const env = analysis.scene.environment;
   if (v.focus?.mode === 'deep') return null;
@@ -588,11 +627,6 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
     });
     const shown = lit.filter(({ m }) => !m.placementId);
     const subjectAt = analysis.scene.entities.find((e) => e.id === analysis.shot?.camera?.lookAtEntityId)?.sceneCoord || null;
-    const linked = placed.map(({ m, k }) => linkedSentence(m, k, { pos, objP, camera: analysis.shot?.camera?.coord, subjectAt, frameOf }));
-    const hidden = placed.filter(({ m }) => m.placed.mode === 'hidden').map(({ m, k }) => {
-      const e = analysis.scene.entities.find((x) => x.id === m.entityId);
-      return { kind: k, name: String(e?.name || '').toLowerCase().replace(/^(?:the|a|an) /, ''), entityId: m.entityId };
-    });
     // The colour comes from the sources (Denis 10.12: a cold light must never be called warm); one source of unknown
     // colour makes the set colourless (Codex x188 #6).
     // Every kind is said (Codex x206 #4: a third visible kind left out of the guard was then "not allowed" to glow).
@@ -617,8 +651,6 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
     const tail = shown.length ? `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} ${colourW} through a soft highlight roll-off` : 'the brightest illuminated areas roll off softly';
     const base = {
       replacesLayer: true,
-      ...(linked.length ? { linked } : {}),
-      ...(hidden.length ? { hidden } : {}),
       ...(guard ? { guard } : {}),
       grade: `Deep blacks anchor the frame; only the shadow-side eye and hair edge keep faint detail, the frame edges fall toward black, and ${tail}.`,
     };

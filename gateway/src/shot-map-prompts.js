@@ -64,7 +64,7 @@ export function writerPrompt({ modelName, family, notes }) {
     '',
     writerMemo(family),
     '',
-    'Never write millimetres, f-numbers, metres or percentages, the word "lens", equipment words (softbox, reflector, flag, silk, scrim, bounce card, negative fill, key light, fill light), or where a light source out of frame stands (only a lightPlan.linked sentence says that, and it is copied word for word).',
+    'Never write millimetres, f-numbers, metres or percentages, the word "lens", equipment words (softbox, reflector, flag, silk, scrim, bounce card, negative fill, key light, fill light), or where a light source out of frame stands (only a linkedLight sentence says that, and it is copied word for word).',
     'The view has "claimIds": a short id for each part of it (L1 a light — its direction, edge and colour; L1-1 its first result; P1 a plan sentence; FOCUS the focus sentence; COL the colour; AIR the air; U1 the author\'s light…; never write an id in the prompt). Every sentence of the Framing and Style lines must cite the ids it says (a frame sentence FRAME, a layer Y1, a visible source V1, the plan P1…). For every sentence you write, give the ids of the view parts it says, in "map": {"sentence": "<the sentence exactly as in your prompt, without its block label>", "ids": ["L1"]}. A sentence of your own that renders no part gets "ids": [] — but a Framing or Style sentence that speaks of light, shadow, brightness or focus must cite the part it says.',
     'Answer ONLY with strict JSON: {"prompt": "<the prompt>", "changes": ["1 to 4 short notes"], "left_out": [], "missing": [], "map": [{"sentence": "…", "ids": ["…"]}]}.',
     ...(notes ? ['', `Fix these problems of your previous answer: ${notes}`] : []),

@@ -158,7 +158,10 @@ export function normalizeDirector(raw, analysis, { surveys = [], crewHits = [] }
     lightIntents: (() => { const li = r.lightIntents && typeof r.lightIntents === 'object' ? r.lightIntents : {}; return {
       faceOverBackground: pick(li.faceOverBackground, ['much-brighter', 'brighter', 'similar', 'darker', 'silhouette'], null),
       modelling: pick(li.modelling, ['flat', 'gentle', 'strong', 'severe'], null),
-      backgroundReadability: pick(li.backgroundReadability, ['large-shapes-only', 'soft-detail', 'readable'], null) }; })(),
+      backgroundReadability: pick(li.backgroundReadability, ['large-shapes-only', 'soft-detail', 'readable'], null),
+      // How dark or bright the whole frame is (Denis 11.12, Codex x217): the director's decision per scene; the no-picture
+      // light plan follows it, never the time of day.
+      overallLevel: pick(li.overallLevel, ['low', 'mid', 'high'], null) }; })(),
     archetypes: strs(r.archetypes, 3, 50).filter((a) => archIds.has(a)),
     lightingSchool: /documentary|available/i.test(String(r.styles || '')) ? 'motivated' : pick(r.lightingSchool, ['motivated', 'manufactured'], 'motivated'),
     styles: strs(r.styles, 3, 40), styleParameters, colourRelationship: str(r.colourRelationship, 160) || null,
@@ -326,7 +329,8 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   const F0 = map.debug?.F || 0;
   const lightsBehind0 = (map.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F0 && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
   const authorLight0 = (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ');
-  if (lightPlan(v, analysis, { lightsBehind: lightsBehind0, authorText: authorLight0 })?.replacesLayer) placeAsWash(v, map.check, analysis);
+  const level = director?.lightIntents?.overallLevel || null;
+  if (lightPlan(v, analysis, { lightsBehind: lightsBehind0, authorText: authorLight0, level })?.replacesLayer) placeAsWash(v, map.check, analysis);
   // A crew line that names a thing out of frame, or a thing of a layer said only by its colours, is not passed on:
   // the first is a hard error in the check, the second breaks the byColour rule (8.12).
   // Whole words only ("door" is not in "outdoor"); no atmosphere word unless the atmosphere was kept (Codex x116).
@@ -372,7 +376,7 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   const F = map.debug?.F || 0;
   const lightsBehind = (map.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
   const states = new Map((map.debug?.items || []).map((x) => [x.id, { state: x.state, region: x.region || null, behind: Boolean(x.z?.[0] > F) }]));
-  const lk = lightPlan(v, analysis, { lightsBehind, frameOf: (id) => states.get(id) || null, authorText: (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
+  const lk = lightPlan(v, analysis, { lightsBehind, level, frameOf: (id) => states.get(id) || null, authorText: (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
   if (lk) {
     v.lightPlan = lk;
     if (lk.replacesLayer) placeAsWash(v, map.check, analysis);
@@ -583,7 +587,7 @@ export function placedLight(v, analysis, { frameOf = null } = {}) {
 }
 // Marks a plan whose place a picture owns; not a field the writer or the trace sees (Codex x216).
 const pictureOwned = (o) => Object.defineProperty(o, 'picture', { value: true, enumerable: false });
-export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, frameOf = null } = {}) {
+export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, frameOf = null, level = null } = {}) {
   const env = analysis.scene.environment;
   if (v.focus?.mode === 'deep') return null;
   if (/\b(?:high[- ]key|bright(?:ly)? lit|brightly|airy|evenly lit|well[- ]lit|soft fill|fill light|flat light)\b/i.test(authorText)) return null;
@@ -597,7 +601,11 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
   const night = /\b(?:evening|night(?:time)?|midnight|dusk|twilight|after[- ]dark)\b/i.test(tod);
   const inside = env.insideOutside === 'interior';
   const outside = env.insideOutside === 'exterior';
-  if (night) {
+  // Which wording applies is decided per scene (Denis 11.12, Codex x217): with a place picture the picture owns the place
+  // (the tested picture-aware night, still keyed to night until the picture rule lands); without one only the director's
+  // low-level decision brings the dark wording — never the time of day by itself.
+  const hasPlacePicture = (analysis.scene.references || []).some((r) => r.role === 'place' || r.role === 'background-piece');
+  if (hasPlacePicture ? night : level === 'low') {
     if (!inside && !outside) return null;
     // The place's lit sources: distinct things, by a controlled kind.
     const byKind = new Map();
@@ -619,8 +627,7 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
     // A place picture owns the place (Denis 11.12, Gate 1f, Codex x216): the tested picture-aware wording of 12.59 /
     // Gate 1d (51544dc) — the place by its own name, its own sources, no wording of the no-picture night. The director's
     // placed sources keep their linked sentences; none of the old placement clauses (where / allOut) come back.
-    const placeRefs = (analysis.scene.references || []).filter((r) => r.role === 'place' || r.role === 'background-piece');
-    if (placeRefs.length) {
+    if (hasPlacePicture) {
       const place = singular(placeRaw.toLowerCase()) === placeRaw.toLowerCase() ? placeRaw : placeRaw.replace(/s$/i, '');
       if (!byKind.size) {
         if (inside) return null;

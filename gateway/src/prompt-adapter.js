@@ -421,6 +421,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         if (uncovered.length) throw new ShotMapError(`authorFacts leave out the author's words: ${uncovered.slice(0, 3).map((sn) => JSON.stringify(clean(sn.text, 70))).join(', ')} — every sentence of the user's text needs a fact`);
         // A source nobody placed gets the director's place and frame decision (Denis 10.12, Codex x187): one decision for
         // its light's direction and its visibility; refused and asked again when a needed record is missing.
+        // The whole frame's level is the director's decision every time (Denis 11.12, Codex x217): asked again when missing.
+        const lvl = (j?.lightIntents ?? j?.director?.lightIntents)?.overallLevel;
+        if (!['low', 'mid', 'high'].includes(lvl)) throw new ShotMapError('lightIntents.overallLevel must be one of low | mid | high: how dark or bright the whole frame is (the author\'s words first, then the place pictures, then the scene\'s sources and style)');
         const pls = normalizePlacements(j?.lightPlacements ?? j?.director?.lightPlacements, portrait, { typed });
         applyPlacements(an, pls);
         checkPlacementView(an, pls);
@@ -483,7 +486,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       // resolved against it first; the department gets the resolved intents.
       const F0 = pre.debug?.F || 0;
       const lightsBehind0 = (pre.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F0 && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
-      const preview = lightPlan(pre.writerView, analysis, { lightsBehind: lightsBehind0, authorText: (pre.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
+      const preview = lightPlan(pre.writerView, analysis, { lightsBehind: lightsBehind0, level: director.lightIntents?.overallLevel || null, authorText: (pre.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
       const ri = resolveIntents(director.lightIntents, preview);
       director.lightIntents = ri.intents;
       intentConflicts = ri.conflicts;

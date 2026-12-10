@@ -20,7 +20,7 @@ const A = ({ references = [{ tag: '@image1', role: 'character' }, { tag: '@image
 const A_BG = 'Behind the woman the café falls darker than her face: its light fades from a faint warm patch behind her shoulder into near-black edges.';
 const A_GUARD = "Only the café's own two pendant lamps may glow in the frame; no other light source is visible in the frame.";
 const A_GRADE = 'Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail, the corners fall toward black, and the pendant lamps keep their warm colour through a soft highlight roll-off.';
-const plan = (an, o = {}) => { const p = lightPlan(V(), an, o); return p && { ...p }; };
+const plan = (an, o = {}) => { const p = lightPlan(V(), an, { level: 'low', ...o }); return p && { ...p }; };
 
 test('golden A: one place picture, its two pendants → the Gate 1d sentences byte for byte', () => {
   assert.deepEqual(plan(A()), { scheme: 'night-interior', replacesLayer: true, background: A_BG, guard: A_GUARD, grade: A_GRADE });
@@ -86,4 +86,13 @@ test('golden (x218): with only placed sources the picture patch has no borrowed 
 
 test('golden: the picture flag never reaches the writer', () => {
   assert.equal(JSON.stringify(lightPlan(V(), A())).includes('picture'), false);
+});
+
+test('golden (x217): without a place picture the dark wording follows the director\'s level, never the time of day', () => {
+  const noPic = (tod) => A({ references: [{ tag: '@image1', role: 'character' }], env: { timeOfDay: tod } });
+  for (const level of ['mid', 'high', null]) assert.equal(lightPlan(V(), noPic('night'), { level }), null, `night, level ${level}: no dark wording`);
+  const day = lightPlan(V(), noPic('day'), { level: 'low' });
+  assert.equal(day.background, 'Everything behind the woman stays much darker than her face and falls toward near-black at the frame edges.', 'a dark frame by day when the director decides it');
+  // With a place picture the level does not switch the picture wording (until the picture rule lands): byte for byte A.
+  assert.equal(lightPlan(V(), A(), { level: 'mid' }).background, A_BG);
 });

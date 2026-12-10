@@ -655,6 +655,9 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
   assert.equal(book.placements[0].provenance, 'director-decision');
   assert.ok(inside.t.passes.some((p) => p.pass === 'B:placements'));
   assert.equal(typeof book.placements[0].shown, 'boolean', 'what the shot finally shows is recorded (x191)');
+  const cj = JSON.stringify(inside.r.shotMap.contract);
+  assert.match(cj, /"placePositionBy":\{"kind":"director","placementId":"PL1"/, 'the fixture place is the director\'s in the contract (x198)');
+  assert.match(cj, /"directorPlacement":\{"placementId":"PL1"/, 'the source carries the director\'s placement (x198)');
   const fx = inside.r.shotMap.raw.writerView;
   console.log('DBG', JSON.stringify({ plan: fx.lightPlan, vis: fx.visibleEmitters, prompt: inside.r.prompt }));
   assert.match(fx.lightPlan?.guard || '', /single pendant lamp, fully inside the frame at the upper left,/);

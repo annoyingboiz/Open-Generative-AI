@@ -257,3 +257,13 @@ test('x196: the director is told exactly which sources to place', async () => {
 test('x197: the retry message names the same sources as the instruction', () => {
   assert.throws(() => normalizePlacements([], PORTRAIT()), /every source marked needsPlacement true, and for no other source/);
 });
+
+test('x198: a lamp placed at the centre has a known distance; the rule leads the retry text; the contract records the director as the placer', async () => {
+  const { sourceCoordOf, distanceToSubject } = await import('../src/astra-light.js');
+  const pls = normalizePlacements([REC({ coord: { bearing: 'centre' } })], PORTRAIT());
+  const g = geometryPortrait(PORTRAIT(), pls);
+  const c = sourceCoordOf(g.sources[0], g);
+  assert.ok(c, 'centre is a complete place');
+  assert.ok(distanceToSubject(g.sources[0], { bearing: 'centre' }, c), 'its overhead distance is computable');
+  try { normalizePlacements([], PORTRAIT()); } catch (e) { assert.match(e.message.slice(0, 160), /every source marked needsPlacement true, and for no other source/); }
+});

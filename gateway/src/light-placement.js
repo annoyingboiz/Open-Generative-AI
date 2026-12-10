@@ -47,7 +47,8 @@ export function normalizePlacements(raw, portrait) {
     const colour = src.colour ? null : (str(r?.colour, 40).toLowerCase() || null);
     out.push({ id: `PL${k + 1}`, sourceId: src.id, objectId: src.objectId || null, kind: src.kind, coord: { bearing, radius: bearing === 'centre' ? null : radius, elevation }, frame: { inFrame, region }, colour, reason: str(r?.reason, 200) || null, owner: 'B', provenance: 'director-decision' });
   });
-  if (problems.length) throw new ShotMapError(`lightPlacements: ${problems.slice(0, 4).join('; ')} — give one record for every source marked needsPlacement true, and for no other source`);
+  // The rule first: the retry text is cut to its first characters (x198).
+  if (problems.length) throw new ShotMapError(`lightPlacements: give one record for every source marked needsPlacement true, and for no other source — ${problems.slice(0, 4).join('; ')}`);
   return out;
 }
 
@@ -121,9 +122,11 @@ export function geometryPortrait(portrait, placements) {
   const g = JSON.parse(JSON.stringify(portrait));
   for (const pl of placements) {
     const s = g.sources.find((x) => x.id === pl.sourceId);
-    if (s) { s.sceneCoord = { bearing: pl.coord.bearing, radius: pl.coord.radius, elevation: pl.coord.elevation }; s.positionEvidence = 'director'; s.placementId = pl.id; if (pl.colour && !s.colour) s.colour = pl.colour; }
+    // The centre is a complete place (at the subject); the light geometry wants a distance, so it gets 'contact' (x198).
+    const radius = pl.coord.bearing === 'centre' ? 'contact' : pl.coord.radius;
+    if (s) { s.sceneCoord = { bearing: pl.coord.bearing, radius, elevation: pl.coord.elevation }; s.positionEvidence = 'director'; s.placementId = pl.id; if (pl.colour && !s.colour) s.colour = pl.colour; }
     const o = pl.objectId ? g.objects.find((x) => x.id === pl.objectId) : null;
-    if (o) { o.sceneCoord = { bearing: pl.coord.bearing, radius: pl.coord.radius, elevation: pl.coord.elevation }; o.positionEvidence = 'director'; }
+    if (o) { o.sceneCoord = { bearing: pl.coord.bearing, radius, elevation: pl.coord.elevation }; o.positionEvidence = 'director'; }
   }
   return g;
 }

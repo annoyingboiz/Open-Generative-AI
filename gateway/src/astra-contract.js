@@ -206,6 +206,8 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
     id: nsId(e.id, 'object'), name: e.name, aliases: e.aliases || [], kind: e.kind, placePosition: e.sceneCoord || null, anchor: e.anchor || null,
     anchors: [], surfaces: e.surfaceIds || [], referenceBoxes: e.refBox ? [{ tag: e.refTag, box: e.refBox }] : [], referenceTags: e.referenceTags || [],
     provenance: provenanceOf(e, { typed, idPrefix: 'object' }),
+    // A place the director chose for a fixture nobody placed is recorded as the director's, not the fixture's source (x198).
+    ...(e.placementId ? { placePositionBy: { kind: 'director', placementId: e.placementId, pass: 'B' } } : {}),
   }));
   const subjects = entities.filter((e) => e.kind === 'person').map((e) => ({
     id: nsId(e.id, 'subject'), kind: 'person', name: e.name, identityReferenceId: refId(e.refTag),
@@ -225,6 +227,7 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
   const coverage = plan?.sourceCoverage || {};
   const nameOf = new Map(entities.map((e) => [e.id, String(e.name || '').toLowerCase()]));
   const visible = new Map((map?.writerView?.visibleEmitters || []).map((v) => [String(v.name || '').toLowerCase(), v]));
+  const placeOf = new Map((lightBook?.placements || []).map((pl) => [pl.sourceId, { placementId: pl.id, coord: pl.coord, frame: pl.frame, shown: pl.shown ?? null, kind: 'director', pass: 'B' }]));
   const sources = portrait ? portrait.sources.map((ps) => {
     const sh = shotOf[ps.id] || null;
     const obsOf = (v) => `obs:${createHash('sha256').update(`${v.tag}|${ps.id}`).digest('hex').slice(0, 16)}`;
@@ -240,6 +243,7 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
           : { kind: 'default', sourceId: `${ps.id}#state`, sourceRef: null, sourceSpan: null, confidence: 0.4, locked: false, derivedFrom: [], pass: 'P1', inferred: true },
       anchor: ps.anchor ? { relation: ps.anchor.relation, objectId: ps.anchor.objectId || null, words: ps.anchor.words } : null,
       placePosition: { basisId: 'place:b1', coord: ps.sceneCoord || null, coordMode: ps.coordMode },
+      ...(placeOf.has(ps.id) ? { directorPlacement: placeOf.get(ps.id) } : {}),
       visibleInReference: (ps.seenIn || []).map((v) => ({ ...v, observationId: obsOf(v) })),
       physical: { colour: ps.colour || null, hardness: null, size: ps.size || null, spread: null, family: ps.family || null, apertureSize: ps.apertureSize || null, atlas: 'light-atlas/1' },
       renderPolicy: ps.renderPolicy,

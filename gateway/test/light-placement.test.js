@@ -242,3 +242,14 @@ test('x195: a source with no object (the sun, the sky) is never placed as a loca
   const p = PORTRAIT(); p.sources.push({ id: 'sun2', kind: 'sun', coordMode: 'position', positionEvidence: 'height-only', sceneCoord: { elevation: 'sky' }, state: 'on' });
   assert.deepEqual(needsPlacement(p).map((s) => s.id), ['lamp']);
 });
+
+test('x196: the director is told exactly which sources to place', async () => {
+  const { portraitForDirector } = await import('../src/scene-portrait.js');
+  const p = PORTRAIT(); p.sources.push({ id: 'moon', kind: 'moon', coordMode: 'position', positionEvidence: 'height-only', sceneCoord: { elevation: 'sky' }, state: 'on' });
+  p.groups = []; p.place = null; p.objects = p.objects.map((o) => ({ ...o, name: o.kind }));
+  const ids = new Set(needsPlacement(p).map((s) => s.id));
+  const v = portraitForDirector(p, { placement: true, placeIds: ids });
+  assert.deepEqual(v.sources.filter((s) => s.needsPlacement).map((s) => s.id), ['lamp']);
+  const { directorPrompt } = await import('../src/crew-prompts.js');
+  assert.match(directorPrompt({ modelName: 'm', placement: true }), /marked needsPlacement true \(and for no other source\)/);
+});

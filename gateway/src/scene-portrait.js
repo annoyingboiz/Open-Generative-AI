@@ -526,10 +526,10 @@ export function applyPortrait(rawAnalysis, p) {
 
 // The compact portrait the director reads (ids, names, positions, sources; no local ids).
 // With placement (a source nobody placed, Denis 10.12): each source also says how it is placed, its colour and size.
-export const portraitForDirector = (p, { placement = false } = {}) => ({
+export const portraitForDirector = (p, { placement = false, placeIds = null } = {}) => ({
   place: p.place,
   objects: p.objects.map((o) => ({ id: o.id, kind: o.kind, name: o.name, sceneCoord: o.sceneCoord, anchor: o.anchor ? { relation: o.anchor.relation, objectId: o.anchor.objectId, words: o.anchor.words } : null, evidence: o.evidence, refTag: o.refTag })),
-  sources: p.sources.map((s) => ({ id: s.id, kind: s.kind, objectId: s.objectId, state: s.state, stateAuthority: s.stateAuthority, anchor: s.anchor ? { relation: s.anchor.relation, objectId: s.anchor.objectId, words: s.anchor.words } : null, sceneCoord: s.sceneCoord, renderPolicy: s.renderPolicy, groupId: s.groupId, ...(placement ? { positionEvidence: s.positionEvidence || null, coordMode: s.coordMode || null, colour: s.colour || null, size: s.size || null } : {}) })),
+  sources: p.sources.map((s) => ({ id: s.id, kind: s.kind, objectId: s.objectId, state: s.state, stateAuthority: s.stateAuthority, anchor: s.anchor ? { relation: s.anchor.relation, objectId: s.anchor.objectId, words: s.anchor.words } : null, sceneCoord: s.sceneCoord, renderPolicy: s.renderPolicy, groupId: s.groupId, ...(placement ? { positionEvidence: s.positionEvidence || null, coordMode: s.coordMode || null, colour: s.colour || null, size: s.size || null, needsPlacement: Boolean(placeIds?.has(s.id)) } : {}) })),
   groups: p.groups.map((g) => ({ id: g.id, memberIds: g.memberIds })),
 });
 

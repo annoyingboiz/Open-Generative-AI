@@ -16,6 +16,7 @@ export const FRAME_REGIONS = ['upper-left', 'upper-centre', 'upper-right', 'left
 // frame, never measures.
 export const BODY_SIZES = ['sub-head', 'head-scale', 'multi-head', 'extended'];
 export const PLACEABLE_FAMILIES = ['shielded-downward-emitter', 'recessed-cutoff-emitter', 'compact-bare-emitter', 'translucent-envelope-emitter', 'wall-mounted-apertured-emitter'];
+const FIXTURE_KIND = /(?:^|\s)(?:lamp|light|bulb|pendant|chandelier|sconce|lantern|spotlight|downlight|lampshade)s?$/;
 export const HEIGHTS = ['below-head', 'head-level', 'head-plus-near', 'head-plus-mid', 'head-plus-far'];
 // The author's own words about seeing a source win over the director (Denis 10.12): "the lamp is not seen" → hidden,
 // "the lamp is in the frame" → visible. Only a sentence that names the source's own kind counts.
@@ -48,7 +49,10 @@ const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 // sun or sky direction.
 export function needsPlacement(portrait) {
   // Only a thing in the place (a fixture object) is placed: the sun, the sky or the moon have no object (Codex x195).
-  return (portrait?.sources || []).filter((s) => s.objectId && s.positionEvidence === 'height-only' && s.coordMode !== 'incoming-direction' && s.state === 'on' && !s.excludedByAuthor);
+  // ... and only a fixture a crew hangs or mounts (Codex x212): a window, screen, sign or fire is not placed by the
+  // director — by its known family, else by its kind's head noun.
+  const fixtureLike = (s) => (s.family && s.family !== 'unknown' && ['author', 'reference'].includes(s.familyEvidence) ? PLACEABLE_FAMILIES.includes(s.family) : FIXTURE_KIND.test(String(s.kind || '').toLowerCase().trim()));
+  return (portrait?.sources || []).filter((s) => s.objectId && s.positionEvidence === 'height-only' && s.coordMode !== 'incoming-direction' && s.state === 'on' && !s.excludedByAuthor && fixtureLike(s));
 }
 
 // Normalises the director's raw lightPlacements against the portrait. Throws ShotMapError (the director is asked once

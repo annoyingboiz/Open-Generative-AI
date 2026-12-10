@@ -385,3 +385,12 @@ test('x211: a visible placed lamp is in the guard with the shown sources', () =>
   assert.equal(LP(NIGHT([PL('a', 'f1', 'warm', 'visible', 'upper-left')])).guard, 'Only the single lamp may glow in the frame; no other light source is visible in the frame.');
   assert.equal(LP(NIGHT([PL('a', 'f1', 'warm', 'hidden')])).guard, undefined, 'a hidden one is never named');
 });
+
+test('x212: only a fixture a crew hangs is placed — never a window, screen, sign or fire', () => {
+  const p = PORTRAIT();
+  p.sources.push({ id: 'win2', kind: 'window', objectId: 'w2', positionEvidence: 'height-only', sceneCoord: { elevation: 'level' }, state: 'on' });
+  p.sources.push({ id: 'tv', kind: 'television screen', objectId: 'tv', positionEvidence: 'height-only', sceneCoord: { elevation: 'level' }, state: 'on' });
+  p.sources.push({ id: 'cl', kind: 'ceiling light', objectId: 'cl', positionEvidence: 'height-only', sceneCoord: { elevation: 'overhead' }, state: 'on' });
+  p.sources.push({ id: 'sign', kind: 'neon sign', objectId: 'sg', positionEvidence: 'height-only', sceneCoord: { elevation: 'high' }, state: 'on', family: 'gas-discharge-line', familyEvidence: 'author' });
+  assert.deepEqual(needsPlacement(p).map((x) => x.id), ['lamp', 'cl']);
+});

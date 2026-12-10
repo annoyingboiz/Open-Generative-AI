@@ -420,7 +420,9 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
       // Its own name and kind, and any fixture word no shown source goes by ("the lamp" in a crew line by day).
       const phrases = [...new Set([...pl.hidden.flatMap((h) => [h.name, h.kind]), ...HIDDEN_FIXTURE_WORDS.filter((w) => !/s$/.test(w))].filter((x) => x && x.length > 2 && !shared(x)))].sort((a, b) => b.length - a.length);
       const re = phrases.length ? new RegExp(`\\b(?:the|a|an|this|that|its)?\\s*(?:${phrases.map(esc).join('|')})s?\\b`, 'gi') : null;
-      const swap = (t) => (!re ? String(t) : String(t).replace(re, (m0) => (/^[A-Z]/.test(m0) ? 'The single light from beyond the frame' : 'the single light from beyond the frame')));
+      // The author's verbatim words (dialogue, on-screen text) are never rewritten (Codex x210).
+      const verbatimSet = new Set((map.check.allFacts || []).filter((f) => f.verbatim).map((f) => String(f.original || '')));
+      const swap = (t) => (!re || verbatimSet.has(String(t)) ? String(t) : String(t).replace(re, (m0) => (/^[A-Z]/.test(m0) ? 'The single light from beyond the frame' : 'the single light from beyond the frame')));
       // Everywhere the writer reads words (Codex x206 #3), except the author's verbatim words (dialogue, on-screen text).
       for (const k of ['authorLight', 'sceneFacts', 'subject', 'action', 'authorFraming', 'keep', 'sound']) if (Array.isArray(v[k])) v[k] = v[k].map(swap);
       if (v.style?.facts) v.style.facts = v.style.facts.map(swap);
@@ -516,7 +518,8 @@ const FIXTURE_WORDS = {
   'translucent-envelope-emitter': { body: 'lamp in a glowing translucent shade', verb: 'hangs', part: null, adj: 'soft ' },
   'wall-mounted-apertured-emitter': { body: 'wall light', verb: 'is mounted', part: 'opening', adj: 'contained ' },
 };
-export const HIDDEN_FIXTURE_WORDS = ['lamp', 'lamps', 'pendant', 'pendants', 'fixture', 'fixtures', 'shade', 'shades', 'lampshade', 'bulb', 'bulbs', 'chandelier', 'sconce', 'lantern', 'spotlight', 'downlight'];
+// "shade" is not here: it is also shadow ("in the shade"); a lamp's shade is said with "lamp" (Codex x210).
+export const HIDDEN_FIXTURE_WORDS = ['lamp', 'lamps', 'pendant', 'pendants', 'fixture', 'fixtures', 'lampshade', 'lampshades', 'bulb', 'bulbs', 'chandelier', 'chandeliers', 'sconce', 'sconces', 'lantern', 'lanterns', 'spotlight', 'spotlights', 'downlight', 'downlights'];
 export function sideOf(sourceCoord, camera, subjectAt) {
   const r = frameDirection(sourceCoord, camera, { subject: subjectAt }).rel;
   if (r == null || Math.abs(r) < 22.5 || Math.abs(r) > 157.5) return null;

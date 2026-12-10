@@ -675,6 +675,17 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
     const llmN = crewLlm(ANSWERS({ 'crew-portrait': unplaced(), 'crew-director': D({ lightPlacements: [rec({ inFrame: false })] }), 'adapt-prompt': naming(word) }));
     await assert.rejects(createPromptAdapter({ crewSurveys: true, llm: llmN }).adapt({ id: 1 }, BODY({ debug: true, prompt: typed })), (e) => /hidden light source is named|person's own left or right/.test(JSON.stringify(e.details || e.message)), word);
   }
+  // The author's verbatim words keep "lamp" even when the lamp is hidden (Codex x210).
+  {
+    const typed2 = `${typed} She says: "The lamp makes me feel safe."`;
+    IDS_TYPED = typed2;
+    const D2 = { ...D({ lightPlacements: [rec({ inFrame: false })] }) };
+    D2.authorFacts = [...D2.authorFacts, { id: 'u11', block: 'dialogue', original: 'The lamp makes me feel safe.', normalized: 'The lamp makes me feel safe.', verbatim: true }];
+    const llmV = crewLlm(ANSWERS({ 'crew-portrait': unplaced(), 'crew-director': D2 }));
+    const rv = await createPromptAdapter({ crewSurveys: true, llm: llmV }).adapt({ id: 1 }, BODY({ debug: true, prompt: typed2 }));
+    assert.ok(rv.prompt.includes('The lamp makes me feel safe.'), 'dialogue kept word for word');
+    IDS_TYPED = typed;
+  }
   // By day there is no night plan, but the placed light still gets its linked sentence (Codex x208 #6).
   const dayD = (o) => { const d = D(o); return { ...d, scene: { ...d.scene, environment: { ...d.scene.environment, timeOfDay: 'day' } } }; };
   const byDay = await run(dayD({ lightPlacements: [rec({ inFrame: false })] }));

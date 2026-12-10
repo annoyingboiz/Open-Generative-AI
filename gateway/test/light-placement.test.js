@@ -400,5 +400,6 @@ test('x213: words about its light never decide whether the fixture is seen', asy
   const k = { kind: 'ceiling lamp' };
   assert.equal(authorVisibility("The ceiling lamp's light is visible on her face.", k), null);
   assert.equal(authorVisibility('Light from the ceiling lamp is visible on her cheek.', k), null);
+  assert.equal(authorVisibility('The ceiling lamp’s light is visible on her face.', k), null, 'a typographic apostrophe too (x214)');
   assert.equal(authorVisibility('The ceiling lamp is visible above them.', k), 'visible');
 });

@@ -275,6 +275,8 @@ export function frameDirection(sourceCoord, camCoord, { subject = null, mode = '
   return { words, rel: r };
 }
 // Is a scene position inside the camera's horizontal field of view (in front of the camera)?
+// The framed subject: the camera's target, else the thing at the focus, else the first entity (one rule for all).
+export const framedIdOf = (A) => A.shot?.camera?.lookAtEntityId || (A.shot?.entities || []).find((s) => s.depthLayer === 'focus')?.entityId || A.scene?.entities?.[0]?.id;
 export function inView(coord, camCoord, subject, hfov, margin = 15) {
   if (!coord?.bearing || !camCoord?.bearing || camCoord.bearing === 'centre') return null;
   const c = camPos(camCoord);
@@ -338,7 +340,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const typedShot = userShot(userText) || (A.shot.camera.shotSizeSource === 'user-text' ? A.shot.camera.shotSize : null);
   const panelShot = look.on !== false ? look.shot || null : null;
   if (typedShot && panelShot && typedShot !== panelShot) conflicts.push({ id: 'shot-size', severity: 'override', note: `The prompt says ${typedShot}, the camera panel ${panelShot}: the prompt's is used.` });
-  const framedId = A.shot.camera.lookAtEntityId || A.shot.entities.find((s) => s.depthLayer === 'focus')?.entityId || A.scene.entities[0].id;
+  const framedId = framedIdOf(A);
   const framed = ents.get(framedId);
   const person = framed.kind === 'person' || framed.kind === 'animal';
   const shot = typedShot || panelShot || A.shot.camera.shotSize || (person ? 'waist' : null);

@@ -6,7 +6,7 @@
 // light's direction on the face, the light book's paths, the fixture's visibility in the frame and the night template.
 // The portrait itself stays unchanged (its fingerprint too); the shot's analysis and a geometry copy of the portrait
 // carry the chosen place.
-import { ShotMapError, BEARINGS, RADII, scenePos, inView } from './shot-map.js';
+import { ShotMapError, BEARINGS, RADII, scenePos, inView, framedIdOf } from './shot-map.js';
 
 export const FRAME_REGIONS = ['upper-left', 'upper-centre', 'upper-right', 'left', 'right', 'edge'];
 const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
@@ -55,6 +55,7 @@ export function normalizePlacements(raw, portrait) {
 // the camera and the placements share). Never touches a source the author or a picture placed.
 export function applyPlacements(an, placements) {
   if (!placements?.length) return an;
+  const framedId = framedIdOf(an); // once, before any record changes (the resolver's own rule, Codex x193)
   for (const pl of placements) {
     const em = an.scene.emitters.find((m) => m.id === pl.sourceId);
     if (!em) continue;
@@ -67,7 +68,7 @@ export function applyPlacements(an, placements) {
       const sh = (an.shot.entities || []).find((x) => x.entityId === pl.objectId);
       // The author's word wins: a forbidden fixture stays out, a required one is in (Codex x188 #4, x189).
       // Its depth in the shot follows the chosen place (Codex x191): in front of the subject or how far beyond it.
-      const subjAt = an.scene.entities.find((e) => e.id === an.shot?.camera?.lookAtEntityId)?.sceneCoord || null;
+      const subjAt = an.scene.entities.find((e) => e.id === framedId)?.sceneCoord || null;
       const layer = depthLayerOf(c, an.shot?.camera?.coord, subjAt);
       if (sh && layer) { sh.depthLayer = layer; delete sh.depthRangeM; }
       if (sh && sh.presence === 'required') sh.frameState = 'visible';
@@ -77,7 +78,7 @@ export function applyPlacements(an, placements) {
       }
     }
   }
-  const subj = an.scene.entities.find((e) => e.id === an.shot?.camera?.lookAtEntityId);
+  const subj = an.scene.entities.find((e) => e.id === framedId);
   if (subj && !subj.sceneCoord?.bearing) { subj.sceneCoord = { bearing: 'centre', radius: null, elevation: subj.sceneCoord?.elevation || 'level' }; subj.stagedBy = 'director'; }
   return an;
 }
@@ -103,7 +104,7 @@ export function depthLayerOf(coord, camCoord, subject = null) {
 // refused and the director is asked again. The exact frame edge stays the resolver's (its own field of view).
 export function checkPlacementView(an, placements) {
   const cam = an.shot?.camera?.coord;
-  const subj = an.scene.entities.find((e) => e.id === an.shot?.camera?.lookAtEntityId)?.sceneCoord || null;
+  const subj = an.scene.entities.find((e) => e.id === framedIdOf(an))?.sceneCoord || null;
   if (!cam?.radius) return; // a camera without its distance is not placed (Codex x192)
   const bad = (placements || []).filter((pl) => pl.frame.inFrame && inView(pl.coord, cam, subj, 90, 0) === false);
   if (bad.length) throw new ShotMapError(`lightPlacements: ${bad.map((pl) => pl.sourceId).join(', ')} is marked in the frame but stands beside or behind the camera — place it in front of the camera or keep it outside the frame`);

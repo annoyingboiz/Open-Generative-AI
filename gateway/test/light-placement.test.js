@@ -220,3 +220,10 @@ test('x192: depth is measured from the framed subject; a camera without its dist
   assert.equal(a.shot.entities[0].depthLayer, 'foreground'); assert.deepEqual(a.shot.entities[0].depthRangeM, [0.2, 0.5]);
   assert.doesNotThrow(() => checkPlacementView(a, [{ sourceId: 'lamp', coord: { bearing: 'axis-back', radius: 'far' }, frame: { inFrame: true, region: 'upper-left' } }]), 'unknown camera distance: no refusal');
 });
+
+test('x193: the framed subject is found by the resolver\'s own rule (focus record when no camera target)', () => {
+  const cam = { bearing: 'axis-back', radius: 'mid' };
+  const a = { scene: { emitters: [{ id: 'lamp', entityId: 'fixture', sceneCoord: {} }], entities: [{ id: 'fixture', sceneCoord: {} }, { id: 'her', sceneCoord: { bearing: 'axis-forward', radius: 'far' } }] }, shot: { camera: { coord: cam }, entities: [{ entityId: 'her', depthLayer: 'focus' }, { entityId: 'fixture', depthLayer: 'far' }] } };
+  applyPlacements(a, normalizePlacements([REC({ coord: { bearing: 'centre', radius: null } })], PORTRAIT()));
+  assert.equal(a.shot.entities[1].depthLayer, 'foreground');
+});

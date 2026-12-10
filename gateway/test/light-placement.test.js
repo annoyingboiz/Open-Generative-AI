@@ -1,0 +1,126 @@
+// Director placement of unplaced sources and the night template's count, frame place and colour (Denis 10.12, Codex x187).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { needsPlacement, normalizePlacements, applyPlacements, geometryPortrait } from '../src/light-placement.js';
+import { lightPlan, toneOf } from '../src/crew.js';
+import { ShotMapError } from '../src/shot-map.js';
+import { lightBookFingerprint } from '../src/astra-contract.js';
+
+const PORTRAIT = () => ({
+  sources: [
+    { id: 'lamp', kind: 'ceiling lamp', objectId: 'fixture', positionEvidence: 'height-only', sceneCoord: { elevation: 'high' }, state: 'on' },
+    { id: 'win', kind: 'window', objectId: 'window', positionEvidence: 'side', sceneCoord: { bearing: 'axis-left', radius: 'mid', elevation: 'level' }, state: 'on' },
+    { id: 'sun', kind: 'sun', positionEvidence: 'height-only', coordMode: 'incoming-direction', state: 'on' },
+    { id: 'off', kind: 'desk lamp', positionEvidence: 'height-only', state: 'off' },
+  ],
+  objects: [{ id: 'fixture', kind: 'ceiling lamp', sceneCoord: { elevation: 'high' } }, { id: 'window', kind: 'window', sceneCoord: { bearing: 'axis-left', radius: 'mid' } }],
+});
+const REC = (over = {}) => ({ sourceId: 'lamp', coord: { bearing: 'forward-left', radius: 'near' }, frame: { inFrame: true, region: 'upper-centre', share: 'small' }, reason: 'between the two speakers, a practical in the top of the frame', ...over });
+
+test('x187: only an on, height-only, non-directional source needs the director', () => {
+  assert.deepEqual(needsPlacement(PORTRAIT()).map((s) => s.id), ['lamp']);
+  assert.deepEqual(normalizePlacements(undefined, { sources: [PORTRAIT().sources[1]] }), []);
+});
+
+test('x187: a missing or broken record makes the director answer again', () => {
+  assert.throws(() => normalizePlacements([], PORTRAIT()), ShotMapError);
+  assert.throws(() => normalizePlacements([REC({ coord: { bearing: 'forward-left' } })], PORTRAIT()), ShotMapError, 'no radius');
+  assert.throws(() => normalizePlacements([REC({ coord: { bearing: 'up-there', radius: 'near' } })], PORTRAIT()), ShotMapError, 'unknown bearing');
+  assert.throws(() => normalizePlacements([REC({ coord: { bearing: 'axis-left', radius: 'infinite' } })], PORTRAIT()), ShotMapError, 'a room lamp is not infinitely far');
+  assert.throws(() => normalizePlacements([REC({ frame: { inFrame: true, region: 'top-right', share: 'small' } })], PORTRAIT()), ShotMapError, 'unknown region');
+  assert.throws(() => normalizePlacements([REC({ frame: { inFrame: true, region: 'upper-right' } })], PORTRAIT()), ShotMapError, 'no share');
+});
+
+test('x187: a valid record is the director\'s, never the author\'s', () => {
+  const [p] = normalizePlacements([REC()], PORTRAIT());
+  assert.equal(p.id, 'PL1'); assert.equal(p.owner, 'B'); assert.equal(p.provenance, 'director-decision');
+  assert.deepEqual(p.coord, { bearing: 'forward-left', radius: 'near', elevation: 'high' });
+  assert.deepEqual(p.frame, { inFrame: true, region: 'upper-centre', share: 'small' });
+  const [o] = normalizePlacements([REC({ frame: { inFrame: false, region: 'upper-left', share: 'small' } })], PORTRAIT());
+  assert.deepEqual(o.frame, { inFrame: false, region: null, share: null }, 'outside the frame keeps no region');
+  const [c] = normalizePlacements([REC({ coord: { bearing: 'centre', radius: 'far' } })], PORTRAIT());
+  assert.equal(c.coord.radius, null, 'centre has no radius');
+});
+
+test('x187: placements reach the analysis and a geometry copy; the portrait itself is unchanged', () => {
+  const portrait = PORTRAIT();
+  const before = JSON.stringify(portrait);
+  const pls = normalizePlacements([REC()], portrait);
+  const an = {
+    scene: { emitters: [{ id: 'lamp', entityId: 'fixture', sceneCoord: { elevation: 'high' } }], entities: [{ id: 'fixture', sceneCoord: { elevation: 'high' } }, { id: 'her', kind: 'person', sceneCoord: {} }] },
+    shot: { camera: { lookAtEntityId: 'her' }, entities: [{ entityId: 'fixture', frameState: 'offFrame', presence: 'allowed' }] },
+  };
+  applyPlacements(an, pls);
+  assert.deepEqual(an.scene.emitters[0].sceneCoord, { bearing: 'forward-left', radius: 'near', elevation: 'high' });
+  assert.equal(an.scene.emitters[0].placementId, 'PL1');
+  assert.equal(an.shot.entities[0].frameState, 'visible'); assert.equal(an.shot.entities[0].screenRegion, 'upper-centre');
+  assert.equal(an.scene.entities[1].sceneCoord.bearing, 'centre'); assert.equal(an.scene.entities[1].stagedBy, 'director');
+  const g = geometryPortrait(portrait, pls);
+  assert.equal(g.sources[0].positionEvidence, 'director'); assert.equal(g.sources[0].sceneCoord.bearing, 'forward-left');
+  assert.equal(g.objects[0].sceneCoord.radius, 'near');
+  assert.equal(JSON.stringify(portrait), before, 'the portrait (and its fingerprint) stays as it was');
+  // Outside the frame: the fixture goes off frame; a forbidden fixture is never brought in.
+  const an2 = JSON.parse(JSON.stringify({ ...an, shot: { camera: { lookAtEntityId: 'her' }, entities: [{ entityId: 'fixture', frameState: 'visible', presence: 'forbidden' }] } }));
+  applyPlacements(an2, pls);
+  assert.equal(an2.shot.entities[0].frameState, 'visible', 'a forbidden record is not rewritten');
+  const an3 = JSON.parse(JSON.stringify(an)); an3.shot.entities[0].frameState = 'visible';
+  applyPlacements(an3, normalizePlacements([REC({ frame: { inFrame: false } })], portrait));
+  assert.equal(an3.shot.entities[0].frameState, 'offFrame');
+});
+
+test('x187: the light book identity includes the placements', () => {
+  const b = { schema: 'astra-light/1', atlas: 'light-atlas/1', paths: [], claims: [] };
+  const pl = normalizePlacements([REC()], PORTRAIT());
+  assert.notEqual(lightBookFingerprint({ ...b, placements: pl }), lightBookFingerprint({ ...b, placements: [{ ...pl[0], frame: { inFrame: false, region: null, share: null } }] }));
+  assert.notEqual(lightBookFingerprint({ ...b, placements: pl }), lightBookFingerprint(b));
+});
+
+test('x187: toneOf names the colour of the source, never warm for a cool one', () => {
+  assert.equal(toneOf('warm tungsten'), 'warm'); assert.equal(toneOf('amber'), 'warm');
+  assert.equal(toneOf('cool blue'), 'cool'); assert.equal(toneOf('moonlight'), 'cool');
+  assert.equal(toneOf('red'), 'red'); assert.equal(toneOf(''), null); assert.equal(toneOf('unknown'), null);
+});
+
+// A neutral night interior; the place word and the kinds come from the analysis, nothing is about a particular room.
+const NIGHT = (emitters) => ({
+  scene: {
+    environment: { placeType: 'room', timeOfDay: 'night', insideOutside: 'interior' },
+    entities: [{ id: 'her', name: 'woman', kind: 'person' }, { id: 'f1', name: 'lamp', kind: 'object', source: 'user-text' }, { id: 'f2', name: 'lamp', kind: 'object', source: 'user-text' }, { id: 'w', name: 'window', kind: 'object', refTag: '@image2' }],
+    emitters,
+  },
+});
+const V = { focus: { target: 'woman', mode: 'shallow' }, visibleEmitters: [] };
+const L = (id, entityId, colour, frame, kind = 'lamp') => ({ id, entityId, kind, state: 'on', source: 'user-text', colour, frame });
+
+test('x187: one placed lamp in the frame — count, place and its own colour', () => {
+  const p = lightPlan(V, NIGHT([L('a', 'f1', 'warm', { inFrame: true, region: 'upper-centre', share: 'small' })]));
+  assert.equal(p.guard, "Only the room's single lamp, fully inside the frame at the top centre, may glow in the frame; no other light source is visible in the frame.");
+  assert.match(p.background, /a faint warm patch/);
+  assert.match(p.grade, /the single lamp keeps its warm colour through a soft highlight roll-off\.$/);
+});
+
+test('x187: one placed lamp outside the frame — no lamp drawn, no lamp colour in the grade', () => {
+  const p = lightPlan(V, NIGHT([L('a', 'f1', 'warm', { inFrame: false, region: null, share: null })]));
+  assert.equal(p.guard, "The room's single lamp stays outside the frame; no light source is visible in the frame.");
+  assert.match(p.grade, /the brightest parts roll off softly\.$/);
+  assert.doesNotMatch(p.grade, /lamp/);
+});
+
+test('x187: one lamp nobody placed keeps the count only; a cool one is never called warm', () => {
+  const p = lightPlan(V, NIGHT([L('a', 'f1', 'cool white')]));
+  assert.equal(p.guard, "Only the room's single lamp may glow in the frame; no other light source is visible in the frame.");
+  assert.match(p.background, /a faint cool patch/);
+  assert.doesNotMatch(`${p.background} ${p.grade}`, /warm/);
+  const q = lightPlan(V, NIGHT([L('a', 'f1', '')]));
+  assert.match(q.background, /from a faint patch behind/, 'unknown colour: no colour word');
+  assert.match(q.grade, /keeps its colour through/);
+});
+
+test('x187: two lamps keep the 12.59 wording with their count; two colours are both said', () => {
+  const p = lightPlan(V, NIGHT([L('a', 'f1', 'warm'), L('b', 'f2', 'warm')]));
+  assert.equal(p.guard, "Only the room's two lamps may glow in the frame; no other light source is visible in the frame.");
+  assert.match(p.grade, /the lamps keep their warm colour/);
+  const q = lightPlan(V, NIGHT([L('a', 'f1', 'warm'), { id: 'w1', entityId: 'w', kind: 'window', state: 'on', source: 'reference-observation', colour: 'cool' }]));
+  assert.match(q.background, /faint warm and cool patches/);
+  assert.match(q.grade, /keep their warm and cool colours/);
+});

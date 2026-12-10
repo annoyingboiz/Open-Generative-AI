@@ -9,6 +9,7 @@ import { writerPrompt } from './shot-map-prompts.js';
 import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem, lightPlan } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
 import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak } from './scene-portrait.js';
+import { normalizePlacements, applyPlacements, geometryPortrait } from './light-placement.js';
 import { createTrace, addPass, attribute, finishTrace, claimRegistry, applyWriterMap, checkWriterMap, writerMapCoverage } from './astra-trace.js';
 import { buildLightBook, statementsOf, contributionEdge, EDGE_WORDS, viewStatements, enforceByPath, accumulate, resolveIntents } from './astra-light.js';
 import { exactAuthorFacts, buildContract, validateContract, newRequestId, authorSentences } from './astra-contract.js';
@@ -368,6 +369,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const urlOf = (tag) => pics.find((p) => p.tag.toLowerCase() === String(tag).toLowerCase())?.url;
     let raw;
     let analysis;
+    let placements = [];
     const b0 = Date.now();
     const runB = async (withTags) => {
       const imgs = withTags.map(urlOf).filter(Boolean);
@@ -414,6 +416,11 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         // prompt itself — a fact from a reference label has offsets in that label, not in the prompt (Codex x140, x141).
         const uncovered = authorSentences(typed).filter((sn) => !an.facts.some((f) => f.sourceRef === 'prompt' && (f.spans || [f.span]).some((sp) => sp && sp.start < sn.end && sp.end > sn.start)));
         if (uncovered.length) throw new ShotMapError(`authorFacts leave out the author's words: ${uncovered.slice(0, 3).map((sn) => JSON.stringify(clean(sn.text, 70))).join(', ')} — every sentence of the user's text needs a fact`);
+        // A source nobody placed gets the director's place and frame decision (Denis 10.12, Codex x187): one decision for
+        // its light's direction and its visibility; refused and asked again when a needed record is missing.
+        const pls = normalizePlacements(j?.lightPlacements ?? j?.director?.lightPlacements, portrait);
+        applyPlacements(an, pls);
+        placements = pls;
         raw = j;
         return an;
       };
@@ -478,7 +485,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       fail(`placing the light sources in the shot: ${error.message}`);
     }
     addPass(trace, 'B:output', { output: { facts: analysis.facts, references: analysis.scene.references, entities: analysis.scene.entities.map((e) => ({ id: e.id, name: e.name, kind: e.kind, source: e.source })), shot: analysis.shot, director: { intent: director.intent, styles: director.styles, styleParameters: director.styleParameters, lightingSchool: director.lightingSchool, blocking: director.blocking, colourRelationship: director.colourRelationship } } });
-    const brief = productionBrief(analysis, director, { surveys, look: lk, aspect: ctx0.aspect ? clean(ctx0.aspect, 20) : null, portrait, sourceShots: preShots });
+    // Light geometry reads the director's places; identity and the contract read the portrait as it is.
+    const geoPortrait = geometryPortrait(portrait, placements);
+    if (placements.length) addPass(trace, 'B:placements', { output: placements });
+    const brief = productionBrief(analysis, director, { surveys, look: lk, aspect: ctx0.aspect ? clean(ctx0.aspect, 20) : null, portrait: geoPortrait, sourceShots: preShots });
 
     // C1, C3, C4 in parallel on the same brief. Each is required: a failed department stops Auto-direct with an explicit
     // status instead of a reduced prompt (spec step 1, G20). They still run to the end together, so the status names
@@ -492,7 +502,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // Stage B: the edge of every light is the code's, from its source's path (the department's own hard/soft is kept as
     // proposedHardness in the trace only).
     const subjectAt = analysis.scene.entities.find((e) => e.id === analysis.shot.camera?.lookAtEntityId)?.sceneCoord || null;
-    const c1Norm = (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); pl.sourceCoverage = checkCoverage(j, pl, portrait); pl.contributions = pl.contributions.slice(0, 16).map((c) => { const edge = contributionEdge(c, portrait, { subjectCoord: subjectAt }); return { ...c, proposedHardness: c.hardness, edge, hardness: EDGE_WORDS[edge] }; }); return { ...pl, audit }; };
+    const c1Norm = (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); pl.sourceCoverage = checkCoverage(j, pl, portrait); pl.contributions = pl.contributions.slice(0, 16).map((c) => { const edge = contributionEdge(c, geoPortrait, { subjectCoord: subjectAt }); return { ...c, proposedHardness: c.hardness, edge, hardness: EDGE_WORDS[edge] }; }); return { ...pl, audit }; };
     const c1Run = (extra = '') => twice('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', c1Norm, [], 6000);
     // The corrective light plan is one call (the single repair), not another two-call cycle (Codex x140).
     const c1Once = async (extra) => { const r = await call('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', [], 6000); return { value: c1Norm(strictJson(r.text)) }; };
@@ -571,12 +581,14 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       if (analysis.scene.environment.placeObjectId) behind.add(analysis.scene.environment.placeObjectId);
       const subjectWords = (map.writerView.subject || []).join(' ').toLowerCase().match(/\p{L}+/gu) || [];
       const statements = viewStatements(map.writerView, { contributions: c1?.contributions || [], retained: map.retainedContributions || [], behind, subjectWords });
-      const book = buildLightBook({ portrait, analysis, lightPlan: map.writerView.lightPlan || null, statements, backgroundNames, intents: director.lightIntents || null, intentConflicts, contributions: (c1?.contributions || []).filter((c) => (map.retainedContributions || []).some((r) => r.id === c.id)) });
+      const book = buildLightBook({ portrait: geoPortrait, analysis, lightPlan: map.writerView.lightPlan || null, statements, backgroundNames, intents: director.lightIntents || null, intentConflicts, contributions: (c1?.contributions || []).filter((c) => (map.retainedContributions || []).some((r) => r.id === c.id)) });
       book.proposals = accumulate(proposals, book.claims);
       // The accepted light plan is part of the book's identity (Codex x163).
       // The whole normalized plan (paths, targets, scene direction, hardness, colour, source coverage), not a summary (x164 #4).
       const { audit: _audit, ...acceptedPlan } = c1 || {};
       book.acceptedC1 = { plan: JSON.parse(JSON.stringify(acceptedPlan)), retained: (map.retainedContributions || []).map((r) => r.id) };
+      // The director's places are part of the book's identity (owner B, never the author's): Codex x187.
+      book.placements = placements.map((p) => ({ ...p }));
       book.removed = enforceByPath(map.writerView, book.pressure);
       // After the writer: a protected plan refuses a lifting sentence; a director intent alone only notes it.
       if (book.protection) map.check.protectedBackground = { names: [...backgroundNames, ...(map.sceneMap?.environment?.placeType ? [map.sceneMap.environment.placeType] : [])], soft: !book.protection.protected };

@@ -441,6 +441,16 @@ export function placeAsWash(v, check, analysis) {
   if (changed && check?.layerNames) check.layerNames = [...check.layerNames.filter((n) => n !== name), ...keep.filter((n) => !check.layerNames.includes(n))];
   return changed;
 }
+const FRAME_WORDS = { 'upper-left': 'at the upper left', 'upper-centre': 'at the top centre', 'upper-right': 'at the upper right', left: 'at the left', right: 'at the right', edge: 'near the edge' };
+// The light's colour family from the source's own colour words.
+export function toneOf(colour) {
+  const c = String(colour || '').toLowerCase();
+  if (!c) return null;
+  if (/\b(?:warm|amber|orange|tungsten|incandescent|candle|golden|yellow|honey|sodium)\w*/.test(c)) return 'warm';
+  if (/\b(?:cool|cold|blue|cyan|teal|icy|moon\w*|daylight|bluish)\b/.test(c)) return 'cool';
+  const named = c.match(/\b(red|green|magenta|pink|purple|violet|white|neutral)\b/);
+  return named ? named[1] : null;
+}
 export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } = {}) {
   const env = analysis.scene.environment;
   if (v.focus?.mode === 'deep') return null;
@@ -460,6 +470,7 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } 
     if (!inside && !outside) return null;
     // The place's lit sources: distinct things, by a controlled kind; "own" only when the thing comes from the place.
     const byKind = new Map();
+    const lit = [];
     let own = true;
     for (const m of analysis.scene.emitters) {
       if (m.state !== 'on' || !m.entityId) continue;
@@ -472,6 +483,7 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } 
       if (!OK.includes(m.source) && !OK.includes(e.source) && !e.refTag) continue;
       if (!(e.refTag || (e.referenceTags || []).length || e.source === 'reference-observation')) own = false;
       const set = byKind.get(k) || new Set(); set.add(e.id); byKind.set(k, set);
+      lit.push(m);
     }
     if (!byKind.size) {
       // No lit thing: an interior has no tested wording without the guard (Codex x118); a street keeps its night.
@@ -491,18 +503,33 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } 
     if ((v.visibleEmitters || []).some((e) => e.where !== 'behind the focus' && !kinds.some(([k]) => e.name.toLowerCase().includes(k.split(' ').pop())))) return null;
     // A light from outside the frame (the author's "soft light as if from a window") stays allowed: the guard is about
     // what glows inside the frame (Denis 8.12).
-    const guard = `Only the ${place}'s ${own ? 'own ' : ''}${lights} may glow in the frame; no other light source is visible in the frame.`;
+    // The colour comes from the sources (Denis 10.12: a cold light must never be called warm): warm-ish -> "warm" (the
+    // 12.59 wording), cool-ish -> "cool", another named colour -> that word, unknown -> no colour word.
+    const tones = [...new Set(lit.map((m) => toneOf(m.colour)).filter(Boolean))];
+    const tone = tones.length === 1 ? tones[0] : null;
+    const toneW = tone ? `${tone} ` : '';
+    const pair = tones.length === 2 ? `${tones[0]} and ${tones[1]}` : null;
+    // One source: its count is said ("single"); when the director placed it, its frame decision too (Denis 10.12, Codex
+    // x187): fully inside the frame at the chosen place, or outside it. Several sources keep the 12.59 wording.
+    const one = !many && lit.length === 1 ? lit[0] : null;
+    const where = one?.frame ? (one.frame.inFrame ? FRAME_WORDS[one.frame.region] || null : 'outside') : null;
+    const guard = one
+      ? (where === 'outside'
+        ? `The ${place}'s ${own ? 'own ' : ''}single ${lights} stays outside the frame; no light source is visible in the frame.`
+        : `Only the ${place}'s ${own ? 'own ' : ''}single ${lights}${where ? `, fully inside the frame ${where},` : ''} may glow in the frame; no other light source is visible in the frame.`)
+      : `Only the ${place}'s ${own ? 'own ' : ''}${lights} may glow in the frame; no other light source is visible in the frame.`;
+    const tail = where === 'outside' ? 'the brightest parts roll off softly' : `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} ${pair ? `${pair} colours` : `${toneW}colour`} through a soft highlight roll-off`;
     if (inside) return {
       scheme: 'night-interior', replacesLayer: true,
-      background: `Behind ${who} the ${place} falls darker than ${pos} face: its light fades from a faint warm patch behind ${pos} shoulder into near-black edges.`,
+      background: `Behind ${who} the ${place} falls darker than ${pos} face: its light fades from ${pair ? `faint ${pair} patches` : `a faint ${toneW}patch`} behind ${pos} shoulder into near-black edges.`,
       guard,
-      grade: `Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail, the corners fall toward black, and the ${named} ${many ? 'keep their' : 'keeps its'} warm colour through a soft highlight roll-off.`,
+      grade: `Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail, the corners fall toward black, and ${tail}.`,
     };
     return {
       scheme: 'night-exterior', replacesLayer: true,
       background: lightsBehind ? `Behind ${who} the ${place} falls darker than ${pos} face: its lights dissolve into soft glowing shapes in the dark.` : `Behind ${who} the ${place} falls darker than ${pos} face and fades into the night.`,
       guard,
-      grade: `Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and the ${named} ${many ? 'keep their' : 'keeps its'} colour through a soft highlight roll-off.`,
+      grade: `Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and ${where === 'outside' ? 'the brightest parts roll off softly' : `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} colour through a soft highlight roll-off`}.`,
     };
   }
   // Day: no plan (12.61: "the café sits a little darker than her face" did nothing, and a white wall brighter than the

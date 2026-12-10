@@ -85,7 +85,8 @@ function crewLlm(answers = {}, { delay = 20 } = {}) {
 }
 const SURVEY = (body) => ({ surveyVersion: 'picture-survey/1', description: 'a picture', entities: [{ localId: 'e1', name: /\/a\//.test(body.images[0]) ? 'the woman' : 'the counter', kind: 'prop', refBox: [0.1, 0.1, 0.5, 0.9] }], palette: ['warm amber', 'dark wood'] });
 // The durable ids of the portrait fixture for the café prompt (local id → id).
-const PORTRAIT_IDS = (raw = PORTRAIT()) => { const p = normalizePortrait(raw, { typed: PROMPT, tags: [{ tag: 'image1' }, { tag: 'image2' }] }); return new Map([...p.objects, ...p.sources].map((x) => [x.localId, x.id])); };
+let IDS_TYPED = null; // a test with its own author text sets it for the id map
+const PORTRAIT_IDS = (raw = PORTRAIT()) => { const p = normalizePortrait(raw, { typed: IDS_TYPED || PROMPT, tags: [{ tag: 'image1' }, { tag: 'image2' }] }); return new Map([...p.objects, ...p.sources].map((x) => [x.localId, x.id])); };
 const ANSWERS = (over = {}) => ({
   'crew-portrait': PORTRAIT(), 'crew-survey': SURVEY, 'crew-director': DIRECTOR(), 'crew-light': C1(), 'crew-atmosphere': C3(), 'crew-colour': C4(),
   'adapt-prompt': (body) => writeFromView(body.prompt.replace(/^WRITER VIEW \(data\):\n/, '')), ...over,
@@ -336,7 +337,8 @@ test('12.58: an evening interior gets the low key — background by its light, t
   const r = await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY({ debug: true }));
   const v = r.shotMap.raw.writerView;
   assert.equal(v.lightPlan?.scheme, 'night-interior', 'evening café → low key');
-  assert.match(v.lightPlan.background, /^Behind the woman the café falls darker than her face: its light fades from a faint warm patch behind her shoulder into near-black edges\.$/);
+  // The colour comes from the lit sources (Denis 10.12): a warm lamp and a cool window give both words.
+  assert.match(v.lightPlan.background, /^Behind the woman the café falls darker than her face: its light fades from faint warm and cool patches behind her shoulder into near-black edges\.$/);
   assert.match(v.lightPlan.grade, /^Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail/);
   assert.match(v.lightPlan.guard, /^Only the café's (?:own )?.+ may glow in the frame; no other light source is visible in the frame\.$/);
   assert.ok(!v.visibleEmitters.some((e) => e.where === 'behind the focus'), 'no placed source behind the focus');
@@ -622,4 +624,44 @@ test('x161: pan/tilt only as camera words; "sunny" is the author naming the sun'
   assert.equal(ok('The camera pans left across the room.'), false);
   assert.equal(ok('Slow pan to the right over the bay.'), false, 'a pan with a direction is a camera move');
   assert.equal(ok('Whip-pan to the door.'), false);
+});
+
+// Denis 10.12 / Codex x187: a lamp nobody placed is placed by the director; the frame decision reaches the template.
+test('x187: the director places a lamp the author and pictures left unplaced; no record → asked again', async () => {
+  const typed = 'Evening café from @image2: the woman from @image1 in a light linen shirt sips her steaming coffee. Ещё кофе? The pendant lamp is the only light.';
+  const unplaced = () => {
+    const p = PORTRAIT();
+    const pend = p.objects.find((o) => o.localId === 'pendant'); Object.assign(pend, { evidence: 'author', authorQuote: 'The pendant lamp', refTag: null, refBox: null, sceneCoord: { elevation: 'high' } }); delete pend.anchor;
+    const lamp = p.sources.find((s) => s.localId === 'lamp'); Object.assign(lamp, { sceneCoord: { elevation: 'high' }, stateEvidence: 'author', authorQuote: 'The pendant lamp is the only light', seenIn: [] }); delete lamp.anchor;
+    p.authorExclusive = { quote: 'The pendant lamp is the only light', sourceLocalIds: ['lamp'] };
+    return p;
+  };
+  const D = (over = {}) => SEEN(DIRECTOR({ ...over, authorFacts: [...DIRECTOR().authorFacts, { id: 'u10', block: 'light', original: 'The pendant lamp is the only light.', normalized: 'The pendant lamp is the only light.', terms: ['pendant lamp'] }] }));
+  const rec = (frame) => ({ sourceId: 'lamp', coord: { bearing: 'forward-left', radius: 'near' }, frame, reason: 'a practical between the camera side and her, seen in the top of the frame' });
+  IDS_TYPED = typed;
+  const { openDatabase } = await import('../src/db.js');
+  const { createTraceStore } = await import('../src/astra-trace.js');
+  const db = openDatabase(tmp());
+  db.prepare("INSERT INTO users (id, username, display_name, pw_hash, created_at) VALUES (1, 'u', 'U', 'x', 1)").run();
+  const traces = createTraceStore(db);
+  const run = async (dir) => {
+    const llm = crewLlm(ANSWERS({ 'crew-portrait': unplaced(), 'crew-director': dir }));
+    const r = await createPromptAdapter({ crewSurveys: true, llm, traces }).adapt({ id: 1 }, BODY({ debug: true, prompt: typed }));
+    return { llm, r, t: traces.get(1, r.shotMap.traceId) };
+  };
+  const inside = await run(D({ lightPlacements: [rec({ inFrame: true, region: 'upper-left', share: 'small' })] }));
+  const book = inside.t.passes.find((p) => p.pass === 'L:light-book')?.output;
+  assert.equal(book?.placements?.length, 1, 'the placement is in the light book'); assert.equal(book.placements[0].owner, 'B');
+  assert.equal(book.placements[0].provenance, 'director-decision');
+  assert.ok(inside.t.passes.some((p) => p.pass === 'B:placements'));
+  const fx = inside.r.shotMap.raw.writerView;
+  console.log('DBG', JSON.stringify({ plan: fx.lightPlan, vis: fx.visibleEmitters, prompt: inside.r.prompt }));
+  assert.match(fx.lightPlan?.guard || '', /single pendant lamp, fully inside the frame at the upper left,/);
+  const outside = await run(D({ lightPlacements: [rec({ inFrame: false })] }));
+  assert.match(outside.r.shotMap.raw.writerView.lightPlan?.guard || '', /stays outside the frame/);
+  assert.notEqual(inside.r.shotMap.contract.lightBook.fingerprint, outside.r.shotMap.contract.lightBook.fingerprint, 'the frame decision is part of the book identity');
+  // No record: the director is asked once more, then the answer with the record is used.
+  const again = await run([D(), D({ lightPlacements: [rec({ inFrame: true, region: 'upper-left', share: 'small' })] })]);
+  assert.equal(again.llm.calls.filter((c) => c.purpose === 'crew-director').length, 2);
+  IDS_TYPED = null;
 });

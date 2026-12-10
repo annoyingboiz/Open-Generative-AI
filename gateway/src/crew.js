@@ -522,21 +522,24 @@ export function sideOf(sourceCoord, camera, subjectAt) {
   if (r == null || Math.abs(r) < 22.5 || Math.abs(r) > 157.5) return null;
   return r > 0 ? 'right' : 'left';
 }
-function linkedSentence(m, k, { pos, objP, camera, subjectAt }) {
+function linkedSentence(m, k, { pos, objP, camera, subjectAt, person = true, subjectName = '' }) {
   const fam = ATLAS.families[m.placed.family || m.family] ? (m.placed.family || m.family) : 'unknown';
   const F = ATLAS.families[fam];
   const side = sideOf(m.sceneCoord, camera, subjectAt);
   const colour = String(m.colour || '').trim().toLowerCase();
   const cW = colour ? `${colour} ` : '';
-  const cheek = `${pos} ${side ? `screen-${side} ` : ''}brow and cheek`;
-  const stop = ['none', 'weak'].includes(F.rearSpill) ? `, ending just behind ${objP}` : F.rearSpill === 'present' ? `, fading quickly into the dark around ${objP}` : '';
+  // A person's face, or the thing itself when the framed subject is not a person (Codex x209 #1: a bottle has no cheek).
+  const thing = subjectName.replace(/^(?:the|a|an) /i, '') || 'subject';
+  const cheek = person ? `${pos} ${side ? `screen-${side} ` : ''}brow and cheek` : `${side ? `the screen-${side} side of ` : ''}the ${thing}`;
+  const it = person ? objP : `the ${thing}`;
+  const stop = ['none', 'weak'].includes(F.rearSpill) ? `, ending just behind ${it}` : F.rearSpill === 'present' ? `, fading quickly into the dark around ${it}` : '';
   const pool = ['contained', 'narrow'].includes(F.spread);
   const cap = (t) => t[0].toUpperCase() + t.slice(1);
   if (m.placed.mode === 'hidden') {
     const at = side ? ` at screen ${side}` : '';
     const from = {
-      'below-head': side ? `just beyond the screen-${side} edge of the frame, below head level` : 'just below the bottom edge of the frame',
-      'head-level': side ? `just beyond the screen-${side} edge of the frame, at head level` : 'just beyond the edge of the frame, at head level',
+      'below-head': side ? `just beyond the screen-${side} edge of the frame, below ${person ? 'head level' : `the ${thing}`}` : 'just below the bottom edge of the frame',
+      'head-level': side ? `just beyond the screen-${side} edge of the frame, ${person ? 'at head level' : `level with the ${thing}`}` : `just beyond the edge of the frame, ${person ? 'at head level' : `level with the ${thing}`}`,
       'head-plus-near': `just above the top edge of the frame${at}`,
       'head-plus-mid': `above the top edge of the frame${at}`,
       'head-plus-far': `high above the top edge of the frame${at}`,
@@ -545,8 +548,10 @@ function linkedSentence(m, k, { pos, objP, camera, subjectAt }) {
     return `${lead} falls from ${from} onto ${cheek}${stop}.`;
   }
   const w = FIXTURE_WORDS[fam] || { body: k, verb: 'hangs', part: null, adj: '' };
-  const points = w.part ? `its ${w.part} points toward ${objP}, and ` : '';
-  return `The single ${w.body} ${w.verb} ${HEIGHT_WORDS(pos, objP)[m.placed.heightVsHead]}, fully visible ${VIS_PLACE[m.placed.region] || 'in the frame'}, and looks ${BODY_WORDS(pos)[m.placed.bodySize]}; ${points}its ${w.adj}${cW}${pool ? 'pool of light' : 'light'} falls on ${cheek}${stop}.`;
+  const points = w.part ? `its ${w.part} points toward ${it}, and ` : '';
+  const height = person ? HEIGHT_WORDS(pos, objP)[m.placed.heightVsHead] : { 'below-head': `below the ${thing}`, 'head-level': `level with the ${thing}`, 'head-plus-near': `just above the ${thing}`, 'head-plus-mid': `well above the ${thing}`, 'head-plus-far': `high above the ${thing}` }[m.placed.heightVsHead];
+  const size = person ? `, and looks ${BODY_WORDS(pos)[m.placed.bodySize]}` : '';
+  return `The single ${w.body} ${w.verb} ${height}, fully visible ${VIS_PLACE[m.placed.region] || 'in the frame'}${size}; ${points}its ${w.adj}${cW}${pool ? 'pool of light' : 'light'} falls on ${cheek}${stop}.`;
 }
 // The linked sentences of every source the director placed (Denis 10.12), night or not (Codex x208 #6). The mode follows
 // what the shot map finally shows (Codex x188/x189): kept out (the resolver, the author's "forbidden") → hidden; the
@@ -566,7 +571,7 @@ export function placedLight(v, analysis, { frameOf = null } = {}) {
     const mode = fin ? (fin.state === 'visible' ? 'visible' : 'hidden') : m0.placed.mode;
     const region = fin ? (mode === 'visible' ? fin.region || m0.placed.region || null : null) : m0.placed.region;
     const m = { ...m0, placed: { ...m0.placed, mode, region } };
-    sentences.push(linkedSentence(m, k, { pos, objP, camera: analysis.shot?.camera?.coord, subjectAt }));
+    sentences.push(linkedSentence(m, k, { pos, objP, camera: analysis.shot?.camera?.coord, subjectAt, person: target?.kind === 'person', subjectName: who }));
     if (mode === 'hidden') hidden.push({ kind: k, name: String(e?.name || '').toLowerCase().replace(/^(?:the|a|an) /, ''), entityId: m0.entityId });
   }
   return sentences.length ? { sentences, hidden } : null;

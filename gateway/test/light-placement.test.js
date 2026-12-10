@@ -367,3 +367,14 @@ test('x208: clauses split at "while"; a day shot gets its linked sentence too; h
   const h = (id, bodySize) => ({ sourceId: id, coord: { bearing: 'back-left', radius: id === 'a' ? 'near' : 'mid' }, frame: { inFrame: false }, visibility: { mode: 'hidden' }, heightVsHead: 'head-plus-near', bodySize, fixtureFamily: 'shielded-downward-emitter' });
   assert.throws(() => checkPlacementView(an, [h('a', 'sub-head'), h('b', 'multi-head')]), /would read as the same light/);
 });
+
+test('x209: a thing that is not a person gets its own side, never a cheek; a family with no evidence is a guess', () => {
+  const an = NIGHT([PL('a', 'f1', 'warm white', 'hidden')]);
+  an.scene.entities[0] = { id: 'her', name: 'the perfume bottle', kind: 'product', sceneCoord: { bearing: 'centre' } };
+  const vb = { focus: { target: 'the perfume bottle', mode: 'shallow' }, visibleEmitters: [] };
+  assert.deepEqual(placedLight(vb, an).sentences, ['A warm white pool of light falls from just above the top edge of the frame at screen left onto the screen-left side of the perfume bottle, ending just behind the perfume bottle.']);
+  const vis = NIGHT([PL('a', 'f1', 'warm white', 'visible', 'upper-left')]); vis.scene.entities[0] = an.scene.entities[0];
+  assert.doesNotMatch(placedLight(vb, vis).sentences[0], /head|cheek|brow/);
+  const guess = PORTRAIT(); guess.sources[0].family = 'translucent-envelope-emitter'; guess.sources[0].familyEvidence = null;
+  assert.equal(normalizePlacements([REC()], guess)[0].family, 'shielded-downward-emitter', 'no evidence: the director may choose');
+});

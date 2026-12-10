@@ -87,7 +87,8 @@ export function normalizePlacements(raw, portrait, { typed = '' } = {}) {
     const heightVsHead = HEIGHTS.includes(r?.heightVsHead) ? r.heightVsHead : null;
     if (!bodySize || !heightVsHead) { problems.push(`${src.id} needs bodySize and heightVsHead`); return; }
     // The family: the portrait's when it knows it (the author's words or a picture); the director's only when it does not.
-    const known = src.family && src.family !== 'unknown' && src.familyEvidence !== 'inferred';
+    // Known only with its evidence: the author's words or a picture (Codex x209 #2: a family with no evidence is a guess).
+    const known = src.family && src.family !== 'unknown' && ['author', 'reference'].includes(src.familyEvidence);
     const fam = r?.family == null || r.family === '' ? null : String(r.family);
     if (known && fam) { problems.push(`${src.id} family is ${src.family} (the portrait's): give family null`); return; }
     // A fixture the director chooses is one a crew hangs or mounts (Codex x206 #5): each has its own visible wording.

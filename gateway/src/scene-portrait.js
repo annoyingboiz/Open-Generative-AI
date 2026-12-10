@@ -201,6 +201,11 @@ function quoteNamesObject(quote, obj) {
 export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ShotMapError('portrait: not an object');
   const known = new Set((tags || []).map((t) => tagOf(`@${String(t?.tag || t).replace(/^@/, '')}`)).filter(Boolean));
+  // A box is evidence of where a thing stands in the scene only on a picture of the place (Codex x183): a lamp seen on a
+  // character, wardrobe or product picture tells nothing about the shot's room. Without any roles given, every tag counts.
+  const roleOf = new Map((tags || []).map((t) => [tagOf(`@${String(t?.tag || t).replace(/^@/, '')}`), t?.role || null]));
+  const anyRole = [...roleOf.values()].some(Boolean);
+  const onPlace = (tag, b) => Boolean(b && (!anyRole || ['place', 'background-piece'].includes(roleOf.get(tagOf(tag)) || '')));
   const tagOk = (t) => { const x = tagOf(t); return x && (!known.size || known.has(x)) ? x : null; };
   const seenLocal = new Set();
   const local = (id, what) => { const s = str(id, 40); if (!s) throw new ShotMapError(`portrait: ${what} without localId`); if (seenLocal.has(s)) throw new ShotMapError(`portrait: duplicate localId ${s}`); seenLocal.add(s); return s; };
@@ -250,7 +255,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
   for (const o of objects) {
     if (o.kind !== 'person' || o.sceneCoord?.bearing || !o.anchor?.objectId) continue;
     const a = objects.find((x) => x.id === o.anchor.objectId);
-    const evidenced = a && a.localId !== placeLocal && (a.refBox || sidedBy(a.authorQuote, a.anchor?.words));
+    const evidenced = a && a.localId !== placeLocal && (onPlace(a.refTag, a.refBox) || sidedBy(a.authorQuote, a.anchor?.words));
     // Only where she is with the thing (at, on, by, beside, near, in, against): "opposite the window" or "facing the
     // door" is somewhere else (Codex x177).
     const together = /^(?:at|on|by|beside|next to|near|in|inside|against|over|under|above|below|seated at|sitting at|standing at)$/i.test(String(o.anchor.relation || '').trim()) && !/\b(?:opposite|across|facing|behind|in front of|away from)\b/i.test(String(o.anchor.words || ''));
@@ -281,14 +286,14 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     // object. The sun and the sky keep their incoming direction (their own rules decide it).
     const fixture = objects.find((o) => o.localId === objectLocalId);
     // A thing is placed by a picture box or its own absolute side words; the place itself (architecture) never places.
-    const placedObj = (id) => { const o = objects.find((x) => x.id === id); return Boolean(o && o.localId !== placeLocal && (o.refBox || sidedBy(o.authorQuote, o.anchor?.words))); };
+    const placedObj = (id) => { const o = objects.find((x) => x.id === id); return Boolean(o && o.localId !== placeLocal && (onPlace(o.refTag, o.refBox) || sidedBy(o.authorQuote, o.anchor?.words))); };
     const nearPlaced = (a) => Boolean(a?.objectId && a.relation && placedObj(a.objectId));
-    const sided = rec.seenIn.some((v) => v.refBox) || sidedBy(rec.authorQuote, rec.anchor?.words) || nearPlaced(rec.anchor)
-      || Boolean(fixture && (fixture.refBox || sidedBy(fixture.authorQuote, fixture.anchor?.words) || nearPlaced(fixture.anchor)));
+    const sided = rec.seenIn.some((v) => onPlace(v.tag, v.refBox)) || sidedBy(rec.authorQuote, rec.anchor?.words) || nearPlaced(rec.anchor)
+      || Boolean(fixture && (onPlace(fixture.refTag, fixture.refBox) || sidedBy(fixture.authorQuote, fixture.anchor?.words) || nearPlaced(fixture.anchor)));
     rec.positionEvidence = rec.coordMode === 'incoming-direction' ? 'direction' : sided ? 'side' : 'height-only';
     if (rec.positionEvidence === 'height-only') {
       rec.sceneCoord = heightOnly(rec.sceneCoord);
-      if (fixture && fixture.kind === 'light-fixture' && !fixture.refBox && !sidedBy(fixture.authorQuote, fixture.anchor?.words)) {
+      if (fixture && fixture.kind === 'light-fixture' && !onPlace(fixture.refTag, fixture.refBox) && !sidedBy(fixture.authorQuote, fixture.anchor?.words)) {
         // Only the height the portrait gave (never the default "level"); a place only with a height or an anchor (Codex x172, x174).
         fixture.sceneCoord = fixture.elevationGiven ? { bearing: null, radius: null, elevation: fixture.elevationGiven } : null;
         if (fixture.elevationGiven || fixture.anchor?.relation) fixture.positionEvidence = 'height-only';

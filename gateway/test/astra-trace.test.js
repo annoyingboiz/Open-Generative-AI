@@ -211,3 +211,10 @@ test('Codex x181: "behind her chair" is the backdrop; a preposition is never a c
   assert.deepEqual(chk('From behind the subject a soft rim outlines her hair.', ['L1', 'L1-1']), []);
   assert.ok(chk('A cool blue lamp glows behind the sofa.', ['L1', 'L1-2']).some((h) => /does not say/.test(h)), '"behind" is not a shared word');
 });
+
+test('Codex x183: a longer backdrop after "the" is removed too ("against the dim wooden shelves")', async () => {
+  const { claimRegistry, checkWriterMap } = await import('../src/astra-trace.js');
+  const reg = claimRegistry({ lightingResults: [{ direction: 'from frame right, high above', results: ['One shoulder catches warmth against the dim wooden shelves.'] }] });
+  const t = 'Warm light from high frame right warms the dim wooden shelves.';
+  assert.ok(checkWriterMap(`Subject: x.\nStyle: ${t}`, [{ sentence: t, ids: ['L1', 'L1-1'] }], reg).hard.some((h) => /does not say/.test(h)));
+});

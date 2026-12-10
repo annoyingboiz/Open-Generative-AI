@@ -367,7 +367,8 @@ def calibrate(M2, ref_path, positives, negatives, out_path):
         return rows
     P, N = score(pos_imgs), score(neg_imgs)
     p05, n95 = float(np.percentile([r["raw"] for r in P], 5)), float(np.percentile([r["raw"] for r in N], 95))
-    cal = {"profile": PROFILE, "reference": ref_path, "P05": round(p05, 4), "N95": round(n95, 4), "ready": p05 > n95,
+    import hashlib
+    cal = {"profile": PROFILE, "reference": ref_path, "referenceSha256": hashlib.sha256(Path(ref_path).read_bytes()).hexdigest(), "P05": round(p05, 4), "N95": round(n95, 4), "ready": p05 > n95,
            "threshold": round((p05 + n95) / 2, 4) if p05 > n95 else None, "positives": P, "negatives": N, "seed": 20261210}
     Path(out_path).write_text(json.dumps(cal, indent=1))
     print(json.dumps({"P05": cal["P05"], "N95": cal["N95"], "ready": cal["ready"], "nPos": len(P), "nNeg": len(N)}))
@@ -456,6 +457,11 @@ def main():
     else:
         samples, info, assumed = frames_of(Path(a.video), a.step)
     cal = json.loads(CALIB.read_text()) if CALIB.exists() and not a.raw_only else None
+    # A calibration belongs to its own place picture (Codex x183): another place gets raw scores only.
+    if cal and a.ref_place:
+        import hashlib
+        if cal.get("referenceSha256") != hashlib.sha256(Path(a.ref_place).read_bytes()).hexdigest():
+            cal = None
     ref = ref_ig = None
     if a.ref_place:
         from PIL import Image
@@ -490,7 +496,8 @@ def main():
         "strayLightAreaPpm": summary([r["strayLightAreaPpm"] for r in frames]),
         "strayLights": {"persistentTracks": len(pers), "allowed": len(allowed), "unexpected": len(pers) - len(allowed), "allowedSelectionAmbiguous": ambiguous,
                         "tracks": [{"c": [round(x, 3) for x in t["c"]], "frames": len(t["frames"]), "meanArea": round(t["meanArea"], 1), "allowed": t in allowed} for t in order]},
-        "gates": {"placeLikeness": "median >= 0.5", "strayLightAreaPpm": "p95 (threshold set after the controls)"},
+        "gates": {"placeLikeness": "median >= 0.5 (only with a calibration of this place picture)",
+                  "strayLightAreaPpm": "diagnostic: with a count only, the allowed lamps are the most persistent and largest tracks, not the named fixture (Codex x183); not a gate until allowed lamps are given by position"},
         "calibration": cal,
     }
     code = Path(__file__).resolve()

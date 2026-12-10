@@ -403,3 +403,14 @@ test('Codex x174: a person with no side stands where the placed thing they are a
     assert.equal(norm(r2).objects.find((o) => o.kind === 'person').sceneCoord.bearing, null);
   }
 });
+
+test('Codex x183: a box on a picture that is not of the place is no evidence of where a source stands', () => {
+  const raw = PORTRAIT();
+  const src = raw.sources.find((x) => (x.seenIn || []).length);
+  const tag = src.seenIn[0].tag;
+  const place = normalizePortrait(raw, { typed: TYPED, tags: [{ tag: 'image1', role: 'character' }, { tag: tag.replace('@', ''), role: 'place' }] });
+  assert.equal(place.sources.find((x) => x.localId === src.localId).positionEvidence, 'side');
+  const other = normalizePortrait(PORTRAIT(), { typed: TYPED, tags: [{ tag: 'image1', role: 'character' }, { tag: tag.replace('@', ''), role: 'product' }] });
+  const o = other.sources.find((x) => x.localId === src.localId);
+  assert.notEqual(o.positionEvidence, 'side');
+});

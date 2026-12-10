@@ -392,7 +392,7 @@ export function checkWriterMap(prompt, map, registry) {
       // Only the plain backdrop words: "against / behind / beyond / past the X" (never "across her cheek").
       // The backdrop phrase is the preposition with a pronoun ("behind her"), or with a short noun phrase that ends the
       // clause ("against the dim shelves."), never the rest of the sentence (Codex x180: "behind her form warm bokeh").
-      const target = new Set([...stems(String(r.text).replace(/\b(?:against|behind|beyond|past)\s+(?:(?:(?:the|a|an|his|her|their|its|my|your|our)\s+)?(?:[\w'-]+\s+)?[\w'-]+(?=\s*(?:[,;.]|$))|(?:her|him|them|it|me|us|you)(?=\s*(?:[,;.]|$)|\s+(?:and|while|as|but)\b))/gi, ' '), { content: true })]);
+      const target = new Set([...stems(String(r.text).replace(/\b(?:against|behind|beyond|past)\s+(?:(?:the|a|an|this|that|these|those)\s+(?:[\w'-]+\s+){0,3}[\w'-]+(?=\s*(?:[,;.]|$))|(?:his|her|their|its|my|your|our)\s+(?:[\w'-]+\s+)?[\w'-]+(?=\s*(?:[,;.]|$))|(?:her|him|them|it|me|us|you)(?=\s*(?:[,;.]|$)|\s+(?:and|while|as|but)\b))/gi, ' '), { content: true })]);
       const sharedTarget = [...target].filter((w) => b.has(w)).length;
       const withLight = Boolean(parent && m.ids.includes(parent) && DIR.test(sent) && sharedTarget >= 1);
       ok = (!a.size && !isResult) || ((shared >= need || withLight) && (!isResult || !content.size || (sharedContent >= 1 && (!target.size || sharedTarget >= 1)))) || (/^L\d+$/.test(id) && DIR.test(sent) && /\b(?:light|lit|glow|sun|daylight|lamp|candle|neon|illuminat)\w*/i.test(sent));

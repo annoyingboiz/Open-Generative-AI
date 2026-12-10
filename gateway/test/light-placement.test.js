@@ -267,3 +267,8 @@ test('x198: a lamp placed at the centre has a known distance; the rule leads the
   assert.ok(distanceToSubject(g.sources[0], { bearing: 'centre' }, c), 'its overhead distance is computable');
   try { normalizePlacements([], PORTRAIT()); } catch (e) { assert.match(e.message.slice(0, 160), /every source marked needsPlacement true, and for no other source/); }
 });
+
+test('x199: the director is told what "centre" means when the subject has a place of its own', async () => {
+  const { directorPrompt } = await import('../src/crew-prompts.js');
+  assert.match(directorPrompt({ modelName: 'm', placement: true }), /"centre" is the centre of that basis, not the subject when the subject has a place of its own/);
+});

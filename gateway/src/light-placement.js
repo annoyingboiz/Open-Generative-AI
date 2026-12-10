@@ -14,7 +14,8 @@ const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 // The sources that need the director's place: on (not uncertain, Codex x188), placed by nothing but their height, not a
 // sun or sky direction.
 export function needsPlacement(portrait) {
-  return (portrait?.sources || []).filter((s) => s.positionEvidence === 'height-only' && s.coordMode !== 'incoming-direction' && s.state === 'on' && !s.excludedByAuthor);
+  // Only a thing in the place (a fixture object) is placed: the sun, the sky or the moon have no object (Codex x195).
+  return (portrait?.sources || []).filter((s) => s.objectId && s.positionEvidence === 'height-only' && s.coordMode !== 'incoming-direction' && s.state === 'on' && !s.excludedByAuthor);
 }
 
 // Normalises the director's raw lightPlacements against the portrait. Throws ShotMapError (the director is asked once

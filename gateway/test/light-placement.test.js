@@ -237,3 +237,8 @@ test('x194: with a placement the camera target is the framed subject for every r
   applyPlacements(b, normalizePlacements([REC()], PORTRAIT()));
   assert.equal(b.shot.entities[0].depthLayer, 'focus');
 });
+
+test('x195: a source with no object (the sun, the sky) is never placed as a local fixture', () => {
+  const p = PORTRAIT(); p.sources.push({ id: 'sun2', kind: 'sun', coordMode: 'position', positionEvidence: 'height-only', sceneCoord: { elevation: 'sky' }, state: 'on' });
+  assert.deepEqual(needsPlacement(p).map((s) => s.id), ['lamp']);
+});

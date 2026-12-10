@@ -67,7 +67,8 @@ export function applyPlacements(an, placements) {
       const sh = (an.shot.entities || []).find((x) => x.entityId === pl.objectId);
       // The author's word wins: a forbidden fixture stays out, a required one is in (Codex x188 #4, x189).
       // Its depth in the shot follows the chosen place (Codex x191): in front of the subject or how far beyond it.
-      const layer = depthLayerOf(c, an.shot?.camera?.coord);
+      const subjAt = an.scene.entities.find((e) => e.id === an.shot?.camera?.lookAtEntityId)?.sceneCoord || null;
+      const layer = depthLayerOf(c, an.shot?.camera?.coord, subjAt);
       if (sh && layer) { sh.depthLayer = layer; delete sh.depthRangeM; }
       if (sh && sh.presence === 'required') sh.frameState = 'visible';
       else if (sh && sh.presence !== 'forbidden') {
@@ -83,13 +84,17 @@ export function applyPlacements(an, placements) {
 
 // The depth layer of a placed thing seen from a placed camera (subject at the centre): nearer than the subject →
 // foreground; beyond it → near / middle / far by how far beyond. Unknown camera → null (the record stays as it was).
-export function depthLayerOf(coord, camCoord) {
-  if (!coord?.bearing || !camCoord?.bearing || camCoord.bearing === 'centre' || (coord.bearing !== 'centre' && !coord.radius)) return null;
+export function depthLayerOf(coord, camCoord, subject = null) {
+  const placed = (q) => Boolean(q?.bearing && (q.bearing === 'centre' || q.radius));
+  // A camera or a place without its distance is not a place (Codex x192): the record stays as it was.
+  if (!placed(coord) || !placed(camCoord) || camCoord.bearing === 'centre' || (subject?.bearing && !placed(subject))) return null;
   const c = scenePos(camCoord);
   const p = scenePos(coord);
-  const len = Math.hypot(-c[0], -c[1]);
+  const sp = subject?.bearing ? scenePos(subject) : [0, 0];
+  const v = [sp[0] - c[0], sp[1] - c[1]];
+  const len = Math.hypot(...v);
   if (len < 1e-6) return null;
-  const along = ((p[0] - c[0]) * -c[0] + (p[1] - c[1]) * -c[1]) / len - len; // beyond the subject along the view, m
+  const along = ((p[0] - c[0]) * v[0] + (p[1] - c[1]) * v[1]) / len - len; // beyond the subject along the view, m
   if (along < -0.3) return 'foreground';
   return along < 1.5 ? 'near' : along < 5 ? 'middle' : 'far';
 }
@@ -99,6 +104,7 @@ export function depthLayerOf(coord, camCoord) {
 export function checkPlacementView(an, placements) {
   const cam = an.shot?.camera?.coord;
   const subj = an.scene.entities.find((e) => e.id === an.shot?.camera?.lookAtEntityId)?.sceneCoord || null;
+  if (!cam?.radius) return; // a camera without its distance is not placed (Codex x192)
   const bad = (placements || []).filter((pl) => pl.frame.inFrame && inView(pl.coord, cam, subj, 90, 0) === false);
   if (bad.length) throw new ShotMapError(`lightPlacements: ${bad.map((pl) => pl.sourceId).join(', ')} is marked in the frame but stands beside or behind the camera — place it in front of the camera or keep it outside the frame`);
 }

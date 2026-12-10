@@ -210,3 +210,13 @@ test('x191: an in-frame wish beside or behind the camera is refused; the depth l
   applyPlacements(a2, normalizePlacements([REC({ coord: { bearing: 'axis-forward', radius: 'far' } })], PORTRAIT()));
   assert.equal(a2.shot.entities[0].depthLayer, 'far'); assert.equal(a2.shot.entities[0].depthRangeM, undefined);
 });
+
+test('x192: depth is measured from the framed subject; a camera without its distance leaves the record', () => {
+  const cam = { bearing: 'axis-back', radius: 'mid' };
+  assert.equal(depthLayerOf({ bearing: 'centre' }, cam, { bearing: 'axis-forward', radius: 'far' }), 'foreground', 'between the camera and a subject placed away from the centre');
+  assert.equal(depthLayerOf({ bearing: 'axis-forward', radius: 'far' }, { bearing: 'axis-back', radius: null }), null);
+  const a = { scene: { emitters: [{ id: 'lamp', entityId: 'fixture', sceneCoord: {} }], entities: [{ id: 'fixture', sceneCoord: {} }, { id: 'her', sceneCoord: { bearing: 'centre' } }] }, shot: { camera: { coord: { bearing: 'axis-back', radius: null }, lookAtEntityId: 'her' }, entities: [{ entityId: 'fixture', depthLayer: 'foreground', depthRangeM: [0.2, 0.5] }] } };
+  applyPlacements(a, normalizePlacements([REC({ coord: { bearing: 'axis-forward', radius: 'far' } })], PORTRAIT()));
+  assert.equal(a.shot.entities[0].depthLayer, 'foreground'); assert.deepEqual(a.shot.entities[0].depthRangeM, [0.2, 0.5]);
+  assert.doesNotThrow(() => checkPlacementView(a, [{ sourceId: 'lamp', coord: { bearing: 'axis-back', radius: 'far' }, frame: { inFrame: true, region: 'upper-left' } }]), 'unknown camera distance: no refusal');
+});

@@ -420,7 +420,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         if (uncovered.length) throw new ShotMapError(`authorFacts leave out the author's words: ${uncovered.slice(0, 3).map((sn) => JSON.stringify(clean(sn.text, 70))).join(', ')} — every sentence of the user's text needs a fact`);
         // A source nobody placed gets the director's place and frame decision (Denis 10.12, Codex x187): one decision for
         // its light's direction and its visibility; refused and asked again when a needed record is missing.
-        const pls = normalizePlacements(j?.lightPlacements ?? j?.director?.lightPlacements, portrait);
+        const pls = normalizePlacements(j?.lightPlacements ?? j?.director?.lightPlacements, portrait, { typed });
         applyPlacements(an, pls);
         checkPlacementView(an, pls);
         placements = pls;

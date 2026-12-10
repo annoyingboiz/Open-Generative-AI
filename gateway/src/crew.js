@@ -3,7 +3,7 @@
 //   → C1 DP+gaffer, C2 design, C3 atmosphere, C4 colour (in parallel, one shared brief) → this file merges them
 //   under author > continuity > observation > department → resolveShot (shot-map.js) → writer → validator.
 // Nothing here reaches the video model directly: the writer view does, and the validator checks the prompt.
-import { pathsOf, pressureOf, accumulate } from './astra-light.js';
+import { pathsOf, pressureOf, accumulate, ATLAS } from './astra-light.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -371,7 +371,7 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   // Lit things behind the focus (night exterior: its lights dissolve only when there are lights behind; Codex x120).
   const F = map.debug?.F || 0;
   const lightsBehind = (map.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
-  const states = new Map((map.debug?.items || []).map((x) => [x.id, { state: x.state, region: x.region || null }]));
+  const states = new Map((map.debug?.items || []).map((x) => [x.id, { state: x.state, region: x.region || null, behind: Boolean(x.z?.[0] > F) }]));
   const lk = lightPlan(v, analysis, { lightsBehind, frameOf: (id) => states.get(id) || null, authorText: (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
   if (lk) {
     v.lightPlan = lk;
@@ -388,7 +388,32 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
       v.lightingResults = (v.lightingResults || []).map((l) => (l.from && hidden.has(l.from) ? (({ from, ...rest }) => rest)(l) : l));
       map.check.emitterNames = v.visibleEmitters.map((e) => e.name);
     }
-    map.check.lightPlan = [lk.background, ...(lk.guard ? [lk.guard] : []), lk.grade];
+    // The director's placed sources are said by their linked sentences only (Denis 10.12): not again as a visible
+    // emitter; a hidden one is never named — the author's light words say "the light from beyond the frame" instead,
+    // and no written word may name a fixture (checked in validateCrew).
+    const placedNames = new Set(analysis.scene.emitters.filter((m) => m.placementId).map((m) => analysis.scene.entities.find((e) => e.id === m.entityId)?.name).filter(Boolean));
+    if (placedNames.size) {
+      v.visibleEmitters = (v.visibleEmitters || []).filter((e) => !placedNames.has(e.name));
+      map.check.emitterNames = (v.visibleEmitters || []).map((e) => e.name);
+    }
+    if (lk.hidden?.length) {
+      const phrases = [...new Set(lk.hidden.flatMap((h) => [h.name, h.kind]).filter((x) => x && x.length > 2))].sort((a, b) => b.length - a.length);
+      const re = new RegExp(`\\b(?:the|a|an|this|that|its)?\\s*(?:${phrases.map(esc).join('|')})s?\\b`, 'gi');
+      const swap = (t) => String(t).replace(re, (m0) => (/^[A-Z]/.test(m0) ? 'The single light from beyond the frame' : 'the single light from beyond the frame'));
+      v.authorLight = (v.authorLight || []).map(swap);
+      v.sceneFacts = (v.sceneFacts || []).map(swap);
+      if (v.style?.facts) v.style.facts = v.style.facts.map(swap);
+      const bad = (t) => HIDDEN_FIXTURE_WORDS.some((w) => hasWord(String(t), w)) || phrases.some((ph) => hasWord(String(t), ph));
+      for (const f of map.check.facts.concat(map.check.allFacts || [])) { f.terms = (f.terms || []).filter((t) => !bad(t)); f.own = (f.own || []).filter((t) => !bad(t)); }
+      map.check.hiddenWords = [...new Set([...HIDDEN_FIXTURE_WORDS, ...phrases])];
+    }
+    // Night: the focus sentence and the layers lose "round bokeh" — it asks for points of light behind her (bridge
+    // test 10.12: no points without it).
+    const nob = (t) => String(t).replace(/soft shapes of their own colours with round bokeh/g, 'soft shapes of their own colours').replace(/soft shapes with round bokeh/g, 'soft tonal shapes');
+    if (v.focus?.sentence) v.focus.sentence = nob(v.focus.sentence);
+    if (map.check.focusSentence) map.check.focusSentence = nob(map.check.focusSentence);
+    v.layers = (v.layers || []).map((l) => (l.looks ? { ...l, looks: nob(l.looks) } : l));
+    map.check.lightPlan = [...(lk.linked || []), lk.background, ...(lk.guard ? [lk.guard] : []), lk.grade];
   }
   v.intent = { notice: director.intent.notice || null };
   // Checks: fact terms without the crew word; atmosphere and palette present; negatives and claims.
@@ -442,7 +467,6 @@ export function placeAsWash(v, check, analysis) {
   if (changed && check?.layerNames) check.layerNames = [...check.layerNames.filter((n) => n !== name), ...keep.filter((n) => !check.layerNames.includes(n))];
   return changed;
 }
-const FRAME_WORDS = { 'upper-left': 'at the upper left', 'upper-centre': 'at the top centre', 'upper-right': 'at the upper right', left: 'at the left', right: 'at the right', edge: 'near the edge' };
 // The light's colour family from the source's own colour words.
 export function toneOf(colour) {
   const c = String(colour || '').toLowerCase();
@@ -452,13 +476,58 @@ export function toneOf(colour) {
   const named = c.match(/\b(red|green|magenta|pink|purple|violet|white|neutral)\b/);
   return named ? named[1] : null;
 }
+// The linked light sentence of a source the director placed (Denis 10.12, Codex x204/x205): its place, look and light on
+// the face in one sentence, so the drawn fixture and the light agree. Hidden: never named — only its light, from a
+// place beyond the frame edge. Visible: what it is, where it hangs in the frame, how big it looks against the head, and
+// its light on the face. The side is the screen side the light comes from (the cheek it reaches is on that side).
+const BODY_WORDS = (p) => ({ 'sub-head': `smaller than half ${p} head`, 'head-scale': `about the size of ${p} head`, 'multi-head': `wider than ${p} head`, extended: 'long, spanning a broad part of the frame' });
+const HEIGHT_WORDS = (p, o) => ({ 'below-head': `below the level of ${p} head`, 'head-level': `level with ${p} head`, 'head-plus-near': `just above ${p} head`, 'head-plus-mid': `about a head-height above ${o}`, 'head-plus-far': `several head-heights above ${o}` });
+const VIS_PLACE = { 'upper-left': 'in the upper left of the frame', 'upper-centre': 'at the top centre of the frame', 'upper-right': 'in the upper right of the frame', left: 'at the left of the frame', right: 'at the right of the frame', edge: 'near the edge of the frame' };
+const FIXTURE_WORDS = {
+  'shielded-downward-emitter': { body: 'lamp with an opaque shade that opens downward', verb: 'hangs', part: 'open underside', adj: 'contained ' },
+  'recessed-cutoff-emitter': { body: 'small ceiling spotlight', verb: 'is set', part: 'opening', adj: 'narrow ' },
+  'compact-bare-emitter': { body: 'bare bulb', verb: 'hangs', part: null, adj: '' },
+  'translucent-envelope-emitter': { body: 'lamp in a glowing translucent shade', verb: 'hangs', part: null, adj: 'soft ' },
+  'wall-mounted-apertured-emitter': { body: 'wall light', verb: 'is mounted', part: 'opening', adj: 'contained ' },
+};
+export const HIDDEN_FIXTURE_WORDS = ['lamp', 'lamps', 'pendant', 'pendants', 'fixture', 'fixtures', 'shade', 'shades', 'lampshade', 'bulb', 'bulbs', 'chandelier', 'sconce', 'lantern', 'spotlight', 'downlight'];
+export function sideOf(sourceCoord, camera, subjectAt) {
+  const r = frameDirection(sourceCoord, camera, { subject: subjectAt }).rel;
+  if (r == null || Math.abs(r) < 22.5 || Math.abs(r) > 157.5) return null;
+  return r > 0 ? 'right' : 'left';
+}
+function linkedSentence(m, k, { pos, objP, camera, subjectAt }) {
+  const fam = ATLAS.families[m.placed.family || m.family] ? (m.placed.family || m.family) : 'unknown';
+  const F = ATLAS.families[fam];
+  const side = sideOf(m.sceneCoord, camera, subjectAt);
+  const colour = String(m.colour || '').trim().toLowerCase();
+  const cW = colour ? `${colour} ` : '';
+  const cheek = `${pos} ${side ? `screen-${side} ` : ''}brow and cheek`;
+  const stop = ['none', 'weak'].includes(F.rearSpill) ? `, ending just behind ${objP}` : F.rearSpill === 'present' ? `, fading quickly into the dark around ${objP}` : '';
+  const pool = ['contained', 'narrow'].includes(F.spread);
+  const cap = (t) => t[0].toUpperCase() + t.slice(1);
+  if (m.placed.mode === 'hidden') {
+    const at = side ? ` at screen ${side}` : '';
+    const from = {
+      'below-head': side ? `just beyond the screen-${side} edge of the frame, below head level` : 'just below the bottom edge of the frame',
+      'head-level': side ? `just beyond the screen-${side} edge of the frame, at head level` : 'just beyond the edge of the frame, at head level',
+      'head-plus-near': `just above the top edge of the frame${at}`,
+      'head-plus-mid': `above the top edge of the frame${at}`,
+      'head-plus-far': `high above the top edge of the frame${at}`,
+    }[m.placed.heightVsHead];
+    const lead = pool ? `A ${cW}pool of light` : cap(`${cW}light`);
+    return `${lead} falls from ${from} onto ${cheek}${stop}.`;
+  }
+  const w = FIXTURE_WORDS[fam] || { body: k, verb: 'hangs', part: null, adj: '' };
+  const points = w.part ? `its ${w.part} points toward ${objP}, and ` : '';
+  return `The single ${w.body} ${w.verb} ${HEIGHT_WORDS(pos, objP)[m.placed.heightVsHead]}, fully visible ${VIS_PLACE[m.placed.region] || 'in the frame'}, and looks ${BODY_WORDS(pos)[m.placed.bodySize]}; ${points}its ${w.adj}${cW}${pool ? 'pool of light' : 'light'} falls on ${cheek}${stop}.`;
+}
 export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, frameOf = null } = {}) {
   const env = analysis.scene.environment;
   if (v.focus?.mode === 'deep') return null;
   if (/\b(?:high[- ]key|bright(?:ly)? lit|brightly|airy|evenly lit|well[- ]lit|soft fill|fill light|flat light)\b/i.test(authorText)) return null;
   const placeRaw = String(env.placeType || '').trim().replace(/^(?:the|a|an) /i, '');
   if (!placeRaw) return null;
-  const place = singular(placeRaw.toLowerCase()) === placeRaw.toLowerCase() ? placeRaw : placeRaw.replace(/s$/i, '');
   const target = analysis.scene.entities.find((e) => e.name === v.focus?.target);
   if (!target || target.kind !== 'person') return null;
   const who = target.name;
@@ -469,10 +538,9 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
   const outside = env.insideOutside === 'exterior';
   if (night) {
     if (!inside && !outside) return null;
-    // The place's lit sources: distinct things, by a controlled kind; "own" only when the thing comes from the place.
+    // The place's lit sources: distinct things, by a controlled kind.
     const byKind = new Map();
     const lit = [];
-    let own = true;
     for (const m of analysis.scene.emitters) {
       if (m.state !== 'on' || !m.entityId) continue;
       const e = analysis.scene.entities.find((x) => x.id === m.entityId);
@@ -482,69 +550,68 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
       // Only a source the author named or the place picture shows (never one Astra supposed).
       const OK = ['user-text', 'reference-observation', 'reference-role', 'task-lock'];
       if (!OK.includes(m.source) && !OK.includes(e.source) && !e.refTag) continue;
-      if (!(e.refTag || (e.referenceTags || []).length || e.source === 'reference-observation')) own = false;
       const set = byKind.get(k) || new Set(); set.add(e.id); byKind.set(k, set);
-      lit.push(m);
+      lit.push({ m, k });
     }
+    // D14 (Denis 10.12): no place or scene word of ours in these sentences — "everything behind her", "the frame".
+    const objP = pos === 'her' ? 'her' : pos === 'his' ? 'him' : 'the subject';
     if (!byKind.size) {
-      // No lit thing: an interior has no tested wording without the guard (Codex x118); a street keeps its night.
+      // No lit thing: an interior has no tested wording without a source (Codex x118); an exterior keeps its dark.
       if (inside) return null;
       return {
         scheme: 'night-exterior', replacesLayer: true,
-        background: `Behind ${who} the ${place} falls darker than ${pos} face and fades into the night.`,
-        grade: 'Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and the brightest parts roll off softly.',
+        background: `Everything behind ${who} stays much darker than ${pos} face and fades into the dark.`,
+        grade: 'Deep blacks anchor the frame; only the shadow-side eye and hair edge keep faint detail, the frame edges fall toward black, and the brightest illuminated areas roll off softly.',
       };
     }
-    const kinds = [...byKind].map(([k, ids]) => [k, ids.size]).slice(0, 2);
-    const list = kinds.map(([k, n]) => (n === 1 ? k : `${NUM[n] || n} ${plural(k, n)}`));
+    // Every visible source still written (in front of or at the focus) must be one the plan knows.
+    if ((v.visibleEmitters || []).some((e) => e.where !== 'behind the focus' && !lit.some(({ k }) => e.name.toLowerCase().includes(k.split(' ').pop())))) return null;
+    // A source the director placed (Denis 10.12) is said in ONE linked sentence: hidden — never named, only its light from
+    // its place beyond the frame; visible — where it hangs, how it looks, and its light on the face tied to it.
+    // The mode follows what the shot map finally shows (Codex x188/x189): a wish the resolver or the author's "forbidden"
+    // kept out is hidden; an author's "required" is visible (with its resolved region, or none).
+    const placed = lit.filter(({ m }) => m.placementId && m.placed).map(({ m, k }) => {
+      const fin = frameOf ? frameOf(m.entityId) : null;
+      const mode = fin ? (fin.state === 'visible' ? 'visible' : 'hidden') : m.placed.mode;
+      const region = fin ? (mode === 'visible' ? fin.region || m.placed.region || null : null) : m.placed.region;
+      return { m: { ...m, placed: { ...m.placed, mode, region } }, k };
+    });
+    const shown = lit.filter(({ m }) => !m.placementId);
+    const subjectAt = analysis.scene.entities.find((e) => e.id === analysis.shot?.camera?.lookAtEntityId)?.sceneCoord || null;
+    const linked = placed.map(({ m, k }) => linkedSentence(m, k, { pos, objP, camera: analysis.shot?.camera?.coord, subjectAt, frameOf }));
+    const hidden = placed.filter(({ m }) => m.placed.mode === 'hidden').map(({ m, k }) => {
+      const e = analysis.scene.entities.find((x) => x.id === m.entityId);
+      return { kind: k, name: String(e?.name || '').toLowerCase().replace(/^(?:the|a|an) /, '') };
+    });
+    // The colour comes from the sources (Denis 10.12: a cold light must never be called warm); one source of unknown
+    // colour makes the set colourless (Codex x188 #6).
+    const kindsOf = (arr) => { const mp = new Map(); for (const { m, k } of arr) { const st = mp.get(k) || new Set(); st.add(m.entityId); mp.set(k, st); } return [...mp].map(([kk, ids]) => [kk, ids.size]).slice(0, 2); };
+    const kinds = kindsOf(shown);
+    const many = kinds.length > 1 || (kinds[0] && kinds[0][1] > 1);
+    const list = kinds.map(([kk, n]) => (n === 1 ? kk : `${NUM[n] || n} ${plural(kk, n)}`));
     const lights = list.length > 1 ? `${list[0]} and ${list[1]}` : list[0];
-    const many = kinds.length > 1 || kinds[0][1] > 1;
-    const named = kinds.map(([k, n]) => plural(k, n)).join(' and ');
-    // Every visible source still written (in front of or at the focus) must be one the guard allows.
-    if ((v.visibleEmitters || []).some((e) => e.where !== 'behind the focus' && !kinds.some(([k]) => e.name.toLowerCase().includes(k.split(' ').pop())))) return null;
-    // A light from outside the frame (the author's "soft light as if from a window") stays allowed: the guard is about
-    // what glows inside the frame (Denis 8.12).
-    // The colour comes from the sources (Denis 10.12: a cold light must never be called warm): warm-ish -> "warm" (the
-    // 12.59 wording), cool-ish -> "cool", another named colour -> that word, unknown -> no colour word.
-    // A source with no known colour makes the whole set colourless: a known tone is never lent to it (Codex x188 #6).
-    const toneList = lit.map((m) => toneOf(m.colour));
+    const named = kinds.map(([kk, n]) => plural(kk, n)).join(' and ');
+    const toneList = shown.map(({ m }) => toneOf(m.colour));
     const tones = toneList.some((t) => !t) ? [] : [...new Set(toneList)];
     const tone = tones.length === 1 ? tones[0] : null;
-    const toneW = tone ? `${tone} ` : '';
     const pair = tones.length === 2 ? `${tones[0]} and ${tones[1]}` : null;
     const colourW = pair ? `${pair} colours` : tone ? `${tone} colour` : many ? 'own colours' : 'own colour';
-    // One source: its count is said ("single"); when the director placed it, its frame decision too (Denis 10.12, Codex
-    // x187): fully inside the frame at the chosen place, or outside it. Several sources keep the 12.59 wording.
-    const one = !many && lit.length === 1 ? lit[0] : null;
-    // The words follow what the shot map finally shows (Codex x188 #4): a fixture the resolver kept out of the frame
-    // (behind the camera, forbidden by the author) is said to stay outside, whatever the director wished; a required
-    // one is inside. With no resolved state (the preview) the director's decision is used.
-    const fin = one?.placementId && frameOf ? frameOf(one.entityId) : null;
-    const seen = fin ? fin.state === 'visible' : one?.frame?.inFrame;
-    const region = fin ? fin.region : one?.frame?.region || null;
-    const where = one?.placementId ? (seen ? FRAME_WORDS[region] || null : 'outside') : null;
-    // Several placed sources that the shot keeps out of the frame are said to stay out (Codex x191); a mix keeps 12.59.
-    const allOut = !one && frameOf && lit.length > 0 && lit.every((m) => m.placementId && frameOf(m.entityId)?.state === 'offFrame');
-    const guard = allOut
-      ? `The ${place}'s ${own ? 'own ' : ''}${lights} stay outside the frame; no light source is visible in the frame.`
-      : one
-      ? (where === 'outside'
-        ? `The ${place}'s ${own ? 'own ' : ''}single ${lights} stays outside the frame; no light source is visible in the frame.`
-        : `Only the ${place}'s ${own ? 'own ' : ''}single ${lights}${where ? `, fully inside the frame ${where},` : ''} may glow in the frame; no other light source is visible in the frame.`)
-      : `Only the ${place}'s ${own ? 'own ' : ''}${lights} may glow in the frame; no other light source is visible in the frame.`;
-    const tail = where === 'outside' || allOut ? 'the brightest parts roll off softly' : `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} ${colourW} through a soft highlight roll-off`;
-    if (inside) return {
-      scheme: 'night-interior', replacesLayer: true,
-      background: `Behind ${who} the ${place} falls darker than ${pos} face: its light fades from ${pair ? `faint ${pair} patches` : `a faint ${toneW}patch`} behind ${pos} shoulder into near-black edges.`,
-      guard,
-      grade: `Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail, the corners fall toward black, and ${tail}.`,
+    const one = shown.length === 1 && !many;
+    // Shown sources (the author's or a picture's) keep their count; the director's are covered by their own sentence.
+    const guard = shown.length ? `Only the ${one ? 'single ' : ''}${lights} may glow in the frame; no other light source is visible in the frame.` : null;
+    // Nothing glows behind her unless a source the plan keeps may glow (the author's or a picture's lamps, a visible one
+    // standing behind her).
+    const behind = shown.length > 0 || (v.visibleEmitters || []).some((e) => e.where === 'behind the focus') || placed.some(({ m }) => m.placed.mode === 'visible' && frameOf?.(m.entityId)?.behind);
+    const tail = shown.length ? `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} ${colourW} through a soft highlight roll-off` : 'the brightest illuminated areas roll off softly';
+    const base = {
+      replacesLayer: true,
+      ...(linked.length ? { linked } : {}),
+      ...(hidden.length ? { hidden } : {}),
+      ...(guard ? { guard } : {}),
+      grade: `Deep blacks anchor the frame; only the shadow-side eye and hair edge keep faint detail, the frame edges fall toward black, and ${tail}.`,
     };
-    return {
-      scheme: 'night-exterior', replacesLayer: true,
-      background: lightsBehind ? `Behind ${who} the ${place} falls darker than ${pos} face: its lights dissolve into soft glowing shapes in the dark.` : `Behind ${who} the ${place} falls darker than ${pos} face and fades into the night.`,
-      guard,
-      grade: `Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and ${where === 'outside' || allOut ? 'the brightest parts roll off softly' : `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} colour through a soft highlight roll-off`}.`,
-    };
+    if (inside) return { scheme: 'night-interior', ...base, background: `Everything behind ${who} stays much darker than ${pos} face and falls toward near-black at the frame edges.${behind ? '' : ` Nothing behind ${objP} glows.`}` };
+    return { scheme: 'night-exterior', ...base, background: lightsBehind ? `Everything behind ${who} stays much darker than ${pos} face; its lights dissolve into soft glowing shapes in the dark.` : `Everything behind ${who} stays much darker than ${pos} face and fades into the dark.` };
   }
   // Day: no plan (12.61: "the café sits a little darker than her face" did nothing, and a white wall brighter than the
   // face by day is normal — Denis 8.12). The night schemes stay.
@@ -579,6 +646,10 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
   // then refused.
   // Byte for byte (Codex x158): case, quotes and spacing count.
   for (const t of map.check.lightPlan || []) if (!text.includes(t)) { hard.push('a light-plan sentence is not written word for word'); break; }
+  // A hidden source is never named (Denis 10.12): no fixture word anywhere outside the author's dialogue.
+  for (const w of map.check.hiddenWords || []) if (hasWord(prose, w)) { hard.push(`a hidden light source is named ("${w}"): say only its light from beyond the frame`); break; }
+  // With a linked light the cheek is named by its screen side only: "her left cheek" is the screen's right (Codex x202).
+  if ((map.check.lightPlan || []).some((t) => /screen-(?:left|right) brow and cheek|onto (?:her|his|the subject's) brow and cheek/.test(t)) && /\b(?:her|his|their)\s+(?:left|right)\s+(?:cheek|cheekbone|brow|temple|jaw|eye|side)\b/i.test(prose)) hard.push('a cheek or brow is named by the person\'s own left or right: use the screen side');
   // Stage B step 7: no sentence of the prompt may lift the protected background (brighter, more visible, more readable).
   if (map.check.protectedBackground) {
     // Only the exact bytes of the protected sentences and the focus sentence are skipped (Codex x160: a clause glued to
@@ -600,7 +671,7 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
 }
 // Which of the shot map's own problems are hard (spec §1.1): the author's facts and tags, out-of-frame names,
 // equipment, numbers; the rest (length, counts) are soft.
-export const isHardProblem = (p) => /writer gave no sentence map|writer's map|lifts the protected background|^place tag|no light result is written|key light result is missing|light-plan sentence|as in the picture|equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
+export const isHardProblem = (p) => /writer gave no sentence map|writer's map|lifts the protected background|^place tag|no light result is written|key light result is missing|light-plan sentence|hidden light source is named|person's own left or right|as in the picture|equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
 
 // The author's facts come from the director pass: a fact whose "original" words are not in what the author typed
 // (or a picture tag's label) is not the author's — a picture's text cannot make itself an author fact.

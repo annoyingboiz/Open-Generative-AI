@@ -696,6 +696,11 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     retainedContributions.push({ id: c.id, kind: c.kind, emitterId: c.emitterId || null, motivationEmitterId: c.motivationEmitterId || null });
     // The key is a light that gives light (a deeper shadow labelled "key" is not the key light — 9.12 dry run).
     if (c.role === 'key' && !['subtractive', 'specular'].includes(c.kind)) keyResults.push(results);
+    // A source the director placed has its own linked sentence (where it is, its light on the face): its results are
+    // written without a direction of their own and never name it (Denis 10.12; "from the front, frame left" read as a
+    // frontal wash, Codex x201).
+    const placedSrc = c.src?.placementId || (c.emitterId && A.scene.emitters.find((m) => m.id === c.emitterId)?.placementId);
+    if (placedSrc) { lightingResults.push({ hardness: c.hardness || c.src?.hardness || null, colour: c.colour || c.src?.colour || null, linked: true, results }); continue; }
     lightingResults.push({ direction: c.frameDirection, hardness: c.hardness || c.src?.hardness || null, colour: c.colour || c.src?.colour || null, ...(x?.state === 'visible' && !quiet(x) ? { from: x.e.name } : {}), results });
   }
   const factsFor = (blocks) => A.facts.filter((x) => blocks.includes(x.block)).map((x) => (x.verbatim ? x.original : x.normalized || x.original));

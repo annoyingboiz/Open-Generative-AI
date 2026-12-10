@@ -6,9 +6,29 @@
 // light's direction on the face, the light book's paths, the fixture's visibility in the frame and the night template.
 // The portrait itself stays unchanged (its fingerprint too); the shot's analysis and a geometry copy of the portrait
 // carry the chosen place.
-import { ShotMapError, BEARINGS, RADII, scenePos, inView, framedIdOf } from './shot-map.js';
+import { ShotMapError, BEARINGS, RADII, scenePos, inView, framedIdOf, frameDirection } from './shot-map.js';
+import { FAMILIES } from './astra-light.js';
 
 export const FRAME_REGIONS = ['upper-left', 'upper-centre', 'upper-right', 'left', 'right', 'edge'];
+// How the fixture looks against the framed head and how high it hangs (Denis 10.12, Codex x204/x205): classes of the
+// frame, never measures.
+export const BODY_SIZES = ['sub-head', 'head-scale', 'multi-head', 'extended'];
+export const HEIGHTS = ['below-head', 'head-level', 'head-plus-near', 'head-plus-mid', 'head-plus-far'];
+// The author's own words about seeing a source win over the director (Denis 10.12): "the lamp is not seen" → hidden,
+// "the lamp is in the frame" → visible. Only a sentence that names the source's own kind counts.
+const NOT_SEEN = /\b(?:not (?:be )?(?:seen|visible|shown|in (?:the )?(?:frame|shot|view))|out of (?:the )?(?:frame|shot|view)|off[- ](?:frame|screen|camera)|outside (?:of )?the frame|unseen|never seen|hidden from view)\b/i;
+const SEEN = /\b(?:visible|in (?:the )?(?:frame|shot)|we see|is seen|are seen|seen in (?:the )?(?:frame|shot)|hangs in (?:the )?frame|in view)\b/i;
+export function authorVisibility(typed, src) {
+  const head = String(src?.kind || '').toLowerCase().split(/\s+/).pop();
+  if (!head || head.length < 3) return null;
+  const sentences = String(typed || '').split(/(?<=[.!?])\s+|\n+/);
+  for (const t of sentences) {
+    if (!new RegExp(`\\b${head}s?\\b`, 'i').test(t)) continue;
+    if (NOT_SEEN.test(t)) return 'hidden';
+    if (SEEN.test(t)) return 'visible';
+  }
+  return null;
+}
 const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 
 // The sources that need the director's place: on (not uncertain, Codex x188), placed by nothing but their height, not a
@@ -19,8 +39,11 @@ export function needsPlacement(portrait) {
 }
 
 // Normalises the director's raw lightPlacements against the portrait. Throws ShotMapError (the director is asked once
-// more) when a needed source has no valid record.
-export function normalizePlacements(raw, portrait) {
+// more) when a needed source has no valid record. Each record (owner B, never the author's fact): the place, the
+// fixture's family when the portrait does not know it, how big it looks against the head, how high it hangs over the
+// head, and whether it is seen (visible, with its place in the frame) or kept out (hidden: then it is never named,
+// only its light is said — Denis 10.12). The author's words about seeing it win.
+export function normalizePlacements(raw, portrait, { typed = '' } = {}) {
   const need = needsPlacement(portrait);
   if (!need.length) return [];
   const list = Array.isArray(raw) ? raw : [];
@@ -34,21 +57,34 @@ export function normalizePlacements(raw, portrait) {
     const bearing = BEARINGS.includes(r?.coord?.bearing) ? r.coord.bearing : null;
     const radius = RADII.includes(r?.coord?.radius) && r.coord.radius !== 'infinite' ? r.coord.radius : null;
     if (!bearing || (bearing !== 'centre' && !radius)) { problems.push(`${src.id} needs coord.bearing and coord.radius`); return; }
-    if (typeof r?.frame?.inFrame !== 'boolean') { problems.push(`${src.id} needs frame.inFrame true or false`); return; }
-    const inFrame = r.frame.inFrame;
+    const mode = ['hidden', 'visible'].includes(String(r?.visibility?.mode || '').toLowerCase()) ? String(r.visibility.mode).toLowerCase() : null;
+    if (!mode) { problems.push(`${src.id} needs visibility.mode hidden or visible`); return; }
+    const forced = authorVisibility(typed, src);
+    if (forced && forced !== mode) { problems.push(`${src.id} visibility is ${forced} by the author's words`); return; }
+    const inFrame = mode === 'visible';
     if (inFrame && src.renderPolicy === 'result-only') { problems.push(`${src.id} is result-only and is never seen in the frame`); return; }
-    const region = inFrame ? (FRAME_REGIONS.includes(r?.frame?.region) ? r.frame.region : null) : null;
-    // No size: nothing downstream can use it, so it is not asked (Codex x191).
-    if (inFrame && !region) { problems.push(`${src.id} is in the frame but has no frame.region`); return; }
+    const region = inFrame ? (FRAME_REGIONS.includes(r?.visibility?.region) ? r.visibility.region : null) : null;
+    if (inFrame && !region) { problems.push(`${src.id} is visible but has no visibility.region`); return; }
+    if (!inFrame && r?.visibility?.region) { problems.push(`${src.id} is hidden: give no visibility.region`); return; }
+    const bodySize = BODY_SIZES.includes(r?.bodySize) ? r.bodySize : null;
+    const heightVsHead = HEIGHTS.includes(r?.heightVsHead) ? r.heightVsHead : null;
+    if (!bodySize || !heightVsHead) { problems.push(`${src.id} needs bodySize and heightVsHead`); return; }
+    // The family: the portrait's when it knows it (the author's words or a picture); the director's only when it does not.
+    const known = src.family && src.family !== 'unknown' && src.familyEvidence !== 'inferred';
+    const fam = r?.family == null || r.family === '' ? null : String(r.family);
+    if (known && fam && fam !== src.family) { problems.push(`${src.id} family is ${src.family} (the portrait's): give family null`); return; }
+    if (!known && (!fam || !FAMILIES.includes(fam) || fam === 'unknown')) { problems.push(`${src.id} family is unknown: give one family key`); return; }
     // Its height is the portrait's: the source's own, else its fixture's (Codex x188 #5) — one value for every consumer.
     const fixture = src.objectId ? (portrait.objects || []).find((o) => o.id === src.objectId) : null;
     const elevation = src.sceneCoord?.elevation || fixture?.sceneCoord?.elevation || null;
     // A colour only where the portrait has none: the director's choice, never over the author's or a picture's.
     const colour = src.colour ? null : (str(r?.colour, 40).toLowerCase() || null);
-    out.push({ id: `PL${k + 1}`, sourceId: src.id, objectId: src.objectId || null, kind: src.kind, coord: { bearing, radius: bearing === 'centre' ? null : radius, elevation }, frame: { inFrame, region }, colour, reason: str(r?.reason, 200) || null, owner: 'B', provenance: 'director-decision' });
+    out.push({ id: `PL${k + 1}`, sourceId: src.id, objectId: src.objectId || null, kind: src.kind, coord: { bearing, radius: bearing === 'centre' ? null : radius, elevation },
+      frame: { inFrame, region }, visibility: { mode, by: forced ? 'author' : 'B' }, family: known ? null : fam, bodySize, heightVsHead,
+      colour, reason: str(r?.reason, 200) || null, owner: 'B', provenance: 'director-decision' });
   });
   // The rule first: the retry text is cut to its first characters (x198).
-  if (problems.length) throw new ShotMapError(`lightPlacements: give one record for every source marked needsPlacement true, and for no other source — ${problems.slice(0, 4).join('; ')}`);
+  if (problems.length) throw new ShotMapError(`lightPlacements: give one record for every source marked needsPlacement true, and for no other source; visibility.mode, bodySize and heightVsHead always, family only when the source's family is unknown — ${problems.slice(0, 4).join('; ')}`);
   return out;
 }
 
@@ -66,6 +102,7 @@ export function applyPlacements(an, placements) {
     if (!em) continue;
     const c = { bearing: pl.coord.bearing, radius: pl.coord.radius, elevation: pl.coord.elevation };
     em.sceneCoord = c; em.placementId = pl.id; em.frame = pl.frame;
+    em.placed = { mode: pl.visibility.mode, region: pl.frame.region, family: pl.family, bodySize: pl.bodySize, heightVsHead: pl.heightVsHead };
     if (pl.colour && !em.colour) { em.colour = pl.colour; em.colourBy = 'director'; }
     if (pl.objectId) {
       const ent = an.scene.entities.find((e) => e.id === pl.objectId);
@@ -113,6 +150,9 @@ export function checkPlacementView(an, placements) {
   if (!cam?.radius) return; // a camera without its distance is not placed (Codex x192)
   const bad = (placements || []).filter((pl) => pl.frame.inFrame && inView(pl.coord, cam, subj, 90, 0) === false);
   if (bad.length) throw new ShotMapError(`lightPlacements: ${bad.map((pl) => pl.sourceId).join(', ')} is marked in the frame but stands beside or behind the camera — place it in front of the camera or keep it outside the frame`);
+  // Never behind the person it lights (Denis 10.12): from behind it lights only an edge, the face stays dark.
+  const behind = (placements || []).filter((pl) => { const r = frameDirection(pl.coord, cam, { subject: subj }).rel; return r != null && Math.abs(r) < 67.5; });
+  if (behind.length) throw new ShotMapError(`lightPlacements: ${behind.map((pl) => pl.sourceId).join(', ')} stands behind the subject it lights — place it between the camera and the subject, above or to the side of her face`);
 }
 
 // A copy of the portrait for light geometry only (paths, edges, distances): placed sources and their fixtures carry
@@ -124,7 +164,7 @@ export function geometryPortrait(portrait, placements) {
     const s = g.sources.find((x) => x.id === pl.sourceId);
     // The centre is a complete place (at the subject); the light geometry wants a distance, so it gets 'contact' (x198).
     const radius = pl.coord.bearing === 'centre' ? 'contact' : pl.coord.radius;
-    if (s) { s.sceneCoord = { bearing: pl.coord.bearing, radius, elevation: pl.coord.elevation }; s.positionEvidence = 'director'; s.placementId = pl.id; if (pl.colour && !s.colour) s.colour = pl.colour; }
+    if (s) { s.sceneCoord = { bearing: pl.coord.bearing, radius, elevation: pl.coord.elevation }; s.positionEvidence = 'director'; s.placementId = pl.id; if (pl.colour && !s.colour) s.colour = pl.colour; if (pl.family) { s.family = pl.family; s.familyBy = 'director'; } }
     const o = pl.objectId ? g.objects.find((x) => x.id === pl.objectId) : null;
     if (o) { o.sceneCoord = { bearing: pl.coord.bearing, radius, elevation: pl.coord.elevation }; o.positionEvidence = 'director'; }
   }

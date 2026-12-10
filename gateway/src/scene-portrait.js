@@ -275,7 +275,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     }).filter((v) => v.tag).sort((a, b) => a.tag.localeCompare(b.tag) || centre(a.refBox)[0] - centre(b.refBox)[0]);
     const rec = { localId, kind: str(s?.kind, 40) || 'light', objectId, objectLocalId, coordMode: s?.coordMode === 'incoming-direction' ? 'incoming-direction' : 'position', sceneCoord: s?.sceneCoord && typeof s.sceneCoord === 'object' ? { ...coord(s.sceneCoord), elevation: pick(s.sceneCoord.elevation, ELEVATIONS, null) } : null,
       anchor: s?.anchor && typeof s.anchor === 'object' ? { relation: str(s.anchor.relation, 30) || null, objectLocalId: str(s.anchor.objectLocalId, 40) || null, words: str(s.anchor.words, 80) || null } : null,
-      seenIn, colour: str(s?.colour, 40) || null, hardness: null, family: pick(s?.family, FAMILY_KEYS, 'unknown'), apertureSize: pick(s?.apertureSize, SIZES, null), size: pick(s?.size, SIZES, 'small'), authorQuote: str(s?.authorQuote, 200) || null };
+      seenIn, colour: str(s?.colour, 40) || null, hardness: null, family: pick(s?.family, FAMILY_KEYS, 'unknown'), familyEvidence: pick(s?.familyEvidence, ['author', 'reference', 'inferred'], null), apertureSize: pick(s?.apertureSize, SIZES, null), size: pick(s?.size, SIZES, 'small'), authorQuote: str(s?.authorQuote, 200) || null };
     if (rec.anchor?.objectLocalId) { rec.anchor.objectId = objId.get(rec.anchor.objectLocalId) || null; if (!rec.anchor.objectId) throw new ShotMapError(`portrait: source ${localId} is anchored to an unknown object`); }
     // One rule for uncertainty: an inferred source, or any source whose state is uncertain, is result-only — never a
     // fixture and never seen in a picture (Codex x136).
@@ -363,7 +363,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
       if (['colour', 'hardness', 'size', 'renderPolicy'].some((f) => (y[f] || null) !== (x[f] || null)) || canonicalKind(x.kind, x.cls) !== canonicalKind(y.kind, y.cls) || (x.anchor?.objectId || null) !== (y.anchor?.objectId || null)) throw new ShotMapError(`portrait: ${x.localId} and ${y.localId} describe one source differently`);
       for (const v of x.seenIn || []) if (!y.seenIn.some((w) => w.tag === v.tag && JSON.stringify(w.refBox) === JSON.stringify(v.refBox))) y.seenIn.push(v);
       // Two readings of how it gives light that disagree: neither is trusted (Codex x161).
-      if ((x.family || 'unknown') !== (y.family || 'unknown')) y.family = 'unknown';
+      if ((x.family || 'unknown') !== (y.family || 'unknown')) { y.family = 'unknown'; y.familyEvidence = null; }
       if ((x.apertureSize || null) !== (y.apertureSize || null)) y.apertureSize = null;
       dupNotes.push(`${x.localId} (${x.kind}) repeats another source; kept once`); dupOf.set(x.localId, y); sources.splice(i, 1);
     }
@@ -475,7 +475,7 @@ function assignDisplayKinds(p) {
 // The part of a source no later pass may change.
 export const sourceCore = (s) => ({ id: s.id, kind: s.kind, objectId: s.objectId ?? s.entityId ?? null, groupId: s.groupId ?? null, state: s.state, stateAuthority: s.stateAuthority, anchor: s.anchor ? { relation: s.anchor.relation ?? null, objectId: s.anchor.objectId ?? null, words: s.anchor.words ?? null } : null });
 export function portraitFingerprint(p) {
-  const core = (p.sources || []).map((s) => ({ ...sourceCore(s), sceneCoord: s.sceneCoord, physical: [s.colour, s.family || null, s.apertureSize || null, s.size], seenIn: s.seenIn, renderPolicy: s.renderPolicy })).sort((a, b) => a.id.localeCompare(b.id));
+  const core = (p.sources || []).map((s) => ({ ...sourceCore(s), sceneCoord: s.sceneCoord, physical: [s.colour, s.family || null, s.apertureSize || null, s.size, ...(s.familyEvidence ? [s.familyEvidence] : [])], seenIn: s.seenIn, renderPolicy: s.renderPolicy })).sort((a, b) => a.id.localeCompare(b.id));
   return `sha256:${createHash('sha256').update(stable({ core, groups: (p.groups || []).map((g) => g.id).sort() })).digest('hex')}`;
 }
 // Structure only (no names): the same place features with another place noun give the same signature.
@@ -529,7 +529,7 @@ export function applyPortrait(rawAnalysis, p) {
 export const portraitForDirector = (p, { placement = false, placeIds = null } = {}) => ({
   place: p.place,
   objects: p.objects.map((o) => ({ id: o.id, kind: o.kind, name: o.name, sceneCoord: o.sceneCoord, anchor: o.anchor ? { relation: o.anchor.relation, objectId: o.anchor.objectId, words: o.anchor.words } : null, evidence: o.evidence, refTag: o.refTag })),
-  sources: p.sources.map((s) => ({ id: s.id, kind: s.kind, objectId: s.objectId, state: s.state, stateAuthority: s.stateAuthority, anchor: s.anchor ? { relation: s.anchor.relation, objectId: s.anchor.objectId, words: s.anchor.words } : null, sceneCoord: s.sceneCoord, renderPolicy: s.renderPolicy, groupId: s.groupId, ...(placement ? { positionEvidence: s.positionEvidence || null, coordMode: s.coordMode || null, colour: s.colour || null, size: s.size || null, needsPlacement: Boolean(placeIds?.has(s.id)) } : {}) })),
+  sources: p.sources.map((s) => ({ id: s.id, kind: s.kind, objectId: s.objectId, state: s.state, stateAuthority: s.stateAuthority, anchor: s.anchor ? { relation: s.anchor.relation, objectId: s.anchor.objectId, words: s.anchor.words } : null, sceneCoord: s.sceneCoord, renderPolicy: s.renderPolicy, groupId: s.groupId, ...(placement ? { positionEvidence: s.positionEvidence || null, coordMode: s.coordMode || null, colour: s.colour || null, size: s.size || null, family: s.family || 'unknown', familyEvidence: s.familyEvidence || null, needsPlacement: Boolean(placeIds?.has(s.id)) } : {}) })),
   groups: p.groups.map((g) => ({ id: g.id, memberIds: g.memberIds })),
 });
 

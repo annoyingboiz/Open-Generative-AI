@@ -65,6 +65,7 @@ function leaves(view, base = 'writerView', out = []) {
 // Who owns a writer-view field (the fact or intent), by its path. The writer only renders it.
 export function ownerOfPath(path, ctx = {}) {
   const p = String(path);
+  if (/^writerView\.lightPlan\.linked\[/.test(p)) return { owner: 'B', rule: 'director light placement (lightPlacements), written by the night scheme as one linked sentence' };
   if (/^writerView\.lightPlan\./.test(p)) return { owner: 'code:light-scheme', rule: `crew.js night scheme (${ctx.lightScheme || 'low key'})` };
   if (/^writerView\.focus\./.test(p)) return { owner: 'code:focus-resolver', rule: 'shot-map focus sentence (optics + layers)' };
   if (/^writerView\.frame(\.|$)/.test(p)) return { owner: 'code:framing', rule: 'framing from the shot size (the panel look or the author’s framing words) and the director’s camera' };
@@ -278,6 +279,7 @@ export function claimRegistry(writerView = {}) {
   if (writerView.intent?.notice) put('NOTICE', 'writerView.intent.notice', writerView.intent.notice);
   const lp = writerView.lightPlan || {};
   if (lp.background) put('P1', 'writerView.lightPlan.background', lp.background);
+  (lp.linked || []).forEach((t, i) => put(`P${4 + i}`, `writerView.lightPlan.linked[${i}]`, t));
   if (lp.guard) put('P2', 'writerView.lightPlan.guard', lp.guard);
   if (lp.grade) put('P3', 'writerView.lightPlan.grade', lp.grade);
   if (writerView.focus?.sentence) put('FOCUS', 'writerView.focus.sentence', writerView.focus.sentence);

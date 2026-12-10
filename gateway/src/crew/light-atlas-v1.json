@@ -1,6 +1,6 @@
 {
   "version": "light-atlas/1",
-  "note": "Universal source families keyed by emitting geometry (D14: no kinds of places). Sizes are the acting emitting area in metres (interval), not the fixture body. Priors, never observations. Source: Codex x153 §1, Claude x153.",
+  "note": "Universal source families keyed by emitting geometry (D14: no kinds of places). Sizes are the acting emitting area in metres (interval), not the fixture body. Priors, never observations. Source: Codex x153 §1, Claude x153. bodySizePrior, emissionAxis, spread, cutoff and rearSpill (Codex x204/x205) say how the fixture looks against a head and where its light goes and stops; they write the linked light sentence, never an edge.",
   "families": {
     "distant-solar-disk": {
       "describe": "the sun itself (direct sunlight)",
@@ -22,7 +22,12 @@
         "shadows in several directions",
         "sunlight turned into an even wash",
         "warm rim with no direct path"
-      ]
+      ],
+      "bodySizePrior": "unknown",
+      "emissionAxis": "incoming",
+      "spread": "narrow",
+      "cutoff": "hard",
+      "rearSpill": "none"
     },
     "extended-sky-vault": {
       "describe": "open sky (no direct sun) or the sky seen through an opening from outside",
@@ -43,7 +48,12 @@
         "flat fill from every direction",
         "blue painted onto every surface",
         "sky treated as a point source"
-      ]
+      ],
+      "bodySizePrior": "extended",
+      "emissionAxis": "environment",
+      "spread": "environment",
+      "cutoff": "soft",
+      "rearSpill": "environment"
     },
     "cloud-vault": {
       "describe": "overcast sky",
@@ -64,7 +74,12 @@
         "perfectly flat faces",
         "grey fog added",
         "no difference between open and blocked sides"
-      ]
+      ],
+      "bodySizePrior": "extended",
+      "emissionAxis": "environment",
+      "spread": "environment",
+      "cutoff": "soft",
+      "rearSpill": "environment"
     },
     "lunar-disk": {
       "describe": "the moon",
@@ -86,7 +101,12 @@
         "enormous moon",
         "daylight-level faces from the moon",
         "automatic blue tint"
-      ]
+      ],
+      "bodySizePrior": "unknown",
+      "emissionAxis": "incoming",
+      "spread": "narrow",
+      "cutoff": "hard",
+      "rearSpill": "none"
     },
     "extended-night-sky": {
       "describe": "night sky without moon",
@@ -107,7 +127,12 @@
       "failures": [
         "bright even blue wash",
         "fully readable unmotivated foreground"
-      ]
+      ],
+      "bodySizePrior": "extended",
+      "emissionAxis": "environment",
+      "spread": "environment",
+      "cutoff": "soft",
+      "rearSpill": "environment"
     },
     "unfilled-opening": {
       "describe": "a window, door or gap without glass or with clear glass, light from outside through it",
@@ -129,7 +154,12 @@
         "wrong side",
         "everything evenly lit",
         "direct sun added when only sky is supported"
-      ]
+      ],
+      "bodySizePrior": "multi-head",
+      "emissionAxis": "through-opening",
+      "spread": "broad",
+      "cutoff": "hard",
+      "rearSpill": "none"
     },
     "screened-opening": {
       "describe": "an opening with blinds, curtain, shutters, foliage or frosted glass",
@@ -150,7 +180,12 @@
         "pattern with no hard component",
         "static pattern despite moving foliage",
         "razor edges through diffusion"
-      ]
+      ],
+      "bodySizePrior": "multi-head",
+      "emissionAxis": "through-opening",
+      "spread": "broad",
+      "cutoff": "patterned",
+      "rearSpill": "none"
     },
     "overhead-opening": {
       "describe": "a skylight or opening in a roof",
@@ -170,7 +205,12 @@
       "failures": [
         "turned into a visible ceiling fixture",
         "undersides lit evenly"
-      ]
+      ],
+      "bodySizePrior": "multi-head",
+      "emissionAxis": "down",
+      "spread": "broad",
+      "cutoff": "hard",
+      "rearSpill": "none"
     },
     "compact-bare-emitter": {
       "describe": "a bare bulb, filament or small unshaded lamp",
@@ -192,7 +232,12 @@
         "even light far from a small bulb",
         "duplicated bulbs",
         "soft shadows from a bare bulb"
-      ]
+      ],
+      "bodySizePrior": "sub-head",
+      "emissionAxis": "all-around",
+      "spread": "broad",
+      "cutoff": "none",
+      "rearSpill": "present"
     },
     "shielded-downward-emitter": {
       "describe": "a lamp with an opaque shade that opens downward (pendant with a solid shade, downlight shade)",
@@ -223,7 +268,12 @@
         "shade glow and lower aperture collapsed into one soft source",
         "light through an opaque shade",
         "whole face softly lit from a small aperture"
-      ]
+      ],
+      "bodySizePrior": "head-scale",
+      "emissionAxis": "down",
+      "spread": "contained",
+      "cutoff": "hard",
+      "rearSpill": "none"
     },
     "translucent-envelope-emitter": {
       "describe": "a lamp inside fabric, paper, frosted glass or plastic that glows all over (lantern, frosted globe)",
@@ -244,7 +294,12 @@
         "all-around wash",
         "no falloff",
         "crisp shadows from a diffuse envelope"
-      ]
+      ],
+      "bodySizePrior": "head-scale",
+      "emissionAxis": "all-around",
+      "spread": "broad",
+      "cutoff": "soft",
+      "rearSpill": "present"
     },
     "wall-mounted-apertured-emitter": {
       "describe": "a wall light with one or more openings (up, down or sideways)",
@@ -275,7 +330,12 @@
         "symmetric beams from a one-way fixture",
         "duplicated fixture",
         "wall patch lighting the face from an impossible side"
-      ]
+      ],
+      "bodySizePrior": "head-scale",
+      "emissionAxis": "up-down",
+      "spread": "contained",
+      "cutoff": "hard",
+      "rearSpill": "weak"
     },
     "recessed-cutoff-emitter": {
       "describe": "a recessed ceiling light or spot with a sharp cutoff",
@@ -297,7 +357,12 @@
         "broad frontal light",
         "cutoff ignored",
         "a row merged into one source"
-      ]
+      ],
+      "bodySizePrior": "sub-head",
+      "emissionAxis": "down",
+      "spread": "narrow",
+      "cutoff": "hard",
+      "rearSpill": "none"
     },
     "linear-tube-emitter": {
       "describe": "a fluorescent or LED tube or strip (long line of light), bare or in a louver",
@@ -323,7 +388,12 @@
         "length-independent shadow softness",
         "one endless overhead wash",
         "dotted LEDs through a diffuser"
-      ]
+      ],
+      "bodySizePrior": "multi-head",
+      "emissionAxis": "line-radial",
+      "spread": "line",
+      "cutoff": "none",
+      "rearSpill": "present"
     },
     "distributed-node-emitter": {
       "describe": "string lights or many small bulbs along a line",
@@ -345,7 +415,12 @@
         "nodes multiplying",
         "a continuous neon line",
         "the string becoming the key light"
-      ]
+      ],
+      "bodySizePrior": "multi-head",
+      "emissionAxis": "all-around",
+      "spread": "many-points",
+      "cutoff": "none",
+      "rearSpill": "present"
     },
     "small-diffusion-flame": {
       "describe": "a candle, lighter or small flame",
@@ -368,7 +443,12 @@
         "large reach",
         "random flashing",
         "static shadows while the flame moves"
-      ]
+      ],
+      "bodySizePrior": "sub-head",
+      "emissionAxis": "all-around",
+      "spread": "broad",
+      "cutoff": "none",
+      "rearSpill": "present"
     },
     "large-diffusion-flame": {
       "describe": "a fireplace, campfire or large fire",
@@ -389,7 +469,12 @@
         "canned repeating flicker",
         "frame-wide brightness pumping",
         "fixed shadow direction"
-      ]
+      ],
+      "bodySizePrior": "multi-head",
+      "emissionAxis": "all-around",
+      "spread": "broad",
+      "cutoff": "soft",
+      "rearSpill": "present"
     },
     "content-driven-display": {
       "describe": "a phone, monitor, television or projection",
@@ -410,7 +495,12 @@
         "blue light everywhere",
         "a screen as strong key from far away",
         "missing colour change on the face"
-      ]
+      ],
+      "bodySizePrior": "head-scale",
+      "emissionAxis": "surface-normal",
+      "spread": "broad",
+      "cutoff": "soft",
+      "rearSpill": "none"
     },
     "gas-discharge-line": {
       "describe": "neon or glowing sign tubing",
@@ -435,7 +525,12 @@
         "every sign cyan/magenta",
         "all surfaces coloured equally",
         "mutating letters"
-      ]
+      ],
+      "bodySizePrior": "multi-head",
+      "emissionAxis": "line-radial",
+      "spread": "line",
+      "cutoff": "none",
+      "rearSpill": "present"
     },
     "solid-state-sign-surface": {
       "describe": "a lightbox, LED panel or illuminated sign surface",
@@ -456,7 +551,12 @@
         "wall-sized coloured key",
         "text changing",
         "light cast backwards"
-      ]
+      ],
+      "bodySizePrior": "multi-head",
+      "emissionAxis": "surface-normal",
+      "spread": "broad",
+      "cutoff": "soft",
+      "rearSpill": "weak"
     },
     "forward-cutoff-beam": {
       "describe": "a vehicle headlamp or other forward beam with a cutoff",
@@ -477,7 +577,12 @@
         "visible cones in clear air",
         "light behind the unit",
         "beam turning with the camera"
-      ]
+      ],
+      "bodySizePrior": "sub-head",
+      "emissionAxis": "forward",
+      "spread": "narrow",
+      "cutoff": "asymmetric",
+      "rearSpill": "none"
     },
     "elevated-asymmetric-area-emitter": {
       "describe": "a light on a pole or a high mount over an open area",
@@ -498,7 +603,12 @@
         "even light between poles",
         "duplicated poles",
         "beams without haze"
-      ]
+      ],
+      "bodySizePrior": "head-scale",
+      "emissionAxis": "down",
+      "spread": "contained",
+      "cutoff": "asymmetric",
+      "rearSpill": "none"
     },
     "marker-signal-emitter": {
       "describe": "a small signal or indicator light",
@@ -519,7 +629,12 @@
       "failures": [
         "marker as a coloured key",
         "arbitrary flashing"
-      ]
+      ],
+      "bodySizePrior": "sub-head",
+      "emissionAxis": "forward",
+      "spread": "narrow",
+      "cutoff": "hard",
+      "rearSpill": "weak"
     },
     "periodic-beacon-emitter": {
       "describe": "a rotating, strobing or sequenced beacon",
@@ -539,7 +654,12 @@
       "failures": [
         "whole scene flashing in phase",
         "no sweep"
-      ]
+      ],
+      "bodySizePrior": "sub-head",
+      "emissionAxis": "sweeping",
+      "spread": "narrow",
+      "cutoff": "hard",
+      "rearSpill": "present"
     },
     "diffuse-return-patch": {
       "describe": "light bounced off an existing wall, ceiling, floor or table (not a fixture)",
@@ -561,7 +681,12 @@
         "return brighter than its input",
         "bounce from a black surface",
         "invented white wall"
-      ]
+      ],
+      "bodySizePrior": "multi-head",
+      "emissionAxis": "return-normal",
+      "spread": "broad",
+      "cutoff": "soft",
+      "rearSpill": "none"
     },
     "unknown": {
       "describe": "the kind of emitter cannot be told",
@@ -574,7 +699,12 @@
       ],
       "colour": null,
       "temporal": null,
-      "failures": []
+      "failures": [],
+      "bodySizePrior": "unknown",
+      "emissionAxis": "unknown",
+      "spread": "unknown",
+      "cutoff": "unknown",
+      "rearSpill": "unknown"
     }
   }
 }

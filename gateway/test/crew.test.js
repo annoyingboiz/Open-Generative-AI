@@ -26,8 +26,8 @@ function writeFromView(view) {
     `Action: ${v.action.map((a) => (/^[^a-z]*[А-я]/.test(a) ? `{${a}}` : a)).join(' ')}`,
     ...v.references.filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => (r.asBackground ? `References: ${r.tag} is the place: ${r.asBackground}` : `References: ${r.tag} is the place: it gives the ${r.contributes.join(' and ')}, not ${r.excludes.join(' or ')}.`)),
     `Scene: an evening café. ${(v.surfaces || []).join('. ')}`,
-    `Framing: ${v.frame.edges || ''} ${v.frame.perspective || ''} ${v.layers.filter((l) => !(v.lightPlan?.replacesLayer && l.byColour)).map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${v.lightPlan ? `${v.lightPlan.background} ${v.lightPlan.guard || ''}` : ''} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
-    `Style: ${v.authorLight.join(' ')} ${v.lightingResults.map((l) => `Light ${l.direction}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour && !v.lightPlan ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.contrast, v.colour.shadows, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''} ${v.exposure || ''} ${v.lightPlan ? v.lightPlan.grade : ''}`,
+    `Framing: ${v.frame.edges || ''} ${v.frame.perspective || ''} ${v.layers.filter((l) => !(v.lightPlan?.replacesLayer && l.byColour)).map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${v.lightPlan ? `${(v.lightPlan.linked || []).join(' ')} ${v.lightPlan.background} ${v.lightPlan.guard || ''}` : ''} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
+    `Style: ${v.authorLight.join(' ')} ${v.lightingResults.map((l) => `${l.direction ? `Light ${l.direction}` : 'Its light'}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour && !v.lightPlan ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.contrast, v.colour.shadows, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''} ${v.exposure || ''} ${v.lightPlan ? v.lightPlan.grade : ''}`,
     'Camera: Locked-off camera, eye-level, straight-on front view.',
   ];
   // A good writer also says which decision each light sentence renders (stage B map).
@@ -52,6 +52,7 @@ function writeFromView(view) {
     v.visibleEmitters.forEach((e, i) => { if (t.startsWith(`${e.name}:`)) got.push(`V${i + 1}`); });
     if (v.lightPlan?.background?.includes(t)) got.push('P1');
     if (v.lightPlan?.guard?.includes(t)) got.push('P2');
+    (v.lightPlan?.linked || []).forEach((x, i) => { if (x.includes(t)) got.push(`P${4 + i}`); });
     if (v.focus?.sentence?.includes(t)) got.push('FOCUS');
     const known = got.filter((id) => ids.includes(id));
     map.push({ sentence: t, ids: known.length ? known : ['FRAME'].filter((id) => ids.includes(id)) });
@@ -338,9 +339,12 @@ test('12.58: an evening interior gets the low key — background by its light, t
   const v = r.shotMap.raw.writerView;
   assert.equal(v.lightPlan?.scheme, 'night-interior', 'evening café → low key');
   // The colour comes from the lit sources (Denis 10.12): a warm lamp and a cool window give both words.
-  assert.match(v.lightPlan.background, /^Behind the woman the café falls darker than her face: its light fades from faint warm and cool patches behind her shoulder into near-black edges\.$/);
-  assert.match(v.lightPlan.grade, /^Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail/);
-  assert.match(v.lightPlan.guard, /^Only the café's (?:own )?.+ may glow in the frame; no other light source is visible in the frame\.$/);
+  // D14 (Denis 10.12): no place word of ours; the sources' own count and colours; nothing invited behind her.
+  assert.equal(v.lightPlan.background, 'Everything behind the woman stays much darker than her face and falls toward near-black at the frame edges.');
+  assert.equal(v.lightPlan.grade, 'Deep blacks anchor the frame; only the shadow-side eye and hair edge keep faint detail, the frame edges fall toward black, and the pendant lamp and window keep their warm and cool colours through a soft highlight roll-off.');
+  assert.equal(v.lightPlan.guard, 'Only the pendant lamp and window may glow in the frame; no other light source is visible in the frame.');
+  assert.ok(!/café|room|night/i.test(`${v.lightPlan.background} ${v.lightPlan.guard} ${v.lightPlan.grade}`));
+  assert.ok(!/round bokeh/.test(r.prompt) && !/round bokeh/.test(v.focus.sentence), 'no bokeh points asked at night');
   assert.ok(!v.visibleEmitters.some((e) => e.where === 'behind the focus'), 'no placed source behind the focus');
   assert.equal(v.colour?.shadows, undefined);
   assert.equal(v.exposure, undefined);
@@ -637,7 +641,7 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
     return p;
   };
   const D = (over = {}) => SEEN(DIRECTOR({ ...over, authorFacts: [...DIRECTOR().authorFacts, { id: 'u10', block: 'light', original: 'The pendant lamp is the only light.', normalized: 'The pendant lamp is the only light.', terms: ['pendant lamp'] }] }));
-  const rec = (frame) => ({ sourceId: 'lamp', coord: { bearing: 'forward-left', radius: 'near' }, frame, reason: 'a practical between the camera side and her, seen in the top of the frame' });
+  const rec = (frame) => ({ sourceId: 'lamp', coord: { bearing: 'back-left', radius: 'near' }, visibility: frame.inFrame ? { mode: 'visible', region: frame.region } : { mode: 'hidden' }, family: 'shielded-downward-emitter', bodySize: 'head-scale', heightVsHead: 'head-plus-near', reason: 'above the gap between the camera and her, a little to one side' });
   IDS_TYPED = typed;
   const { openDatabase } = await import('../src/db.js');
   const { createTraceStore } = await import('../src/astra-trace.js');
@@ -659,11 +663,18 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
   assert.match(cj, /"placePositionBy":\{"kind":"director","placementId":"PL1"/, 'the fixture place is the director\'s in the contract (x198)');
   assert.match(cj, /"directorPlacement":\{"placementId":"PL1"/, 'the source carries the director\'s placement (x198)');
   const fx = inside.r.shotMap.raw.writerView;
-  console.log('DBG', JSON.stringify({ plan: fx.lightPlan, vis: fx.visibleEmitters, prompt: inside.r.prompt }));
-  assert.match(fx.lightPlan?.guard || '', /single pendant lamp, fully inside the frame at the upper left,/);
+  assert.match((fx.lightPlan?.linked || [])[0] || '', /^The single lamp with an opaque shade that opens downward hangs just above her head, fully visible in the upper left of the frame,/);
   const outside = await run(D({ lightPlacements: [rec({ inFrame: false })] }));
-  assert.match(outside.r.shotMap.raw.writerView.lightPlan?.guard || '', /stays outside the frame/);
+  const ol = outside.r.shotMap.raw.writerView.lightPlan;
+  assert.match((ol?.linked || [])[0] || '', /^A warm pool of light falls from just above the top edge of the frame at screen left onto her screen-left brow and cheek/);
+  assert.doesNotMatch(outside.r.prompt, /\blamps?\b|pendant|shade/i, 'a hidden source is never named');
   assert.notEqual(inside.r.shotMap.contract.lightBook.fingerprint, outside.r.shotMap.contract.lightBook.fingerprint, 'the frame decision is part of the book identity');
+  // A writer that names the hidden lamp, or names a cheek by her own left, is refused (hard): asked again, then fails.
+  const naming = (word) => (b) => { const o = JSON.parse(writeFromView(b.prompt.replace(/^WRITER VIEW \(data\):\n/, ''))); o.prompt = o.prompt.replace(/^Style: /m, `Style: ${word} `); return JSON.stringify(o); };
+  for (const word of ['The lamp glows softly.', 'Her left cheekbone catches the light.']) {
+    const llmN = crewLlm(ANSWERS({ 'crew-portrait': unplaced(), 'crew-director': D({ lightPlacements: [rec({ inFrame: false })] }), 'adapt-prompt': naming(word) }));
+    await assert.rejects(createPromptAdapter({ crewSurveys: true, llm: llmN }).adapt({ id: 1 }, BODY({ debug: true, prompt: typed })), (e) => /hidden light source is named|person's own left or right/.test(JSON.stringify(e.details || e.message)), word);
+  }
   // No record: the director is asked once more, then the answer with the record is used.
   const again = await run([D(), D({ lightPlacements: [rec({ inFrame: true, region: 'upper-left' })] })]);
   assert.equal(again.llm.calls.filter((c) => c.purpose === 'crew-director').length, 2);

@@ -305,7 +305,7 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     if (evidence !== 'inferred') {
       if (rec.seenIn.some((v) => !v.refBox)) throw new ShotMapError(`portrait: source ${localId} has a sighting without its refBox`);
       const obj = fixture;
-      const at = (o) => Boolean(o && (placed(o.sceneCoord, 'position') || o.refBox || o.positionEvidence === 'height-only'));
+      const at = (o) => Boolean(o && (placed(o.sceneCoord, 'position') || onPlace(o.refTag, o.refBox) || o.positionEvidence === 'height-only'));
       const anchored = (a) => Boolean(a?.relation && a.objectId && at(objects.find((x) => x.id === a.objectId)));
       const knownHeight = rec.positionEvidence === 'height-only' && Boolean(rec.sceneCoord?.elevation || rec.anchor?.relation);
       if (!placed(rec.sceneCoord, rec.coordMode) && !knownHeight && !anchored(rec.anchor) && !(obj && (at(obj) || anchored(obj.anchor)))) throw new ShotMapError(`portrait: source ${localId} (${rec.kind}) has no place: give its sceneCoord, an anchor, or its fixture object with a place`);

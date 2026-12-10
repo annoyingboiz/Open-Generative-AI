@@ -414,3 +414,12 @@ test('Codex x183: a box on a picture that is not of the place is no evidence of 
   const o = other.sources.find((x) => x.localId === src.localId);
   assert.notEqual(o.positionEvidence, 'side');
 });
+
+test('Codex x184: a fixture seen only on a picture that is not of the place, with no coordinate or anchor, has no place', () => {
+  const raw = PORTRAIT();
+  const src = raw.sources.find((x) => (x.seenIn || []).length && x.objectLocalId);
+  const fx = raw.objects.find((o) => o.localId === src.objectLocalId);
+  const tag = src.seenIn[0].tag.replace('@', '');
+  src.sceneCoord = null; src.anchor = null; fx.sceneCoord = null; fx.anchor = null;
+  assert.throws(() => normalizePortrait(raw, { typed: TYPED, tags: [{ tag: 'image1', role: 'character' }, { tag, role: 'product' }] }), /has no place/);
+});

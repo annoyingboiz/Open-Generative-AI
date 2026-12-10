@@ -496,8 +496,8 @@ def main():
         "strayLightAreaPpm": summary([r["strayLightAreaPpm"] for r in frames]),
         "strayLights": {"persistentTracks": len(pers), "allowed": len(allowed), "unexpected": len(pers) - len(allowed), "allowedSelectionAmbiguous": ambiguous,
                         "tracks": [{"c": [round(x, 3) for x in t["c"]], "frames": len(t["frames"]), "meanArea": round(t["meanArea"], 1), "allowed": t in allowed} for t in order]},
-        "gates": {"placeLikeness": "median >= 0.5 (only with a calibration of this place picture)",
-                  "strayLightAreaPpm": "diagnostic: with a count only, the allowed lamps are the most persistent and largest tracks, not the named fixture (Codex x183); not a gate until allowed lamps are given by position"},
+        "gates": {"placeLikeness": "median >= 0.5 (only with a calibration of this place picture)"},
+        "diagnostics": {"strayLightAreaPpm": "diagnostic: with a count only, the allowed lamps are the most persistent and largest tracks, not the named fixture (Codex x183); not a gate until allowed lamps are given by position"},
         "calibration": cal,
     }
     code = Path(__file__).resolve()

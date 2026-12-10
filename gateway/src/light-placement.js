@@ -38,6 +38,10 @@ export function authorVisibility(typed, src, { others = [] } = {}) {
   const said = new Set();
   for (const t of clauses) {
     if (!names.some((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`, 'i').test(t))) continue;
+    // A clause about its light ("the lamp's light is visible on her face", "light from the lamp") says nothing about
+    // seeing the lamp itself (Codex x213).
+    const escN = (n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (names.some((n) => new RegExp(`\\b${escN(n)}(?:'s|s'|s)?\\s+(?:light|glow|beam|pool|shine|spill)\\b|\\b(?:light|glow|beam|pool|shine|spill)\\s+(?:from|of)\\s+(?:the\\s+|a\\s+|its\\s+)?${escN(n)}`, 'i').test(t))) continue;
     if (NOT_SEEN.test(t)) said.add('hidden');
     else if (SEEN.test(t)) said.add('visible');
   }

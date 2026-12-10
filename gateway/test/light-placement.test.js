@@ -394,3 +394,11 @@ test('x212: only a fixture a crew hangs is placed — never a window, screen, si
   p.sources.push({ id: 'sign', kind: 'neon sign', objectId: 'sg', positionEvidence: 'height-only', sceneCoord: { elevation: 'high' }, state: 'on', family: 'gas-discharge-line', familyEvidence: 'author' });
   assert.deepEqual(needsPlacement(p).map((x) => x.id), ['lamp', 'cl']);
 });
+
+test('x213: words about its light never decide whether the fixture is seen', async () => {
+  const { authorVisibility } = await import('../src/light-placement.js');
+  const k = { kind: 'ceiling lamp' };
+  assert.equal(authorVisibility("The ceiling lamp's light is visible on her face.", k), null);
+  assert.equal(authorVisibility('Light from the ceiling lamp is visible on her cheek.', k), null);
+  assert.equal(authorVisibility('The ceiling lamp is visible above them.', k), 'visible');
+});

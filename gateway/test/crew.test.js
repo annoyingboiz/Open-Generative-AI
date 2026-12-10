@@ -339,12 +339,14 @@ test('12.58: an evening interior gets the low key — background by its light, t
   const v = r.shotMap.raw.writerView;
   assert.equal(v.lightPlan?.scheme, 'night-interior', 'evening café → low key');
   // The colour comes from the lit sources (Denis 10.12): a warm lamp and a cool window give both words.
-  // D14 (Denis 10.12): no place word of ours; the sources' own count and colours; nothing invited behind her.
-  assert.equal(v.lightPlan.background, 'Everything behind the woman stays much darker than her face and falls toward near-black at the frame edges.');
-  assert.equal(v.lightPlan.grade, 'Deep blacks anchor the frame; only the shadow-side eye and hair edge keep faint detail, the frame edges fall toward black, and the pendant lamp and window keep their warm and cool colours through a soft highlight roll-off.');
-  assert.equal(v.lightPlan.guard, 'Only the pendant lamp and window may glow in the frame; no other light source is visible in the frame.');
-  assert.ok(!/café|room|night/i.test(`${v.lightPlan.background} ${v.lightPlan.guard} ${v.lightPlan.grade}`));
-  assert.ok(!/round bokeh/.test(r.prompt) && !/round bokeh/.test(v.focus.sentence), 'no bokeh points asked at night');
+  // A place picture owns the place (Denis 11.12, Gate 1f, Codex x216): the tested 12.59 / Gate 1d wording, byte for byte
+  // — the place by its own name, its own sources, the faint patch; no wording of the no-picture night (D14 is about our
+  // words, not the picture's place).
+  assert.equal(v.lightPlan.background, 'Behind the woman the café falls darker than her face: its light fades from faint warm and cool patches behind her shoulder into near-black edges.');
+  assert.equal(v.lightPlan.grade, 'Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail, the corners fall toward black, and the pendant lamp and window keep their warm and cool colours through a soft highlight roll-off.');
+  assert.equal(v.lightPlan.guard, "Only the café's own pendant lamp and window may glow in the frame; no other light source is visible in the frame.");
+  assert.equal(Object.keys(v.lightPlan).join(','), 'scheme,replacesLayer,background,guard,grade', 'the writer sees no extra field');
+  assert.ok(/round bokeh/.test(v.focus.sentence) && /round bokeh/.test(r.prompt), 'the picture keeps its own lights: bokeh is not rewritten');
   assert.ok(!v.visibleEmitters.some((e) => e.where === 'behind the focus'), 'no placed source behind the focus');
   assert.equal(v.colour?.shadows, undefined);
   assert.equal(v.exposure, undefined);

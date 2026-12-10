@@ -390,10 +390,13 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
     }
     // Night: the focus sentence and the layers lose "round bokeh" — it asks for points of light behind her (bridge
     // test 10.12: no points without it).
-    const nob = (t) => String(t).replace(/soft shapes of their own colours with round bokeh/g, 'soft shapes of their own colours').replace(/soft shapes with round bokeh/g, 'soft tonal shapes');
-    if (v.focus?.sentence) v.focus.sentence = nob(v.focus.sentence);
-    if (map.check.focusSentence) map.check.focusSentence = nob(map.check.focusSentence);
-    v.layers = (v.layers || []).map((l) => (l.looks ? { ...l, looks: nob(l.looks) } : l));
+    // Not when a place picture owns the place (Gate 1f, Codex x216): its own lights are part of the picture.
+    if (!lk.picture) {
+      const nob = (t) => String(t).replace(/soft shapes of their own colours with round bokeh/g, 'soft shapes of their own colours').replace(/soft shapes with round bokeh/g, 'soft tonal shapes');
+      if (v.focus?.sentence) v.focus.sentence = nob(v.focus.sentence);
+      if (map.check.focusSentence) map.check.focusSentence = nob(map.check.focusSentence);
+      v.layers = (v.layers || []).map((l) => (l.looks ? { ...l, looks: nob(l.looks) } : l));
+    }
     map.check.lightPlan = [lk.background, ...(lk.guard ? [lk.guard] : []), lk.grade];
   }
   // The director's placed sources, in every shot (night or not, Codex x208 #6): one linked sentence each (Denis 10.12),
@@ -578,6 +581,8 @@ export function placedLight(v, analysis, { frameOf = null } = {}) {
   }
   return sentences.length ? { sentences, hidden } : null;
 }
+// Marks a plan whose place a picture owns; not a field the writer or the trace sees (Codex x216).
+const pictureOwned = (o) => Object.defineProperty(o, 'picture', { value: true, enumerable: false });
 export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, frameOf = null } = {}) {
   const env = analysis.scene.environment;
   if (v.focus?.mode === 'deep') return null;
@@ -611,6 +616,60 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
     }
     // D14 (Denis 10.12): no place or scene word of ours in these sentences — "everything behind her", "the frame".
     const objP = pos === 'her' ? 'her' : pos === 'his' ? 'him' : 'the subject';
+    // A place picture owns the place (Denis 11.12, Gate 1f, Codex x216): the tested picture-aware wording of 12.59 /
+    // Gate 1d (51544dc) — the place by its own name, its own sources, no wording of the no-picture night. The director's
+    // placed sources keep their linked sentences; none of the old placement clauses (where / allOut) come back.
+    const placeRefs = (analysis.scene.references || []).filter((r) => r.role === 'place' || r.role === 'background-piece');
+    if (placeRefs.length) {
+      const place = singular(placeRaw.toLowerCase()) === placeRaw.toLowerCase() ? placeRaw : placeRaw.replace(/s$/i, '');
+      if (!byKind.size) {
+        if (inside) return null;
+        return pictureOwned({
+          scheme: 'night-exterior', replacesLayer: true,
+          background: `Behind ${who} the ${place} falls darker than ${pos} face and fades into the night.`,
+          grade: 'Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and the brightest parts roll off softly.',
+        });
+      }
+      if ((v.visibleEmitters || []).some((e) => e.where !== 'behind the focus' && !lit.some(({ k }) => e.name.toLowerCase().includes(k.split(' ').pop())))) return null;
+      const fromPicture = ({ m }) => { const e = analysis.scene.entities.find((x) => x.id === m.entityId); return Boolean(e && (e.refTag || (e.referenceTags || []).length || e.source === 'reference-observation')); };
+      const placedP = lit.filter(({ m }) => m.placementId && m.placed).map(({ m, k }) => {
+        const fin = frameOf ? frameOf(m.entityId) : null;
+        return { m, k, mode: fin ? (fin.state === 'visible' ? 'visible' : 'hidden') : m.placed.mode };
+      });
+      const shownP = lit.filter(({ m }) => !m.placementId);
+      const kindsP = (arr) => { const mp = new Map(); for (const { m, k } of arr) { const st = mp.get(k) || new Set(); st.add(m.entityId); mp.set(k, st); } return [...mp].map(([kk, ids]) => [kk, ids.size]); };
+      const andP = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
+      const toneSet = shownP.length ? shownP : lit;
+      const kinds = kindsP(toneSet);
+      const many = kinds.length > 1 || (kinds[0] && kinds[0][1] > 1);
+      const named = andP(kinds.map(([kk, n]) => plural(kk, n)));
+      const toneList = toneSet.map(({ m }) => toneOf(m.colour));
+      const tones = toneList.some((t) => !t) ? [] : [...new Set(toneList)];
+      const tone = tones.length === 1 ? tones[0] : null;
+      const toneW = tone ? `${tone} ` : '';
+      const pair = tones.length === 2 ? `${tones[0]} and ${tones[1]}` : null;
+      const colourW = pair ? `${pair} colours` : tone ? `${tone} colour` : many ? 'own colours' : 'own colour';
+      const one = !many && toneSet.length === 1;
+      // The guard: every source that may glow, the place's own when every one of them comes from the picture.
+      const glowing = [...shownP, ...placedP.filter((x) => x.mode === 'visible')];
+      const gk = kindsP(glowing);
+      const gOne = glowing.length === 1 && gk.length === 1;
+      const own = glowing.every(fromPicture);
+      const guard = glowing.length ? `Only the ${place}'s ${own ? 'own ' : ''}${gOne ? 'single ' : ''}${andP(gk.map(([kk, n]) => (n === 1 ? kk : `${NUM[n] || n} ${plural(kk, n)}`)))} may glow in the frame; no other light source is visible in the frame.` : null;
+      const tail = shownP.length ? `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} ${colourW} through a soft highlight roll-off` : 'the brightest parts roll off softly';
+      if (inside) return pictureOwned({
+        scheme: 'night-interior', replacesLayer: true,
+        background: `Behind ${who} the ${place} falls darker than ${pos} face: its light fades from ${pair ? `faint ${pair} patches` : `a faint ${toneW}patch`} behind ${pos} shoulder into near-black edges.`,
+        ...(guard ? { guard } : {}),
+        grade: `Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail, the corners fall toward black, and ${tail}.`,
+      });
+      return pictureOwned({
+        scheme: 'night-exterior', replacesLayer: true,
+        background: lightsBehind ? `Behind ${who} the ${place} falls darker than ${pos} face: its lights dissolve into soft glowing shapes in the dark.` : `Behind ${who} the ${place} falls darker than ${pos} face and fades into the night.`,
+        ...(guard ? { guard } : {}),
+        grade: `Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and ${shownP.length ? `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} colour through a soft highlight roll-off` : 'the brightest parts roll off softly'}.`,
+      });
+    }
     if (!byKind.size) {
       // No lit thing: an interior has no tested wording without a source (Codex x118); an exterior keeps its dark.
       if (inside) return null;

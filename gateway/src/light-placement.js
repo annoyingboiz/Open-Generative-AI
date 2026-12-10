@@ -19,16 +19,25 @@ export const HEIGHTS = ['below-head', 'head-level', 'head-plus-near', 'head-plus
 // "the lamp is in the frame" → visible. Only a sentence that names the source's own kind counts.
 const NOT_SEEN = /\b(?:not (?:be )?(?:seen|visible|shown|in (?:the )?(?:frame|shot|view))|out of (?:the )?(?:frame|shot|view)|off[- ](?:frame|screen|camera)|outside (?:of )?the frame|unseen|never seen|hidden from view)\b/i;
 const SEEN = /\b(?:visible|in (?:the )?(?:frame|shot)|we see|is seen|are seen|seen in (?:the )?(?:frame|shot)|hangs in (?:the )?frame|in view)\b/i;
-export function authorVisibility(typed, src) {
-  const head = String(src?.kind || '').toLowerCase().split(/\s+/).pop();
-  if (!head || head.length < 3) return null;
-  const sentences = String(typed || '').split(/(?<=[.!?])\s+|\n+/);
-  for (const t of sentences) {
-    if (!new RegExp(`\\b${head}s?\\b`, 'i').test(t)) continue;
-    if (NOT_SEEN.test(t)) return 'hidden';
-    if (SEEN.test(t)) return 'visible';
+// Source-specific (Codex x207 #6): a clause names this source by its full kind or its name ("the blue lamp"); the head
+// noun alone ("lamp") counts only when no other source has it. Clauses, not sentences: "the red lamp is visible; the
+// blue lamp is out of frame" says both. Two clauses that disagree leave it to the director.
+export function authorVisibility(typed, src, { others = [] } = {}) {
+  const low = (t) => String(t || '').toLowerCase().replace(/^(?:the|a|an) /, '').trim();
+  const head = low(src?.kind).split(/\s+/).pop();
+  const full = [...new Set([low(src?.kind), low(src?.name)].filter((x) => x && x.includes(' ')))];
+  const headShared = others.some((o) => low(o?.kind).split(/\s+/).pop() === head);
+  const names = full.length ? full : [];
+  if (!headShared && head && head.length >= 3) names.push(head);
+  if (!names.length) return null;
+  const clauses = String(typed || '').split(/(?<=[.!?;])\s+|\n+|,\s*(?:and|but|while)\s+|\s+but\s+/i);
+  const said = new Set();
+  for (const t of clauses) {
+    if (!names.some((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`, 'i').test(t))) continue;
+    if (NOT_SEEN.test(t)) said.add('hidden');
+    else if (SEEN.test(t)) said.add('visible');
   }
-  return null;
+  return said.size === 1 ? [...said][0] : null;
 }
 const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 
@@ -63,7 +72,8 @@ export function normalizePlacements(raw, portrait, { typed = '' } = {}) {
     if (!bearing || (bearing !== 'centre' && !radius)) { problems.push(`${src.id} needs coord.bearing and coord.radius`); return; }
     const mode = ['hidden', 'visible'].includes(String(r?.visibility?.mode || '').toLowerCase()) ? String(r.visibility.mode).toLowerCase() : null;
     if (!mode) { problems.push(`${src.id} needs visibility.mode hidden or visible`); return; }
-    const forced = authorVisibility(typed, src);
+    const fixtureName = src.objectId ? (portrait.objects || []).find((o) => o.id === src.objectId)?.name : null;
+    const forced = authorVisibility(typed, { kind: src.kind, name: fixtureName }, { others: (portrait.sources || []).filter((o) => o.id !== src.id) });
     if (forced && forced !== mode) { problems.push(`${src.id} visibility is ${forced} by the author's words`); return; }
     const inFrame = mode === 'visible';
     if (inFrame && src.renderPolicy === 'result-only') { problems.push(`${src.id} is result-only and is never seen in the frame`); return; }
@@ -85,7 +95,7 @@ export function normalizePlacements(raw, portrait, { typed = '' } = {}) {
     // A colour only where the portrait has none: the director's choice, never over the author's or a picture's.
     const colour = src.colour ? null : (str(r?.colour, 40).toLowerCase() || null);
     out.push({ id: `PL${k + 1}`, sourceId: src.id, objectId: src.objectId || null, kind: src.kind, coord: { bearing, radius: bearing === 'centre' ? null : radius, elevation },
-      frame: { inFrame, region }, visibility: { mode, by: forced ? 'author' : 'B' }, family: known ? null : fam, bodySize, heightVsHead,
+      frame: { inFrame, region }, visibility: { mode, by: forced ? 'author' : 'B' }, family: known ? null : fam, fixtureFamily: known ? src.family : fam, fixtureColour: src.colour || colour || null, bodySize, heightVsHead,
       colour, reason: str(r?.reason, 200) || null, owner: 'B', provenance: 'director-decision' });
   });
   // The rule first: the retry text is cut to its first characters (x198).
@@ -107,7 +117,7 @@ export function applyPlacements(an, placements) {
     if (!em) continue;
     const c = { bearing: pl.coord.bearing, radius: pl.coord.radius, elevation: pl.coord.elevation };
     em.sceneCoord = c; em.placementId = pl.id; em.frame = pl.frame;
-    em.placed = { mode: pl.visibility.mode, region: pl.frame.region, family: pl.family, bodySize: pl.bodySize, heightVsHead: pl.heightVsHead };
+    em.placed = { mode: pl.visibility.mode, region: pl.frame.region, family: pl.fixtureFamily || pl.family, bodySize: pl.bodySize, heightVsHead: pl.heightVsHead };
     if (pl.colour && !em.colour) { em.colour = pl.colour; em.colourBy = 'director'; }
     if (pl.objectId) {
       const ent = an.scene.entities.find((e) => e.id === pl.objectId);
@@ -160,9 +170,13 @@ export function checkPlacementView(an, placements) {
   if (behind.length) throw new ShotMapError(`lightPlacements: ${behind.map((pl) => pl.sourceId).join(', ')} stands behind the subject it lights — place it between the camera and the subject, above or to the side of her face`);
   // A side for the light on the face (Codex x206 #1): straight in front of her it lights both cheeks flat; and a visible
   // fixture stands on the side of the frame its light comes from.
-  const sideOf = (pl) => { const r = frameDirection(pl.coord, cam, { subject: subj }).rel; return r == null ? undefined : Math.abs(r) > 157.5 ? null : r > 0 ? 'right' : 'left'; };
+  // No direction at all ("centre": at the subject's own spot) gives no side either (Codex x207 #1).
+  const sideOf = (pl) => { const r = frameDirection(pl.coord, cam, { subject: subj }).rel; return r == null || Math.abs(r) > 157.5 ? null : r > 0 ? 'right' : 'left'; };
   const flat = (placements || []).filter((pl) => sideOf(pl) === null);
   if (flat.length) throw new ShotMapError(`lightPlacements: ${flat.map((pl) => pl.sourceId).join(', ')} stands straight in front of the subject — move it a little to one side so its light falls on one cheek`);
+  // Two placed sources that would read the same are one light to the model (Codex x207 #5): place them apart.
+  const seen = new Map();
+  for (const pl of placements || []) { const key = [pl.visibility?.mode, sideOf(pl), pl.heightVsHead, pl.frame?.region, pl.fixtureFamily || pl.family, pl.bodySize, pl.fixtureColour].join('|'); if (seen.has(key)) throw new ShotMapError(`lightPlacements: ${seen.get(key)} and ${pl.sourceId} would read as the same light — give them different places or heights`); seen.set(key, pl.sourceId); }
   const wrong = (placements || []).filter((pl) => { const sd = sideOf(pl); const rg = pl.frame?.region; return pl.frame?.inFrame && sd && ((sd === 'right' && /left/.test(rg || '')) || (sd === 'left' && /right/.test(rg || ''))); });
   if (wrong.length) throw new ShotMapError(`lightPlacements: ${wrong.map((pl) => pl.sourceId).join(', ')} is seen on one side of the frame but its place lights her from the other — make the region and the place agree`);
 }

@@ -10,6 +10,7 @@ import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, produc
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
 import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak } from './scene-portrait.js';
 import { needsPlacement, normalizePlacements, applyPlacements, checkPlacementView, geometryPortrait } from './light-placement.js';
+import { SIDED_RESULT } from './shot-map.js';
 import { createTrace, addPass, attribute, finishTrace, claimRegistry, applyWriterMap, checkWriterMap, writerMapCoverage } from './astra-trace.js';
 import { buildLightBook, statementsOf, contributionEdge, EDGE_WORDS, viewStatements, enforceByPath, accumulate, resolveIntents } from './astra-light.js';
 import { exactAuthorFacts, buildContract, validateContract, newRequestId, authorSentences } from './astra-contract.js';
@@ -514,7 +515,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const framedId = analysis.shot?.camera?.lookAtEntityId;
       for (const p of placements) {
         if (pl.sourceCoverage?.[p.sourceId]) throw new ShotMapError(`light plan: ${p.sourceId} was placed by the director to light the framed subject's face — it reaches her; give its result on her face`);
-        if (framedId && !pl.contributions.some((c) => c.emitterId === p.sourceId && c.targetResults.some((t) => t.entityId === framedId))) throw new ShotMapError(`light plan: ${p.sourceId} was placed by the director to light the framed subject's face — give one contribution from it with a result on her (entityId ${framedId})`);
+        // ... a result that survives: one naming a side of its own is dropped later (Codex x207 #2).
+        if (framedId && !pl.contributions.some((c) => c.emitterId === p.sourceId && c.targetResults.some((t) => t.entityId === framedId && !SIDED_RESULT.test(t.effect || '')))) throw new ShotMapError(`light plan: ${p.sourceId} was placed by the director to light the framed subject's face — give one contribution from it with a result on her (entityId ${framedId})`);
       } pl.contributions = pl.contributions.slice(0, 16).map((c) => { const edge = contributionEdge(c, geoPortrait, { subjectCoord: subjectAt }); return { ...c, proposedHardness: c.hardness, edge, hardness: EDGE_WORDS[edge] }; }); return { ...pl, audit }; };
     const c1Run = (extra = '') => twice('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', c1Norm, [], 6000);
     // The corrective light plan is one call (the single repair), not another two-call cycle (Codex x140).

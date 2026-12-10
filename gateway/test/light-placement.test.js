@@ -108,7 +108,7 @@ test('10.12: a hidden placed lamp is never named — its light comes from beyond
   assert.equal(p.background, `${DARK} Nothing behind her glows.`);
   assert.equal(p.guard, undefined, 'no guard: the linked sentence says the light');
   assert.equal(p.grade, GRADE);
-  assert.deepEqual(p.hidden, [{ kind: 'lamp', name: 'lamp' }]);
+  assert.deepEqual(p.hidden, [{ kind: 'lamp', name: 'lamp', entityId: 'f1' }]);
   assert.doesNotMatch(`${p.linked} ${p.background} ${p.grade}`, /lamp|room|night/i);
 });
 
@@ -334,4 +334,24 @@ test('x206: strict records — no record for another source, family null when kn
 test('x206: every shown kind is in the guard, not only two', () => {
   const an = NIGHT([L('a', 'f1', 'warm'), { id: 'w1', entityId: 'w', kind: 'window', state: 'on', source: 'reference-observation', colour: 'warm' }, { id: 's1', entityId: 'f2', kind: 'screen', state: 'on', source: 'user-text', colour: 'warm' }]);
   assert.equal(lightPlan(V, an).guard, 'Only the lamp, window and screen may glow in the frame; no other light source is visible in the frame.');
+});
+
+test('x207: author visibility per source; no side without a direction; identical lights refused; a known family is used', async () => {
+  const { authorVisibility } = await import('../src/light-placement.js');
+  const red = { kind: 'red lamp' }; const blue = { kind: 'blue lamp' };
+  const t = 'The red lamp is visible; the blue lamp is out of frame.';
+  assert.equal(authorVisibility(t, red, { others: [blue] }), 'visible');
+  assert.equal(authorVisibility(t, blue, { others: [red] }), 'hidden');
+  assert.equal(authorVisibility('The lamp is out of frame.', red, { others: [blue] }), null, 'a shared head noun names neither');
+  const cam = { bearing: 'axis-back', radius: 'mid' };
+  const an = { scene: { emitters: [], entities: [{ id: 'her', sceneCoord: { bearing: 'centre' } }] }, shot: { camera: { coord: cam, lookAtEntityId: 'her' }, entities: [] } };
+  assert.throws(() => checkPlacementView(an, [{ sourceId: 'lamp', coord: { bearing: 'centre', radius: null }, frame: { inFrame: false } }]), /straight in front/);
+  const two = [{ sourceId: 'a', coord: { bearing: 'back-left', radius: 'near' }, frame: { inFrame: false }, visibility: { mode: 'hidden' }, heightVsHead: 'head-plus-near', bodySize: 'head-scale', fixtureFamily: 'compact-bare-emitter' }, { sourceId: 'b', coord: { bearing: 'back-left', radius: 'mid' }, frame: { inFrame: false }, visibility: { mode: 'hidden' }, heightVsHead: 'head-plus-near', bodySize: 'head-scale', fixtureFamily: 'compact-bare-emitter' }];
+  assert.throws(() => checkPlacementView(an, two), /would read as the same light/);
+  const known = PORTRAIT(); known.sources[0].family = 'compact-bare-emitter'; known.sources[0].familyEvidence = 'author';
+  const [pl] = normalizePlacements([REC({ family: null })], known);
+  assert.equal(pl.fixtureFamily, 'compact-bare-emitter');
+  const em = { id: 'lamp', entityId: 'fixture', sceneCoord: {} };
+  applyPlacements({ scene: { emitters: [em], entities: [{ id: 'fixture', sceneCoord: {} }] }, shot: { camera: {}, entities: [] } }, [pl]);
+  assert.equal(em.placed.family, 'compact-bare-emitter', 'the wording uses the known family (x207 #4)');
 });

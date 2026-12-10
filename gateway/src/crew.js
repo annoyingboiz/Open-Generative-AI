@@ -397,9 +397,14 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
       map.check.emitterNames = (v.visibleEmitters || []).map((e) => e.name);
     }
     if (lk.hidden?.length) {
-      const phrases = [...new Set(lk.hidden.flatMap((h) => [h.name, h.kind]).filter((x) => x && x.length > 2))].sort((a, b) => b.length - a.length);
-      const re = new RegExp(`\\b(?:the|a|an|this|that|its)?\\s*(?:${phrases.map(esc).join('|')})s?\\b`, 'gi');
-      const swap = (t) => String(t).replace(re, (m0) => (/^[A-Z]/.test(m0) ? 'The single light from beyond the frame' : 'the single light from beyond the frame'));
+      // Source-specific (Codex x207 #3): a word another, shown source also goes by is never swapped or forbidden — the
+      // hidden one is then not named by its own words only.
+      const hiddenIds = new Set(lk.hidden.map((h) => h.entityId));
+      const otherNames = analysis.scene.emitters.filter((m) => m.state === 'on' && m.entityId && !hiddenIds.has(m.entityId)).flatMap((m) => [String(m.kind || '').toLowerCase(), String(analysis.scene.entities.find((e) => e.id === m.entityId)?.name || '').toLowerCase().replace(/^(?:the|a|an) /, '')]).filter(Boolean);
+      const shared = (w) => otherNames.some((n) => hasWord(n, w) || hasWord(w, n));
+      const phrases = [...new Set(lk.hidden.flatMap((h) => [h.name, h.kind]).filter((x) => x && x.length > 2 && !shared(x)))].sort((a, b) => b.length - a.length);
+      const re = phrases.length ? new RegExp(`\\b(?:the|a|an|this|that|its)?\\s*(?:${phrases.map(esc).join('|')})s?\\b`, 'gi') : null;
+      const swap = (t) => (!re ? String(t) : String(t).replace(re, (m0) => (/^[A-Z]/.test(m0) ? 'The single light from beyond the frame' : 'the single light from beyond the frame')));
       // Everywhere the writer reads words (Codex x206 #3), except the author's verbatim words (dialogue, on-screen text).
       for (const k of ['authorLight', 'sceneFacts', 'subject', 'action', 'authorFraming', 'keep', 'sound']) if (Array.isArray(v[k])) v[k] = v[k].map(swap);
       if (v.style?.facts) v.style.facts = v.style.facts.map(swap);
@@ -409,7 +414,8 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
       const verbatim = (map.check.allFacts || []).filter((f) => f.verbatim).map((f) => String(f.original || '').toLowerCase());
       const bad = (t) => HIDDEN_FIXTURE_WORDS.some((w) => hasWord(String(t), w)) || phrases.some((ph) => hasWord(String(t), ph));
       for (const f of map.check.facts.concat(map.check.allFacts || [])) { f.terms = (f.terms || []).filter((t) => !bad(t)); f.own = (f.own || []).filter((t) => !bad(t)); }
-      map.check.hiddenWords = [...new Set([...HIDDEN_FIXTURE_WORDS, ...phrases])].filter((w) => !verbatim.some((t) => hasWord(t, w)));
+      const protectedText = [...(lk.linked || []), lk.guard || '', lk.grade].join(' ');
+      map.check.hiddenWords = [...new Set([...HIDDEN_FIXTURE_WORDS, ...phrases])].filter((w) => !verbatim.some((t) => hasWord(t, w)) && !hasWord(protectedText, w) && !shared(w));
     }
     // Night: the focus sentence and the layers lose "round bokeh" — it asks for points of light behind her (bridge
     // test 10.12: no points without it).
@@ -585,7 +591,7 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
     const linked = placed.map(({ m, k }) => linkedSentence(m, k, { pos, objP, camera: analysis.shot?.camera?.coord, subjectAt, frameOf }));
     const hidden = placed.filter(({ m }) => m.placed.mode === 'hidden').map(({ m, k }) => {
       const e = analysis.scene.entities.find((x) => x.id === m.entityId);
-      return { kind: k, name: String(e?.name || '').toLowerCase().replace(/^(?:the|a|an) /, '') };
+      return { kind: k, name: String(e?.name || '').toLowerCase().replace(/^(?:the|a|an) /, ''), entityId: m.entityId };
     });
     // The colour comes from the sources (Denis 10.12: a cold light must never be called warm); one source of unknown
     // colour makes the set colourless (Codex x188 #6).

@@ -9,6 +9,8 @@ import { cleanLook, cameraOf, APERTURES, SHOT_HEIGHT_M, CROP, SHOT_WORDS, shotFr
 export class ShotMapError extends Error {}
 
 // ── Enums ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+// A light result that names a side of its own (the linked sentence of a placed light says the side).
+export const SIDED_RESULT = /\b(?:screen[- ](?:left|right)|frame (?:left|right)|(?:her|his|their) (?:left|right))\b/i;
 export const BEARINGS = ['axis-forward', 'forward-right', 'axis-right', 'back-right', 'axis-back', 'back-left', 'axis-left', 'forward-left', 'centre'];
 const BEARING_DEG = { 'axis-forward': 0, 'forward-right': 45, 'axis-right': 90, 'back-right': 135, 'axis-back': 180, 'back-left': 225, 'axis-left': 270, 'forward-left': 315 };
 export const RADII = ['contact', 'near', 'mid', 'far', 'infinite'];
@@ -695,7 +697,7 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     const results = c.targetResults.map((t) => t.effect).filter((r) => { const l = leak(r); if (l) warnings.push({ id: 'leak', note: `A light result named something out of frame (${l}); dropped.` }); return !l; })
       // A source the director placed has its own linked sentence (where it is, its light on the face, its side): its
       // results never name a side of their own (Denis 10.12, Codex x206 #2).
-      .filter((r) => { if (!placedSrc || !/\b(?:screen[- ](?:left|right)|frame (?:left|right)|(?:her|his|their) (?:left|right))\b/i.test(r)) return true; warnings.push({ id: 'linked-side', note: 'A result of a placed light named a side of its own; dropped (the linked sentence says the side).' }); return false; });
+      .filter((r) => { if (!placedSrc || !SIDED_RESULT.test(r)) return true; warnings.push({ id: 'linked-side', note: 'A result of a placed light named a side of its own; dropped (the linked sentence says the side).' }); return false; });
     if (!results.length) continue;
     retainedContributions.push({ id: c.id, kind: c.kind, emitterId: c.emitterId || null, motivationEmitterId: c.motivationEmitterId || null });
     // The key is a light that gives light (a deeper shadow labelled "key" is not the key light — 9.12 dry run).

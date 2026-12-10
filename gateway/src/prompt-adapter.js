@@ -486,7 +486,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       // resolved against it first; the department gets the resolved intents.
       const F0 = pre.debug?.F || 0;
       const lightsBehind0 = (pre.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F0 && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
-      const preview = lightPlan(pre.writerView, analysis, { lightsBehind: lightsBehind0, level: director.lightIntents?.overallLevel || null, authorText: (pre.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
+      const preview = lightPlan(pre.writerView, analysis, { lightsBehind: lightsBehind0, level: director.lightIntents?.overallLevel || null, intents: director.lightIntents || null, authorText: (pre.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
       const ri = resolveIntents(director.lightIntents, preview);
       director.lightIntents = ri.intents;
       intentConflicts = ri.conflicts;

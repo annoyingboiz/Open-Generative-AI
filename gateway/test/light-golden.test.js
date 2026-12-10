@@ -101,3 +101,15 @@ test('golden (picture rule): a place picture and a mid/high frame, or day → on
   assert.equal(plan(A({ env: { timeOfDay: 'day' }, emitters: [] })), null, 'no source of its own: nothing from our code');
   assert.deepEqual(plan(A(), { level: null }), { scheme: 'night-interior', replacesLayer: true, background: A_BG, guard: A_GUARD, grade: A_GRADE }, 'an answer with no level keeps the tested night');
 });
+
+test('golden (x219): the dark wording only when the director\'s own wishes agree; a day low frame is not called night', () => {
+  const noPic = (tod = 'night') => A({ references: [{ tag: '@image1', role: 'character' }], env: { timeOfDay: tod } });
+  for (const intents of [{ faceOverBackground: 'darker' }, { faceOverBackground: 'silhouette' }, { faceOverBackground: 'similar' }, { backgroundReadability: 'readable' }]) {
+    assert.equal(lightPlan(V(), noPic(), { level: 'low', intents }), null, JSON.stringify(intents));
+    assert.deepEqual({ ...lightPlan(V(), A(), { level: 'low', intents }) }, { scheme: 'picture-own-sources', guard: A_GUARD }, `picture: ${JSON.stringify(intents)}`);
+  }
+  assert.equal(lightPlan(V(), noPic(), { level: 'low', intents: { faceOverBackground: 'much-brighter', backgroundReadability: 'large-shapes-only' } }).scheme, 'night-interior');
+  assert.equal(lightPlan(V(), noPic('day'), { level: 'low' }).scheme, 'low-interior');
+  // The bright words of the author no longer switch off a director's low frame without a picture (Codex x219 #1).
+  assert.equal(lightPlan(V(), noPic(), { level: 'low', authorText: 'soft fill light' }).scheme, 'night-interior');
+});

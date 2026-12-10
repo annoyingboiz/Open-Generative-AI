@@ -104,7 +104,7 @@ test('crew graph: surveys in parallel, director from the surveys, four departmen
   assert.equal(by('crew-survey').length, 2);
   assert.ok(by('crew-survey')[1].start < by('crew-survey')[0].end, 'surveys overlap');
   assert.equal(by('crew-director').length, 1);
-  assert.equal(by('crew-director')[0].images, undefined, 'the director works from the surveys (one place picture, confident)');
+  assert.deepEqual(by('crew-director')[0].images, ['/media/g/b/0.jpg'], 'the director sees the place picture itself: it decides the frame\'s level from it (Codex x219 #2)');
   assert.match(by('crew-director')[0].prompt, /PICTURE SURVEYS/);
   const depts = ['crew-light', 'crew-atmosphere', 'crew-colour'].map((p) => by(p)[0]);
   assert.equal(by('crew-design').length, 0, 'no set dressing (Denis 7.12)');
@@ -240,7 +240,7 @@ test('writer view: a crew word of the author arrives as its look', async () => {
   assert.ok(!/softbox/i.test(r.prompt));
 });
 
-test('the director sees pictures only when needed: two place views, a failed survey, or when it asks', async () => {
+test('the director sees the place pictures always, other pictures only when needed: a failed survey, or when it asks', async () => {
   const two = BODY({ context: { mode: 'reference-to-video', images: ['/media/g/a/0.jpg', '/media/g/b/0.jpg', '/media/g/c/0.jpg'], imageLabels: ['@image1', '@image2', '@image3'], tags: [{ tag: 'image1', role: 'character' }, { tag: 'image2', role: 'place' }, { tag: 'image3', role: 'place' }] }, prompt: `${PROMPT} @image3` });
   const three = () => { const d = DIRECTOR(); d.scene.references = [...d.scene.references, { tag: '@image3', role: 'object' }]; return d; };
   let llm = crewLlm(ANSWERS({ 'crew-director': three(), 'adapt-prompt': (b) => { const v = JSON.parse(b.prompt.replace(/^WRITER VIEW \(data\):\n/, '')); return JSON.stringify({ prompt: `${JSON.parse(writeFromView(v)).prompt.split('\n').filter((l) => !l.startsWith('References: @image3')).join('\n')}\nReferences: @image3 is the same place from another side.`, changes: [], map: JSON.parse(writeFromView(v)).map }); } }));
@@ -249,13 +249,15 @@ test('the director sees pictures only when needed: two place views, a failed sur
   llm = crewLlm(ANSWERS({ 'crew-survey': (b) => (/\/b\//.test(b.images[0]) ? 'prose' : SURVEY(b)) }));
   await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY());
   assert.deepEqual(llm.calls.find((c) => c.purpose === 'crew-director').images, ['/media/g/b/0.jpg']);
+  // A place picture is always seen now (Codex x219 #2): asking for it again needs no second pass.
   llm = crewLlm(ANSWERS({ 'crew-director': [DIRECTOR({ needsVision: ['@image2'] }), DIRECTOR()] }));
   const r = await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY());
   const ds = llm.calls.filter((c) => c.purpose === 'crew-director');
-  assert.equal(ds.length, 2);
-  assert.equal(ds[0].images, undefined);
-  assert.deepEqual(ds[1].images, ['/media/g/b/0.jpg']);
+  assert.equal(ds.length, 1);
+  assert.deepEqual(ds[0].images, ['/media/g/b/0.jpg']);
   assert.equal(r.imagesSeen, 1);
+  // The character picture alone is still not sent when its survey is confident.
+  assert.ok(!ds[0].images.includes('/media/g/a/0.jpg'));
 });
 
 test('Codex x109 fixes: everyday silk and flags stay; surveys join; picture text is not an author fact', async () => {

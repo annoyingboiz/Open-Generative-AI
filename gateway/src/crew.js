@@ -114,6 +114,9 @@ export function picturesNeeded(surveys) {
   }
   // Several place views: no registration pass yet → the director sees them together.
   if (places.length > 1) for (const p of places) need.add(p.tag);
+  // The director decides how dark or bright the frame is from the place pictures themselves (Codex x219 #2): a survey
+  // has no overall brightness, so every place and background-piece picture is seen.
+  for (const s of surveys) if (['place', 'background-piece'].includes(s.survey?.lockedRole)) need.add(s.tag);
   return [...need];
 }
 
@@ -152,7 +155,7 @@ export function normalizeDirector(raw, analysis, { surveys = [], crewHits = [] }
   const bl = r.blocking && typeof r.blocking === 'object' ? r.blocking : {};
   const palette = brief.palette && typeof brief.palette === 'object' ? brief.palette : {};
   const pr = brief.practicals && typeof brief.practicals === 'object' ? brief.practicals : {};
-  return {
+  const out = {
     intent: { beat: str(it.beat, 160), notice: str(it.notice, 160), change: str(it.change, 160) },
     // Stage B: the director's light wishes as typed intents (never prose); the light book turns them into EV claims.
     lightIntents: (() => { const li = r.lightIntents && typeof r.lightIntents === 'object' ? r.lightIntents : {}; return {
@@ -175,6 +178,10 @@ export function normalizeDirector(raw, analysis, { surveys = [], crewHits = [] }
       surfaces: { wallValue: pick(brief.surfaces?.wallValue, VALUES, null), wet: brief.surfaces?.wet === true },
     },
   };
+  // The brief's subject-vs-background value follows the director's own face-over-background wish (Codex x219 #3).
+  const VR = { 'much-brighter': 'brighter', brighter: 'brighter', similar: 'equal', darker: 'darker', silhouette: 'darker' };
+  if (out.lightIntents.faceOverBackground) out.brief.valueRelation = VR[out.lightIntents.faceOverBackground];
+  return out;
 }
 
 // The brief every department reads (spec §2): one object, built in code from A, B and the author.
@@ -330,7 +337,7 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   const lightsBehind0 = (map.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F0 && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
   const authorLight0 = (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ');
   const level = director?.lightIntents?.overallLevel || null;
-  if (lightPlan(v, analysis, { lightsBehind: lightsBehind0, authorText: authorLight0, level })?.replacesLayer) placeAsWash(v, map.check, analysis);
+  if (lightPlan(v, analysis, { lightsBehind: lightsBehind0, authorText: authorLight0, level, intents: director?.lightIntents || null })?.replacesLayer) placeAsWash(v, map.check, analysis);
   // A crew line that names a thing out of frame, or a thing of a layer said only by its colours, is not passed on:
   // the first is a hard error in the check, the second breaks the byColour rule (8.12).
   // Whole words only ("door" is not in "outdoor"); no atmosphere word unless the atmosphere was kept (Codex x116).
@@ -376,7 +383,7 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   const F = map.debug?.F || 0;
   const lightsBehind = (map.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
   const states = new Map((map.debug?.items || []).map((x) => [x.id, { state: x.state, region: x.region || null, behind: Boolean(x.z?.[0] > F) }]));
-  const lk = lightPlan(v, analysis, { lightsBehind, level, frameOf: (id) => states.get(id) || null, authorText: (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
+  const lk = lightPlan(v, analysis, { lightsBehind, level, intents: director?.lightIntents || null, frameOf: (id) => states.get(id) || null, authorText: (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
   if (lk) {
     v.lightPlan = lk;
     if (lk.replacesLayer) placeAsWash(v, map.check, analysis);
@@ -591,10 +598,16 @@ export function placedLight(v, analysis, { frameOf = null } = {}) {
 }
 // Marks a plan whose place a picture owns; not a field the writer or the trace sees (Codex x216).
 const pictureOwned = (o) => Object.defineProperty(o, 'picture', { value: true, enumerable: false });
-export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, frameOf = null, level = null } = {}) {
+export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, frameOf = null, level = null, intents = null } = {}) {
   const env = analysis.scene.environment;
   if (v.focus?.mode === 'deep') return null;
-  if (/\b(?:high[- ]key|bright(?:ly)? lit|brightly|airy|evenly lit|well[- ]lit|soft fill|fill light|flat light)\b/i.test(authorText)) return null;
+  const hasPlacePicture = (analysis.scene.references || []).some((r) => r.role === 'place' || r.role === 'background-piece');
+  // The old bright words only for the picture's tested night; without a picture the director's level decides alone
+  // (Codex x219 #1).
+  if (hasPlacePicture && /\b(?:high[- ]key|bright(?:ly)? lit|brightly|airy|evenly lit|well[- ]lit|soft fill|fill light|flat light)\b/i.test(authorText)) return null;
+  // The dark wording says the background is much darker than the face and unreadable: only when the director's own
+  // wishes agree (Codex x219 #3); a darker face, a silhouette, a similar face or a readable background get none of it.
+  const fits = ['much-brighter', 'brighter', null, undefined].includes(intents?.faceOverBackground) && ['large-shapes-only', 'soft-detail', null, undefined].includes(intents?.backgroundReadability);
   const placeRaw = String(env.placeType || '').trim().replace(/^(?:the|a|an) /i, '');
   if (!placeRaw) return null;
   const target = analysis.scene.entities.find((e) => e.name === v.focus?.target);
@@ -608,8 +621,7 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
   // Which wording applies is decided per scene (Denis 11.12, Codex x217): with a place picture the picture owns the place
   // (the tested picture-aware night, still keyed to night until the picture rule lands); without one only the director's
   // low-level decision brings the dark wording — never the time of day by itself.
-  const hasPlacePicture = (analysis.scene.references || []).some((r) => r.role === 'place' || r.role === 'background-piece');
-  if (hasPlacePicture || level === 'low') {
+  if (hasPlacePicture || (level === 'low' && fits)) {
     if (!inside && !outside) return null;
     // The place's lit sources: distinct things, by a controlled kind.
     const byKind = new Map();
@@ -636,7 +648,7 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
       // The tested dark wording only when the director decided a dark frame at night (Denis 11.12, Codex x217); else the
       // picture owns the light and the place: our code adds only which sources may glow (a level from an older answer
       // that has none keeps the tested night).
-      const dark = night && (level === 'low' || level == null);
+      const dark = night && (level === 'low' || level == null) && fits;
       if (!byKind.size) {
         if (inside || !dark) return null;
         return pictureOwned({
@@ -694,7 +706,7 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
       // No lit thing: an interior has no tested wording without a source (Codex x118); an exterior keeps its dark.
       if (inside) return null;
       return {
-        scheme: 'night-exterior', replacesLayer: true,
+        scheme: night ? 'night-exterior' : 'low-exterior', replacesLayer: true,
         background: `Everything behind ${who} stays much darker than ${pos} face and fades into the dark.`,
         grade: 'Deep blacks anchor the frame; only the shadow-side eye and hair edge keep faint detail, the frame edges fall toward black, and the brightest illuminated areas roll off softly.',
       };
@@ -744,8 +756,8 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
       ...(guard ? { guard } : {}),
       grade: `Deep blacks anchor the frame; only the shadow-side eye and hair edge keep faint detail, the frame edges fall toward black, and ${tail}.`,
     };
-    if (inside) return { scheme: 'night-interior', ...base, background: `Everything behind ${who} stays much darker than ${pos} face and falls toward near-black at the frame edges.${behind ? '' : ` Nothing behind ${objP} glows.`}` };
-    return { scheme: 'night-exterior', ...base, background: lightsBehind ? `Everything behind ${who} stays much darker than ${pos} face; its lights dissolve into soft glowing shapes in the dark.` : `Everything behind ${who} stays much darker than ${pos} face and fades into the dark.` };
+    if (inside) return { scheme: night ? 'night-interior' : 'low-interior', ...base, background: `Everything behind ${who} stays much darker than ${pos} face and falls toward near-black at the frame edges.${behind ? '' : ` Nothing behind ${objP} glows.`}` };
+    return { scheme: night ? 'night-exterior' : 'low-exterior', ...base, background: lightsBehind ? `Everything behind ${who} stays much darker than ${pos} face; its lights dissolve into soft glowing shapes in the dark.` : `Everything behind ${who} stays much darker than ${pos} face and fades into the dark.` };
   }
   // Day: no plan (12.61: "the café sits a little darker than her face" did nothing, and a white wall brighter than the
   // face by day is normal — Denis 8.12). The night schemes stay.

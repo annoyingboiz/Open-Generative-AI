@@ -90,7 +90,7 @@ const NIGHT = (emitters) => ({
   },
 });
 const V = { focus: { target: 'woman', mode: 'shallow' }, visibleEmitters: [] };
-const L = (id, entityId, colour, frame, kind = 'lamp') => ({ id, entityId, kind, state: 'on', source: 'user-text', colour, frame });
+const L = (id, entityId, colour, frame, kind = 'lamp') => ({ id, entityId, kind, state: 'on', source: 'user-text', colour, frame, ...(frame ? { placementId: 'PL1' } : {}) });
 
 test('x187: one placed lamp in the frame — count, place and its own colour', () => {
   const p = lightPlan(V, NIGHT([L('a', 'f1', 'warm', { inFrame: true, region: 'upper-centre', share: 'small' })]));
@@ -113,7 +113,7 @@ test('x187: one lamp nobody placed keeps the count only; a cool one is never cal
   assert.doesNotMatch(`${p.background} ${p.grade}`, /warm/);
   const q = lightPlan(V, NIGHT([L('a', 'f1', '')]));
   assert.match(q.background, /from a faint patch behind/, 'unknown colour: no colour word');
-  assert.match(q.grade, /keeps its colour through/);
+  assert.match(q.grade, /keeps its own colour through/);
 });
 
 test('x187: two lamps keep the 12.59 wording with their count; two colours are both said', () => {
@@ -123,4 +123,61 @@ test('x187: two lamps keep the 12.59 wording with their count; two colours are b
   const q = lightPlan(V, NIGHT([L('a', 'f1', 'warm'), { id: 'w1', entityId: 'w', kind: 'window', state: 'on', source: 'reference-observation', colour: 'cool' }]));
   assert.match(q.background, /faint warm and cool patches/);
   assert.match(q.grade, /keep their warm and cool colours/);
+});
+
+test('x188: a known tone is never lent to a source of unknown colour', () => {
+  const p = lightPlan(V, NIGHT([L('a', 'f1', 'warm'), L('b', 'f2', '')]));
+  assert.doesNotMatch(`${p.background} ${p.grade}`, /warm/);
+  assert.match(p.background, /a faint patch/); assert.match(p.grade, /keep their own colours/);
+});
+
+test('x188: the template follows what the shot map finally shows, not the wish', () => {
+  const an = NIGHT([L('a', 'f1', 'warm', { inFrame: true, region: 'upper-left', share: 'small' })]);
+  assert.match(lightPlan(V, an, { frameOf: () => ({ state: 'offFrame', region: null }) }).guard, /stays outside the frame/, 'behind the camera or forbidden');
+  const out = NIGHT([L('a', 'f1', 'warm', { inFrame: false, region: null, share: null })]);
+  assert.match(lightPlan(V, out, { frameOf: () => ({ state: 'visible', region: null }) }).guard, /^Only the room's single lamp may glow/, 'required by the author: in, with no invented place');
+  assert.match(lightPlan(V, an, { frameOf: () => ({ state: 'visible', region: 'upper-right' }) }).guard, /at the upper right/);
+});
+
+test('x188: strict records — one per source, inFrame a boolean, result-only never in frame, uncertain needs none', () => {
+  assert.throws(() => normalizePlacements([REC(), REC({ coord: { bearing: 'axis-right', radius: 'near' } })], PORTRAIT()), ShotMapError, 'two records');
+  assert.throws(() => normalizePlacements([REC({ frame: { region: 'upper-left', share: 'small' } })], PORTRAIT()), ShotMapError, 'no inFrame');
+  assert.throws(() => normalizePlacements([REC({ frame: { inFrame: 'yes', region: 'upper-left', share: 'small' } })], PORTRAIT()), ShotMapError);
+  const ro = PORTRAIT(); ro.sources[0].renderPolicy = 'result-only';
+  assert.throws(() => normalizePlacements([REC()], ro), ShotMapError);
+  assert.equal(normalizePlacements([REC({ frame: { inFrame: false } })], ro).length, 1);
+  const un = PORTRAIT(); un.sources[0].state = 'uncertain';
+  assert.deepEqual(needsPlacement(un), []);
+});
+
+test('x188: the height is the portrait\'s (source, else fixture) for every consumer; a director colour only where none', () => {
+  const p = PORTRAIT(); p.sources[0].sceneCoord = {}; p.objects[0].sceneCoord = { elevation: 'low' };
+  const [pl] = normalizePlacements([REC({ colour: 'Cold Blue' })], p);
+  assert.equal(pl.coord.elevation, 'low'); assert.equal(pl.colour, 'cold blue');
+  const an = { scene: { emitters: [{ id: 'lamp', entityId: 'fixture', sceneCoord: {} }], entities: [{ id: 'fixture', sceneCoord: {} }] }, shot: { camera: {}, entities: [] } };
+  applyPlacements(an, [pl]);
+  assert.equal(an.scene.emitters[0].sceneCoord.elevation, 'low'); assert.equal(an.scene.emitters[0].colour, 'cold blue');
+  const g = geometryPortrait(p, [pl]);
+  assert.equal(g.sources[0].sceneCoord.elevation, 'low'); assert.equal(g.sources[0].colour, 'cold blue');
+  const c = PORTRAIT(); c.sources[0].colour = 'amber';
+  assert.equal(normalizePlacements([REC({ colour: 'blue' })], c)[0].colour, null, 'the portrait colour stays');
+});
+
+test('x188: the author\'s presence wins over the director\'s frame decision', () => {
+  const pls = normalizePlacements([REC({ frame: { inFrame: false } })], PORTRAIT());
+  const an = { scene: { emitters: [{ id: 'lamp', entityId: 'fixture', sceneCoord: {} }], entities: [{ id: 'fixture', sceneCoord: {} }] }, shot: { camera: {}, entities: [{ entityId: 'fixture', frameState: 'visible', presence: 'required' }] } };
+  applyPlacements(an, pls);
+  assert.equal(an.shot.entities[0].frameState, 'visible');
+});
+
+test('x188: without a placement the light book identity and the director prompt are as before', async () => {
+  const { directorPrompt } = await import('../src/crew-prompts.js');
+  const { portraitForDirector } = await import('../src/scene-portrait.js');
+  assert.doesNotMatch(directorPrompt({ modelName: 'm' }), /lightPlacements/);
+  assert.match(directorPrompt({ modelName: 'm', placement: true }), /"lightPlacements"/);
+  const pf = { place: null, objects: [], sources: [{ id: 's', kind: 'lamp', positionEvidence: 'side', colour: 'warm' }], groups: [] };
+  assert.equal(portraitForDirector(pf).sources[0].positionEvidence, undefined);
+  assert.equal(portraitForDirector(pf, { placement: true }).sources[0].positionEvidence, 'side');
+  const b = { schema: 'astra-light/1', atlas: 'light-atlas/1', paths: [], claims: [] };
+  assert.equal(lightBookFingerprint({ ...b, placements: [] }), lightBookFingerprint(b));
 });

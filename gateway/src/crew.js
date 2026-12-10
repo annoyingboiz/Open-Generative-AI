@@ -371,7 +371,8 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   // Lit things behind the focus (night exterior: its lights dissolve only when there are lights behind; Codex x120).
   const F = map.debug?.F || 0;
   const lightsBehind = (map.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
-  const lk = lightPlan(v, analysis, { lightsBehind, authorText: (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
+  const states = new Map((map.debug?.items || []).map((x) => [x.id, { state: x.state, region: x.region || null }]));
+  const lk = lightPlan(v, analysis, { lightsBehind, frameOf: (id) => states.get(id) || null, authorText: (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
   if (lk) {
     v.lightPlan = lk;
     if (lk.replacesLayer) placeAsWash(v, map.check, analysis);
@@ -451,7 +452,7 @@ export function toneOf(colour) {
   const named = c.match(/\b(red|green|magenta|pink|purple|violet|white|neutral)\b/);
   return named ? named[1] : null;
 }
-export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } = {}) {
+export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, frameOf = null } = {}) {
   const env = analysis.scene.environment;
   if (v.focus?.mode === 'deep') return null;
   if (/\b(?:high[- ]key|bright(?:ly)? lit|brightly|airy|evenly lit|well[- ]lit|soft fill|fill light|flat light)\b/i.test(authorText)) return null;
@@ -505,20 +506,29 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true } 
     // what glows inside the frame (Denis 8.12).
     // The colour comes from the sources (Denis 10.12: a cold light must never be called warm): warm-ish -> "warm" (the
     // 12.59 wording), cool-ish -> "cool", another named colour -> that word, unknown -> no colour word.
-    const tones = [...new Set(lit.map((m) => toneOf(m.colour)).filter(Boolean))];
+    // A source with no known colour makes the whole set colourless: a known tone is never lent to it (Codex x188 #6).
+    const toneList = lit.map((m) => toneOf(m.colour));
+    const tones = toneList.some((t) => !t) ? [] : [...new Set(toneList)];
     const tone = tones.length === 1 ? tones[0] : null;
     const toneW = tone ? `${tone} ` : '';
     const pair = tones.length === 2 ? `${tones[0]} and ${tones[1]}` : null;
+    const colourW = pair ? `${pair} colours` : tone ? `${tone} colour` : many ? 'own colours' : 'own colour';
     // One source: its count is said ("single"); when the director placed it, its frame decision too (Denis 10.12, Codex
     // x187): fully inside the frame at the chosen place, or outside it. Several sources keep the 12.59 wording.
     const one = !many && lit.length === 1 ? lit[0] : null;
-    const where = one?.frame ? (one.frame.inFrame ? FRAME_WORDS[one.frame.region] || null : 'outside') : null;
+    // The words follow what the shot map finally shows (Codex x188 #4): a fixture the resolver kept out of the frame
+    // (behind the camera, forbidden by the author) is said to stay outside, whatever the director wished; a required
+    // one is inside. With no resolved state (the preview) the director's decision is used.
+    const fin = one?.placementId && frameOf ? frameOf(one.entityId) : null;
+    const seen = fin ? fin.state === 'visible' : one?.frame?.inFrame;
+    const region = fin?.region || one?.frame?.region || null;
+    const where = one?.placementId ? (seen ? FRAME_WORDS[region] || null : 'outside') : null;
     const guard = one
       ? (where === 'outside'
         ? `The ${place}'s ${own ? 'own ' : ''}single ${lights} stays outside the frame; no light source is visible in the frame.`
         : `Only the ${place}'s ${own ? 'own ' : ''}single ${lights}${where ? `, fully inside the frame ${where},` : ''} may glow in the frame; no other light source is visible in the frame.`)
       : `Only the ${place}'s ${own ? 'own ' : ''}${lights} may glow in the frame; no other light source is visible in the frame.`;
-    const tail = where === 'outside' ? 'the brightest parts roll off softly' : `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} ${pair ? `${pair} colours` : `${toneW}colour`} through a soft highlight roll-off`;
+    const tail = where === 'outside' ? 'the brightest parts roll off softly' : `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} ${colourW} through a soft highlight roll-off`;
     if (inside) return {
       scheme: 'night-interior', replacesLayer: true,
       background: `Behind ${who} the ${place} falls darker than ${pos} face: its light fades from ${pair ? `faint ${pair} patches` : `a faint ${toneW}patch`} behind ${pos} shoulder into near-black edges.`,

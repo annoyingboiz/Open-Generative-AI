@@ -12,9 +12,10 @@ export const FRAME_REGIONS = ['upper-left', 'upper-centre', 'upper-right', 'left
 export const FRAME_SHARES = ['tiny', 'small', 'medium'];
 const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 
-// The sources that need the director's place: on, placed by nothing but their height, not a sun or sky direction.
+// The sources that need the director's place: on (not uncertain, Codex x188), placed by nothing but their height, not a
+// sun or sky direction.
 export function needsPlacement(portrait) {
-  return (portrait?.sources || []).filter((s) => s.positionEvidence === 'height-only' && s.coordMode !== 'incoming-direction' && s.state !== 'off' && !s.excludedByAuthor);
+  return (portrait?.sources || []).filter((s) => s.positionEvidence === 'height-only' && s.coordMode !== 'incoming-direction' && s.state === 'on' && !s.excludedByAuthor);
 }
 
 // Normalises the director's raw lightPlacements against the portrait. Throws ShotMapError (the director is asked once
@@ -26,16 +27,25 @@ export function normalizePlacements(raw, portrait) {
   const out = [];
   const problems = [];
   need.forEach((src, k) => {
-    const r = list.find((x) => String(x?.sourceId || '') === src.id);
-    if (!r) { problems.push(`${src.id} (${src.kind}) has no record`); return; }
+    const recs = list.filter((x) => String(x?.sourceId || '') === src.id);
+    if (!recs.length) { problems.push(`${src.id} (${src.kind}) has no record`); return; }
+    if (recs.length > 1) { problems.push(`${src.id} has ${recs.length} records — give one`); return; }
+    const r = recs[0];
     const bearing = BEARINGS.includes(r?.coord?.bearing) ? r.coord.bearing : null;
     const radius = RADII.includes(r?.coord?.radius) && r.coord.radius !== 'infinite' ? r.coord.radius : null;
     if (!bearing || (bearing !== 'centre' && !radius)) { problems.push(`${src.id} needs coord.bearing and coord.radius`); return; }
-    const inFrame = r?.frame?.inFrame === true;
+    if (typeof r?.frame?.inFrame !== 'boolean') { problems.push(`${src.id} needs frame.inFrame true or false`); return; }
+    const inFrame = r.frame.inFrame;
+    if (inFrame && src.renderPolicy === 'result-only') { problems.push(`${src.id} is result-only and is never seen in the frame`); return; }
     const region = inFrame ? (FRAME_REGIONS.includes(r?.frame?.region) ? r.frame.region : null) : null;
     const share = inFrame ? (FRAME_SHARES.includes(r?.frame?.share) ? r.frame.share : null) : null;
     if (inFrame && (!region || !share)) { problems.push(`${src.id} is in the frame but has no frame.region or frame.share`); return; }
-    out.push({ id: `PL${k + 1}`, sourceId: src.id, objectId: src.objectId || null, kind: src.kind, coord: { bearing, radius: bearing === 'centre' ? null : radius, elevation: src.sceneCoord?.elevation || null }, frame: { inFrame, region, share }, reason: str(r?.reason, 200) || null, owner: 'B', provenance: 'director-decision' });
+    // Its height is the portrait's: the source's own, else its fixture's (Codex x188 #5) — one value for every consumer.
+    const fixture = src.objectId ? (portrait.objects || []).find((o) => o.id === src.objectId) : null;
+    const elevation = src.sceneCoord?.elevation || fixture?.sceneCoord?.elevation || null;
+    // A colour only where the portrait has none: the director's choice, never over the author's or a picture's.
+    const colour = src.colour ? null : (str(r?.colour, 40).toLowerCase() || null);
+    out.push({ id: `PL${k + 1}`, sourceId: src.id, objectId: src.objectId || null, kind: src.kind, coord: { bearing, radius: bearing === 'centre' ? null : radius, elevation }, frame: { inFrame, region, share }, colour, reason: str(r?.reason, 200) || null, owner: 'B', provenance: 'director-decision' });
   });
   if (problems.length) throw new ShotMapError(`lightPlacements: ${problems.slice(0, 4).join('; ')} — give one record for every height-only source that is on`);
   return out;
@@ -49,13 +59,15 @@ export function applyPlacements(an, placements) {
   for (const pl of placements) {
     const em = an.scene.emitters.find((m) => m.id === pl.sourceId);
     if (!em) continue;
-    const c = { bearing: pl.coord.bearing, radius: pl.coord.radius, elevation: em.sceneCoord?.elevation || pl.coord.elevation || 'high' };
+    const c = { bearing: pl.coord.bearing, radius: pl.coord.radius, elevation: pl.coord.elevation };
     em.sceneCoord = c; em.placementId = pl.id; em.frame = pl.frame;
+    if (pl.colour && !em.colour) { em.colour = pl.colour; em.colourBy = 'director'; }
     if (pl.objectId) {
       const ent = an.scene.entities.find((e) => e.id === pl.objectId);
       if (ent) { ent.sceneCoord = { ...c }; ent.placementId = pl.id; }
       const sh = (an.shot.entities || []).find((x) => x.entityId === pl.objectId);
-      if (sh && sh.presence !== 'forbidden') {
+      // The author's word wins: a forbidden fixture stays out, a required one stays in (Codex x188 #4).
+      if (sh && sh.presence !== 'forbidden' && sh.presence !== 'required') {
         sh.frameState = pl.frame.inFrame ? 'visible' : 'offFrame';
         sh.screenRegion = pl.frame.inFrame ? pl.frame.region : null;
       }
@@ -73,9 +85,9 @@ export function geometryPortrait(portrait, placements) {
   const g = JSON.parse(JSON.stringify(portrait));
   for (const pl of placements) {
     const s = g.sources.find((x) => x.id === pl.sourceId);
-    if (s) { s.sceneCoord = { bearing: pl.coord.bearing, radius: pl.coord.radius, elevation: s.sceneCoord?.elevation || pl.coord.elevation }; s.positionEvidence = 'director'; s.placementId = pl.id; }
+    if (s) { s.sceneCoord = { bearing: pl.coord.bearing, radius: pl.coord.radius, elevation: pl.coord.elevation }; s.positionEvidence = 'director'; s.placementId = pl.id; if (pl.colour && !s.colour) s.colour = pl.colour; }
     const o = pl.objectId ? g.objects.find((x) => x.id === pl.objectId) : null;
-    if (o) { o.sceneCoord = { bearing: pl.coord.bearing, radius: pl.coord.radius, elevation: o.sceneCoord?.elevation || s?.sceneCoord?.elevation || null }; o.positionEvidence = 'director'; }
+    if (o) { o.sceneCoord = { bearing: pl.coord.bearing, radius: pl.coord.radius, elevation: o.sceneCoord?.elevation || pl.coord.elevation }; o.positionEvidence = 'director'; }
   }
   return g;
 }

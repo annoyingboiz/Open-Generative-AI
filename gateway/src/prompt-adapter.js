@@ -9,7 +9,7 @@ import { writerPrompt } from './shot-map-prompts.js';
 import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem, lightPlan } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
 import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak } from './scene-portrait.js';
-import { normalizePlacements, applyPlacements, geometryPortrait } from './light-placement.js';
+import { needsPlacement, normalizePlacements, applyPlacements, geometryPortrait } from './light-placement.js';
 import { createTrace, addPass, attribute, finishTrace, claimRegistry, applyWriterMap, checkWriterMap, writerMapCoverage } from './astra-trace.js';
 import { buildLightBook, statementsOf, contributionEdge, EDGE_WORDS, viewStatements, enforceByPath, accumulate, resolveIntents } from './astra-light.js';
 import { exactAuthorFacts, buildContract, validateContract, newRequestId, authorSentences } from './astra-contract.js';
@@ -364,7 +364,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const crewHits = crewTermsIn([typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n'));
     const { optics: _o, ...ctxA } = ctx;
     const surveyJson = surveys.filter((x) => x.survey).map((x) => x.survey);
-    const bMsg = () => `PROMPT:\n${typed}\n\nCONTEXT (data):\n${JSON.stringify(contextBlock(ctxA, tags, false), null, 2)}${prior ? `\n\nSCENE MAP FROM THE PREVIOUS SHOT (data):\n${JSON.stringify(prior)}` : ''}\n\nPICTURE SURVEYS (data):\n${JSON.stringify(surveyJson)}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}\n\nSCENE PORTRAIT (immutable data): the complete inventory of the place and its light sources, with durable ids. Use these ids unchanged for every object and source you mention (shot.entities, focus, blocking, references). Do not copy the portrait's objects or sources into scene.entities or scene.emitters — the app adds them; scene.entities lists only things the author names that the portrait lacks, scene.emitters stays []. Do not add, remove, merge, rename, re-anchor or change the state of a light source. shot.entities stays as lean as without the portrait: a record for the subject(s) and what the author names, the subject's support, EVERY light-source object of the portrait (visible or offFrame), and at most the one or two large background planes this shot needs; other portrait objects get no record (small place contents are never listed). A source with renderPolicy \"result-only\" is never a visible fixture.\n${JSON.stringify(portraitForDirector(portrait))}${crewHits.some((h) => h.ambiguous) ? `\n\nCREW WORDS, ambiguous (data):\n${JSON.stringify(crewHits.filter((h) => h.ambiguous).map((h) => ({ term: h.term, said: h.alias })))}` : ''}`;
+    const needPlace = needsPlacement(portrait).length > 0;
+    const bMsg = () => `PROMPT:\n${typed}\n\nCONTEXT (data):\n${JSON.stringify(contextBlock(ctxA, tags, false), null, 2)}${prior ? `\n\nSCENE MAP FROM THE PREVIOUS SHOT (data):\n${JSON.stringify(prior)}` : ''}\n\nPICTURE SURVEYS (data):\n${JSON.stringify(surveyJson)}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}\n\nSCENE PORTRAIT (immutable data): the complete inventory of the place and its light sources, with durable ids. Use these ids unchanged for every object and source you mention (shot.entities, focus, blocking, references). Do not copy the portrait's objects or sources into scene.entities or scene.emitters — the app adds them; scene.entities lists only things the author names that the portrait lacks, scene.emitters stays []. Do not add, remove, merge, rename, re-anchor or change the state of a light source. shot.entities stays as lean as without the portrait: a record for the subject(s) and what the author names, the subject's support, EVERY light-source object of the portrait (visible or offFrame), and at most the one or two large background planes this shot needs; other portrait objects get no record (small place contents are never listed). A source with renderPolicy \"result-only\" is never a visible fixture.\n${JSON.stringify(portraitForDirector(portrait, { placement: needPlace }))}${crewHits.some((h) => h.ambiguous) ? `\n\nCREW WORDS, ambiguous (data):\n${JSON.stringify(crewHits.filter((h) => h.ambiguous).map((h) => ({ term: h.term, said: h.alias })))}` : ''}`;
     let need = crewSurveys ? picturesNeeded(surveys) : pics.map((p) => p.tag);
     const urlOf = (tag) => pics.find((p) => p.tag.toLowerCase() === String(tag).toLowerCase())?.url;
     let raw;
@@ -424,11 +425,11 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         raw = j;
         return an;
       };
-      try { return await twice('B', directorPrompt({ modelName, priorScene: Boolean(prior), withPictures: imgs.length > 0 }), bMsg(), 'crew-director', norm, imgs, 14000); } catch (error) {
+      try { return await twice('B', directorPrompt({ modelName, priorScene: Boolean(prior), withPictures: imgs.length > 0, placement: needPlace }), bMsg(), 'crew-director', norm, imgs, 14000); } catch (error) {
         // A picture that cannot be read fails before anything is sent: once more from the surveys and names only.
         if (!error?.beforeSend || !imgs.length) throw error;
         need = [];
-        return twice('B', directorPrompt({ modelName, priorScene: Boolean(prior), withPictures: false }), bMsg(), 'crew-director', norm, [], 14000);
+        return twice('B', directorPrompt({ modelName, priorScene: Boolean(prior), withPictures: false, placement: needPlace }), bMsg(), 'crew-director', norm, [], 14000);
       }
     };
     try {

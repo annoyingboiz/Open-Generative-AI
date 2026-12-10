@@ -253,3 +253,7 @@ test('x196: the director is told exactly which sources to place', async () => {
   const { directorPrompt } = await import('../src/crew-prompts.js');
   assert.match(directorPrompt({ modelName: 'm', placement: true }), /marked needsPlacement true \(and for no other source\)/);
 });
+
+test('x197: the retry message names the same sources as the instruction', () => {
+  assert.throws(() => normalizePlacements([], PORTRAIT()), /every source marked needsPlacement true, and for no other source/);
+});

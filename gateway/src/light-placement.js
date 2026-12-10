@@ -47,7 +47,7 @@ export function normalizePlacements(raw, portrait) {
     const colour = src.colour ? null : (str(r?.colour, 40).toLowerCase() || null);
     out.push({ id: `PL${k + 1}`, sourceId: src.id, objectId: src.objectId || null, kind: src.kind, coord: { bearing, radius: bearing === 'centre' ? null : radius, elevation }, frame: { inFrame, region }, colour, reason: str(r?.reason, 200) || null, owner: 'B', provenance: 'director-decision' });
   });
-  if (problems.length) throw new ShotMapError(`lightPlacements: ${problems.slice(0, 4).join('; ')} — give one record for every height-only source that is on`);
+  if (problems.length) throw new ShotMapError(`lightPlacements: ${problems.slice(0, 4).join('; ')} — give one record for every source marked needsPlacement true, and for no other source`);
   return out;
 }
 

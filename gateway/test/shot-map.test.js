@@ -357,8 +357,8 @@ test('Codex x186: a light fixture with no known place is not put in the frame by
   a.scene.emitters.find((m) => m.entityId === 'pendant').sceneCoord = { bearing: null, radius: null, elevation: 'overhead' };
   const ent = a.scene.entities.find((e) => e.id === 'pendant'); if (ent) ent.sceneCoord = { bearing: null, radius: null, elevation: 'overhead' };
   const sh = a.shot.entities.find((x) => x.entityId === 'pendant');
-  if (sh) { sh.presence = 'allowed'; sh.screenRegion = 'top-right'; sh.frameState = 'unknown'; }
-  else a.shot.entities.push({ entityId: 'pendant', presence: 'allowed', frameState: 'unknown', screenRegion: 'top-right', depthLayer: 'background' });
+  if (sh) { sh.presence = 'allowed'; sh.screenRegion = 'upper-right'; sh.frameState = 'unknown'; }
+  else a.shot.entities.push({ entityId: 'pendant', presence: 'allowed', frameState: 'unknown', screenRegion: 'upper-right', depthLayer: 'far' });
   assert.equal(item(run(a), 'pendant').state, 'offFrame');
   // Asked for by the author: seen.
   a.shot.entities.find((x) => x.entityId === 'pendant').presence = 'required';

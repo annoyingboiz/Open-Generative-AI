@@ -75,6 +75,15 @@ test('golden: a picture plus a lamp the director placed — the linked sentence 
   assert.doesNotMatch(JSON.stringify(vis), /fully inside the frame|upper left/);
 });
 
+test('golden (x218): with only placed sources the picture patch has no borrowed tone; a placed picture lamp is not the picture\'s own', () => {
+  const placedPic = (mode) => ({ ...PEND('l1', 'p1', 'warm'), placementId: 'PL1', sceneCoord: { bearing: 'back-left', radius: 'near', elevation: 'overhead' }, placed: { mode, region: mode === 'visible' ? 'upper-left' : null, family: 'shielded-downward-emitter', bodySize: 'head-scale', heightVsHead: 'head-plus-near' } });
+  const hid = plan(A({ emitters: [placedPic('hidden')] }));
+  assert.equal(hid.background, 'Behind the woman the café falls darker than her face: its light fades from a faint patch behind her shoulder into near-black edges.');
+  assert.equal(hid.guard, undefined);
+  const vis = plan(A({ emitters: [placedPic('visible')] }));
+  assert.equal(vis.guard, "Only the café's single pendant lamp may glow in the frame; no other light source is visible in the frame.");
+});
+
 test('golden: the picture flag never reaches the writer', () => {
   assert.equal(JSON.stringify(lightPlan(V(), A())).includes('picture'), false);
 });

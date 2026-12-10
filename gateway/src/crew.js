@@ -639,7 +639,8 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
       const shownP = lit.filter(({ m }) => !m.placementId);
       const kindsP = (arr) => { const mp = new Map(); for (const { m, k } of arr) { const st = mp.get(k) || new Set(); st.add(m.entityId); mp.set(k, st); } return [...mp].map(([kk, ids]) => [kk, ids.size]); };
       const andP = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
-      const toneSet = shownP.length ? shownP : lit;
+      // Tones from the unplaced shown sources only (Codex x218 #1): a placed lamp never colours the picture's patch.
+      const toneSet = shownP;
       const kinds = kindsP(toneSet);
       const many = kinds.length > 1 || (kinds[0] && kinds[0][1] > 1);
       const named = andP(kinds.map(([kk, n]) => plural(kk, n)));
@@ -654,7 +655,8 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
       const glowing = [...shownP, ...placedP.filter((x) => x.mode === 'visible')];
       const gk = kindsP(glowing);
       const gOne = glowing.length === 1 && gk.length === 1;
-      const own = glowing.every(fromPicture);
+      // A source the director placed is not the picture's own, even when the picture shows it (Codex x218 #2).
+      const own = !glowing.some(({ m }) => m.placementId) && glowing.every(fromPicture);
       const guard = glowing.length ? `Only the ${place}'s ${own ? 'own ' : ''}${gOne ? 'single ' : ''}${andP(gk.map(([kk, n]) => (n === 1 ? kk : `${NUM[n] || n} ${plural(kk, n)}`)))} may glow in the frame; no other light source is visible in the frame.` : null;
       const tail = shownP.length ? `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} ${colourW} through a soft highlight roll-off` : 'the brightest parts roll off softly';
       if (inside) return pictureOwned({

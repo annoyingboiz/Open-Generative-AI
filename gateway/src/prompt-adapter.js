@@ -508,7 +508,14 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // Stage B: the edge of every light is the code's, from its source's path (the department's own hard/soft is kept as
     // proposedHardness in the trace only).
     const subjectAt = analysis.scene.entities.find((e) => e.id === analysis.shot.camera?.lookAtEntityId)?.sceneCoord || null;
-    const c1Norm = (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); pl.sourceCoverage = checkCoverage(j, pl, portrait); pl.contributions = pl.contributions.slice(0, 16).map((c) => { const edge = contributionEdge(c, geoPortrait, { subjectCoord: subjectAt }); return { ...c, proposedHardness: c.hardness, edge, hardness: EDGE_WORDS[edge] }; }); return { ...pl, audit }; };
+    const c1Norm = (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); pl.sourceCoverage = checkCoverage(j, pl, portrait);
+      // A light the director placed lights the framed face (Denis 10.12, Codex x206 #2): the light department may not
+      // say it reaches nothing, and gives at least one result on the framed subject.
+      const framedId = analysis.shot?.camera?.lookAtEntityId;
+      for (const p of placements) {
+        if (pl.sourceCoverage?.[p.sourceId]) throw new ShotMapError(`light plan: ${p.sourceId} was placed by the director to light the framed subject's face — it reaches her; give its result on her face`);
+        if (framedId && !pl.contributions.some((c) => c.emitterId === p.sourceId && c.targetResults.some((t) => t.entityId === framedId))) throw new ShotMapError(`light plan: ${p.sourceId} was placed by the director to light the framed subject's face — give one contribution from it with a result on her (entityId ${framedId})`);
+      } pl.contributions = pl.contributions.slice(0, 16).map((c) => { const edge = contributionEdge(c, geoPortrait, { subjectCoord: subjectAt }); return { ...c, proposedHardness: c.hardness, edge, hardness: EDGE_WORDS[edge] }; }); return { ...pl, audit }; };
     const c1Run = (extra = '') => twice('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', c1Norm, [], 6000);
     // The corrective light plan is one call (the single repair), not another two-call cycle (Codex x140).
     const c1Once = async (extra) => { const r = await call('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', [], 6000); return { value: c1Norm(strictJson(r.text)) }; };

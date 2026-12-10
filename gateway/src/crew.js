@@ -400,12 +400,16 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
       const phrases = [...new Set(lk.hidden.flatMap((h) => [h.name, h.kind]).filter((x) => x && x.length > 2))].sort((a, b) => b.length - a.length);
       const re = new RegExp(`\\b(?:the|a|an|this|that|its)?\\s*(?:${phrases.map(esc).join('|')})s?\\b`, 'gi');
       const swap = (t) => String(t).replace(re, (m0) => (/^[A-Z]/.test(m0) ? 'The single light from beyond the frame' : 'the single light from beyond the frame'));
-      v.authorLight = (v.authorLight || []).map(swap);
-      v.sceneFacts = (v.sceneFacts || []).map(swap);
+      // Everywhere the writer reads words (Codex x206 #3), except the author's verbatim words (dialogue, on-screen text).
+      for (const k of ['authorLight', 'sceneFacts', 'subject', 'action', 'authorFraming', 'keep', 'sound']) if (Array.isArray(v[k])) v[k] = v[k].map(swap);
       if (v.style?.facts) v.style.facts = v.style.facts.map(swap);
+      v.lightingResults = (v.lightingResults || []).map((l) => ({ ...l, results: (l.results || []).map(swap) }));
+      if (map.check.lightResults) map.check.lightResults = map.check.lightResults.map(swap);
+      if (map.check.keyResults) map.check.keyResults = map.check.keyResults.map((g) => g.map(swap));
+      const verbatim = (map.check.allFacts || []).filter((f) => f.verbatim).map((f) => String(f.original || '').toLowerCase());
       const bad = (t) => HIDDEN_FIXTURE_WORDS.some((w) => hasWord(String(t), w)) || phrases.some((ph) => hasWord(String(t), ph));
       for (const f of map.check.facts.concat(map.check.allFacts || [])) { f.terms = (f.terms || []).filter((t) => !bad(t)); f.own = (f.own || []).filter((t) => !bad(t)); }
-      map.check.hiddenWords = [...new Set([...HIDDEN_FIXTURE_WORDS, ...phrases])];
+      map.check.hiddenWords = [...new Set([...HIDDEN_FIXTURE_WORDS, ...phrases])].filter((w) => !verbatim.some((t) => hasWord(t, w)));
     }
     // Night: the focus sentence and the layers lose "round bokeh" — it asks for points of light behind her (bridge
     // test 10.12: no points without it).
@@ -585,12 +589,14 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
     });
     // The colour comes from the sources (Denis 10.12: a cold light must never be called warm); one source of unknown
     // colour makes the set colourless (Codex x188 #6).
-    const kindsOf = (arr) => { const mp = new Map(); for (const { m, k } of arr) { const st = mp.get(k) || new Set(); st.add(m.entityId); mp.set(k, st); } return [...mp].map(([kk, ids]) => [kk, ids.size]).slice(0, 2); };
+    // Every kind is said (Codex x206 #4: a third visible kind left out of the guard was then "not allowed" to glow).
+    const kindsOf = (arr) => { const mp = new Map(); for (const { m, k } of arr) { const st = mp.get(k) || new Set(); st.add(m.entityId); mp.set(k, st); } return [...mp].map(([kk, ids]) => [kk, ids.size]); };
+    const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
     const kinds = kindsOf(shown);
     const many = kinds.length > 1 || (kinds[0] && kinds[0][1] > 1);
     const list = kinds.map(([kk, n]) => (n === 1 ? kk : `${NUM[n] || n} ${plural(kk, n)}`));
-    const lights = list.length > 1 ? `${list[0]} and ${list[1]}` : list[0];
-    const named = kinds.map(([kk, n]) => plural(kk, n)).join(' and ');
+    const lights = andList(list);
+    const named = andList(kinds.map(([kk, n]) => plural(kk, n)));
     const toneList = shown.map(({ m }) => toneOf(m.colour));
     const tones = toneList.some((t) => !t) ? [] : [...new Set(toneList)];
     const tone = tones.length === 1 ? tones[0] : null;
@@ -646,6 +652,8 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
   // then refused.
   // Byte for byte (Codex x158): case, quotes and spacing count.
   for (const t of map.check.lightPlan || []) if (!text.includes(t)) { hard.push('a light-plan sentence is not written word for word'); break; }
+  // ... and exactly once (Codex x206 #6).
+  for (const t of map.check.lightPlan || []) if (text.split(t).length > 2) { hard.push('a light-plan sentence is written more than once'); break; }
   // A hidden source is never named (Denis 10.12): no fixture word anywhere outside the author's dialogue.
   for (const w of map.check.hiddenWords || []) if (hasWord(prose, w)) { hard.push(`a hidden light source is named ("${w}"): say only its light from beyond the frame`); break; }
   // With a linked light the cheek is named by its screen side only: "her left cheek" is the screen's right (Codex x202).

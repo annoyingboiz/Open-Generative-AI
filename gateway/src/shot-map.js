@@ -691,15 +691,16 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   const keyResults = [];
   for (const c of contributions) {
     const x = c.src?.entityId ? byItem.get(c.src.entityId) : null;
-    const results = c.targetResults.map((t) => t.effect).filter((r) => { const l = leak(r); if (l) warnings.push({ id: 'leak', note: `A light result named something out of frame (${l}); dropped.` }); return !l; });
+    const placedSrc = c.src?.placementId || (c.emitterId && A.scene.emitters.find((m) => m.id === c.emitterId)?.placementId);
+    const results = c.targetResults.map((t) => t.effect).filter((r) => { const l = leak(r); if (l) warnings.push({ id: 'leak', note: `A light result named something out of frame (${l}); dropped.` }); return !l; })
+      // A source the director placed has its own linked sentence (where it is, its light on the face, its side): its
+      // results never name a side of their own (Denis 10.12, Codex x206 #2).
+      .filter((r) => { if (!placedSrc || !/\b(?:screen[- ](?:left|right)|frame (?:left|right)|(?:her|his|their) (?:left|right))\b/i.test(r)) return true; warnings.push({ id: 'linked-side', note: 'A result of a placed light named a side of its own; dropped (the linked sentence says the side).' }); return false; });
     if (!results.length) continue;
     retainedContributions.push({ id: c.id, kind: c.kind, emitterId: c.emitterId || null, motivationEmitterId: c.motivationEmitterId || null });
     // The key is a light that gives light (a deeper shadow labelled "key" is not the key light — 9.12 dry run).
     if (c.role === 'key' && !['subtractive', 'specular'].includes(c.kind)) keyResults.push(results);
-    // A source the director placed has its own linked sentence (where it is, its light on the face): its results are
-    // written without a direction of their own and never name it (Denis 10.12; "from the front, frame left" read as a
-    // frontal wash, Codex x201).
-    const placedSrc = c.src?.placementId || (c.emitterId && A.scene.emitters.find((m) => m.id === c.emitterId)?.placementId);
+    // ... and is written without a direction of its own ("from the front, frame left" read as a frontal wash, Codex x201).
     if (placedSrc) { lightingResults.push({ hardness: c.hardness || c.src?.hardness || null, colour: c.colour || c.src?.colour || null, linked: true, results }); continue; }
     lightingResults.push({ direction: c.frameDirection, hardness: c.hardness || c.src?.hardness || null, colour: c.colour || c.src?.colour || null, ...(x?.state === 'visible' && !quiet(x) ? { from: x.e.name } : {}), results });
   }

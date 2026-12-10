@@ -13,6 +13,7 @@ export const FRAME_REGIONS = ['upper-left', 'upper-centre', 'upper-right', 'left
 // How the fixture looks against the framed head and how high it hangs (Denis 10.12, Codex x204/x205): classes of the
 // frame, never measures.
 export const BODY_SIZES = ['sub-head', 'head-scale', 'multi-head', 'extended'];
+export const PLACEABLE_FAMILIES = ['shielded-downward-emitter', 'recessed-cutoff-emitter', 'compact-bare-emitter', 'translucent-envelope-emitter', 'wall-mounted-apertured-emitter'];
 export const HEIGHTS = ['below-head', 'head-level', 'head-plus-near', 'head-plus-mid', 'head-plus-far'];
 // The author's own words about seeing a source win over the director (Denis 10.12): "the lamp is not seen" → hidden,
 // "the lamp is in the frame" → visible. Only a sentence that names the source's own kind counts.
@@ -49,6 +50,9 @@ export function normalizePlacements(raw, portrait, { typed = '' } = {}) {
   const list = Array.isArray(raw) ? raw : [];
   const out = [];
   const problems = [];
+  // A record for any other source is refused too (Codex x206 #7): the instruction says "and for no other source".
+  const needIds = new Set(need.map((x) => x.id));
+  for (const r of list) if (!needIds.has(String(r?.sourceId || ''))) problems.push(`${String(r?.sourceId || '?').slice(0, 40)} is not marked needsPlacement: give no record for it`);
   need.forEach((src, k) => {
     const recs = list.filter((x) => String(x?.sourceId || '') === src.id);
     if (!recs.length) { problems.push(`${src.id} (${src.kind}) has no record`); return; }
@@ -72,8 +76,9 @@ export function normalizePlacements(raw, portrait, { typed = '' } = {}) {
     // The family: the portrait's when it knows it (the author's words or a picture); the director's only when it does not.
     const known = src.family && src.family !== 'unknown' && src.familyEvidence !== 'inferred';
     const fam = r?.family == null || r.family === '' ? null : String(r.family);
-    if (known && fam && fam !== src.family) { problems.push(`${src.id} family is ${src.family} (the portrait's): give family null`); return; }
-    if (!known && (!fam || !FAMILIES.includes(fam) || fam === 'unknown')) { problems.push(`${src.id} family is unknown: give one family key`); return; }
+    if (known && fam) { problems.push(`${src.id} family is ${src.family} (the portrait's): give family null`); return; }
+    // A fixture the director chooses is one a crew hangs or mounts (Codex x206 #5): each has its own visible wording.
+    if (!known && (!fam || !PLACEABLE_FAMILIES.includes(fam))) { problems.push(`${src.id} family is unknown: give one of ${PLACEABLE_FAMILIES.join(', ')}`); return; }
     // Its height is the portrait's: the source's own, else its fixture's (Codex x188 #5) — one value for every consumer.
     const fixture = src.objectId ? (portrait.objects || []).find((o) => o.id === src.objectId) : null;
     const elevation = src.sceneCoord?.elevation || fixture?.sceneCoord?.elevation || null;
@@ -153,6 +158,13 @@ export function checkPlacementView(an, placements) {
   // Never behind the person it lights (Denis 10.12): from behind it lights only an edge, the face stays dark.
   const behind = (placements || []).filter((pl) => { const r = frameDirection(pl.coord, cam, { subject: subj }).rel; return r != null && Math.abs(r) < 67.5; });
   if (behind.length) throw new ShotMapError(`lightPlacements: ${behind.map((pl) => pl.sourceId).join(', ')} stands behind the subject it lights — place it between the camera and the subject, above or to the side of her face`);
+  // A side for the light on the face (Codex x206 #1): straight in front of her it lights both cheeks flat; and a visible
+  // fixture stands on the side of the frame its light comes from.
+  const sideOf = (pl) => { const r = frameDirection(pl.coord, cam, { subject: subj }).rel; return r == null ? undefined : Math.abs(r) > 157.5 ? null : r > 0 ? 'right' : 'left'; };
+  const flat = (placements || []).filter((pl) => sideOf(pl) === null);
+  if (flat.length) throw new ShotMapError(`lightPlacements: ${flat.map((pl) => pl.sourceId).join(', ')} stands straight in front of the subject — move it a little to one side so its light falls on one cheek`);
+  const wrong = (placements || []).filter((pl) => { const sd = sideOf(pl); const rg = pl.frame?.region; return pl.frame?.inFrame && sd && ((sd === 'right' && /left/.test(rg || '')) || (sd === 'left' && /right/.test(rg || ''))); });
+  if (wrong.length) throw new ShotMapError(`lightPlacements: ${wrong.map((pl) => pl.sourceId).join(', ')} is seen on one side of the frame but its place lights her from the other — make the region and the place agree`);
 }
 
 // A copy of the portrait for light geometry only (paths, edges, distances): placed sources and their fixtures carry

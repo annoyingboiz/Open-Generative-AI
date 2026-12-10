@@ -203,7 +203,9 @@ test('x191: an in-frame wish beside or behind the camera is refused; the depth l
   const an = (coord) => ({ scene: { emitters: [], entities: [{ id: 'her', sceneCoord: { bearing: 'centre' } }] }, shot: { camera: { coord: cam, lookAtEntityId: 'her' }, entities: [] } });
   const pl = (coord, inFrame = true) => [{ sourceId: 'lamp', coord, frame: { inFrame, region: inFrame ? 'upper-left' : null } }];
   assert.throws(() => checkPlacementView(an(), pl({ bearing: 'axis-back', radius: 'far' })), ShotMapError, 'behind the camera');
-  assert.doesNotThrow(() => checkPlacementView(an(), pl({ bearing: 'axis-back', radius: 'far' }, false)), 'outside is fine anywhere');
+  assert.doesNotThrow(() => checkPlacementView(an(), pl({ bearing: 'back-left', radius: 'far' }, false)), 'outside, beside the camera, to one side: fine');
+  assert.throws(() => checkPlacementView(an(), pl({ bearing: 'axis-back', radius: 'far' }, false)), /straight in front of the subject/, 'a side is needed (x206 #1)');
+  assert.throws(() => checkPlacementView(an(), [{ sourceId: 'lamp', coord: { bearing: 'back-right', radius: 'near' }, frame: { inFrame: true, region: 'upper-left' } }]), /other/, 'seen on the left but lighting from the right (x206 #1)');
   assert.doesNotThrow(() => checkPlacementView(an(), pl({ bearing: 'back-left', radius: 'near' })), 'between the camera and her, to one side');
   assert.throws(() => checkPlacementView(an(), pl({ bearing: 'forward-left', radius: 'near' }, false)), /behind the subject/, 'never behind the person it lights (Denis 10.12), hidden or not');
   assert.equal(depthLayerOf({ bearing: 'axis-forward', radius: 'far' }, cam), 'far');
@@ -320,4 +322,16 @@ test('10.12: after the clip, the written side and the visible fixture are checke
   assert.equal(checkMeasuredLight({ mode: 'visible', region: 'upper-left' }, { v2: { clip: { tracks: [{ c: [0.2, 0.1] }] } } }).fixture.verdict, 'pass');
   assert.equal(checkMeasuredLight({ mode: 'visible', region: 'upper-left' }, { v2: { clip: { tracks: [{ c: [0.8, 0.7] }] } } }).fixture.verdict, 'fail');
   assert.equal(checkMeasuredLight({ mode: 'visible', region: 'upper-left' }, { v2: { clip: {} } }).fixture.verdict, 'manual-review');
+});
+
+test('x206: strict records — no record for another source, family null when known, only fixtures a crew hangs', () => {
+  assert.throws(() => normalizePlacements([REC(), { ...REC(), sourceId: 'win' }], PORTRAIT()), /win is not marked needsPlacement/);
+  const known = PORTRAIT(); known.sources[0].family = 'shielded-downward-emitter'; known.sources[0].familyEvidence = 'reference';
+  assert.throws(() => normalizePlacements([REC()], known), /give family null/, 'even the same family');
+  assert.throws(() => normalizePlacements([REC({ family: 'linear-tube-emitter' })], PORTRAIT()), /give one of/);
+});
+
+test('x206: every shown kind is in the guard, not only two', () => {
+  const an = NIGHT([L('a', 'f1', 'warm'), { id: 'w1', entityId: 'w', kind: 'window', state: 'on', source: 'reference-observation', colour: 'warm' }, { id: 's1', entityId: 'f2', kind: 'screen', state: 'on', source: 'user-text', colour: 'warm' }]);
+  assert.equal(lightPlan(V, an).guard, 'Only the lamp, window and screen may glow in the frame; no other light source is visible in the frame.');
 });

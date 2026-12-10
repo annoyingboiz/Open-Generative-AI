@@ -56,6 +56,9 @@ export function normalizePlacements(raw, portrait) {
 export function applyPlacements(an, placements) {
   if (!placements?.length) return an;
   const framedId = framedIdOf(an); // once, before any record changes (the resolver's own rule, Codex x193)
+  // Every later reader (departments, light directions) finds the subject by the camera's target: with a placement it is
+  // set to the framed subject when B left it empty, so all of them agree with the resolver (Codex x194).
+  if (an.shot?.camera && !an.shot.camera.lookAtEntityId && framedId) an.shot.camera.lookAtEntityId = framedId;
   for (const pl of placements) {
     const em = an.scene.emitters.find((m) => m.id === pl.sourceId);
     if (!em) continue;
@@ -70,7 +73,7 @@ export function applyPlacements(an, placements) {
       // Its depth in the shot follows the chosen place (Codex x191): in front of the subject or how far beyond it.
       const subjAt = an.scene.entities.find((e) => e.id === framedId)?.sceneCoord || null;
       const layer = depthLayerOf(c, an.shot?.camera?.coord, subjAt);
-      if (sh && layer) { sh.depthLayer = layer; delete sh.depthRangeM; }
+      if (sh && layer && pl.objectId !== framedId) { sh.depthLayer = layer; delete sh.depthRangeM; } // a framed fixture keeps its focus
       if (sh && sh.presence === 'required') sh.frameState = 'visible';
       else if (sh && sh.presence !== 'forbidden') {
         sh.frameState = pl.frame.inFrame ? 'visible' : 'offFrame';

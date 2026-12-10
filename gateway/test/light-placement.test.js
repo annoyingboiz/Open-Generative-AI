@@ -227,3 +227,13 @@ test('x193: the framed subject is found by the resolver\'s own rule (focus recor
   applyPlacements(a, normalizePlacements([REC({ coord: { bearing: 'centre', radius: null } })], PORTRAIT()));
   assert.equal(a.shot.entities[1].depthLayer, 'foreground');
 });
+
+test('x194: with a placement the camera target is the framed subject for every reader; a framed fixture keeps its focus', () => {
+  const cam = { bearing: 'axis-back', radius: 'mid' };
+  const a = { scene: { emitters: [{ id: 'lamp', entityId: 'fixture', sceneCoord: {} }], entities: [{ id: 'fixture', sceneCoord: {} }, { id: 'her', sceneCoord: { bearing: 'axis-forward', radius: 'far' } }] }, shot: { camera: { coord: cam }, entities: [{ entityId: 'her', depthLayer: 'focus' }, { entityId: 'fixture', depthLayer: 'far' }] } };
+  applyPlacements(a, normalizePlacements([REC()], PORTRAIT()));
+  assert.equal(a.shot.camera.lookAtEntityId, 'her');
+  const b = { scene: { emitters: [{ id: 'lamp', entityId: 'fixture', sceneCoord: {} }], entities: [{ id: 'fixture', sceneCoord: {} }] }, shot: { camera: { coord: cam }, entities: [{ entityId: 'fixture', depthLayer: 'focus' }] } };
+  applyPlacements(b, normalizePlacements([REC()], PORTRAIT()));
+  assert.equal(b.shot.entities[0].depthLayer, 'focus');
+});

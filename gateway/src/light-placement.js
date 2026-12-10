@@ -66,8 +66,9 @@ export function applyPlacements(an, placements) {
       const ent = an.scene.entities.find((e) => e.id === pl.objectId);
       if (ent) { ent.sceneCoord = { ...c }; ent.placementId = pl.id; }
       const sh = (an.shot.entities || []).find((x) => x.entityId === pl.objectId);
-      // The author's word wins: a forbidden fixture stays out, a required one stays in (Codex x188 #4).
-      if (sh && sh.presence !== 'forbidden' && sh.presence !== 'required') {
+      // The author's word wins: a forbidden fixture stays out, a required one is in (Codex x188 #4, x189).
+      if (sh && sh.presence === 'required') sh.frameState = 'visible';
+      else if (sh && sh.presence !== 'forbidden') {
         sh.frameState = pl.frame.inFrame ? 'visible' : 'offFrame';
         sh.screenRegion = pl.frame.inFrame ? pl.frame.region : null;
       }
@@ -87,7 +88,7 @@ export function geometryPortrait(portrait, placements) {
     const s = g.sources.find((x) => x.id === pl.sourceId);
     if (s) { s.sceneCoord = { bearing: pl.coord.bearing, radius: pl.coord.radius, elevation: pl.coord.elevation }; s.positionEvidence = 'director'; s.placementId = pl.id; if (pl.colour && !s.colour) s.colour = pl.colour; }
     const o = pl.objectId ? g.objects.find((x) => x.id === pl.objectId) : null;
-    if (o) { o.sceneCoord = { bearing: pl.coord.bearing, radius: pl.coord.radius, elevation: o.sceneCoord?.elevation || pl.coord.elevation }; o.positionEvidence = 'director'; }
+    if (o) { o.sceneCoord = { bearing: pl.coord.bearing, radius: pl.coord.radius, elevation: pl.coord.elevation }; o.positionEvidence = 'director'; }
   }
   return g;
 }

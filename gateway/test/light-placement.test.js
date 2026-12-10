@@ -137,6 +137,7 @@ test('x188: the template follows what the shot map finally shows, not the wish',
   const out = NIGHT([L('a', 'f1', 'warm', { inFrame: false, region: null, share: null })]);
   assert.match(lightPlan(V, out, { frameOf: () => ({ state: 'visible', region: null }) }).guard, /^Only the room's single lamp may glow/, 'required by the author: in, with no invented place');
   assert.match(lightPlan(V, an, { frameOf: () => ({ state: 'visible', region: 'upper-right' }) }).guard, /at the upper right/);
+  assert.match(lightPlan(V, an, { frameOf: () => ({ state: 'visible', region: null }) }).guard, /^Only the room's single lamp may glow/, 'no resolved region: no wished region words (x189)');
 });
 
 test('x188: strict records — one per source, inFrame a boolean, result-only never in frame, uncertain needs none', () => {
@@ -159,15 +160,18 @@ test('x188: the height is the portrait\'s (source, else fixture) for every consu
   assert.equal(an.scene.emitters[0].sceneCoord.elevation, 'low'); assert.equal(an.scene.emitters[0].colour, 'cold blue');
   const g = geometryPortrait(p, [pl]);
   assert.equal(g.sources[0].sceneCoord.elevation, 'low'); assert.equal(g.sources[0].colour, 'cold blue');
+  const h = PORTRAIT(); h.objects[0].sceneCoord = { elevation: 'low' };
+  const gh = geometryPortrait(h, normalizePlacements([REC()], h));
+  assert.equal(gh.sources[0].sceneCoord.elevation, 'high'); assert.equal(gh.objects[0].sceneCoord.elevation, 'high', 'one height for source and fixture (x189)');
   const c = PORTRAIT(); c.sources[0].colour = 'amber';
   assert.equal(normalizePlacements([REC({ colour: 'blue' })], c)[0].colour, null, 'the portrait colour stays');
 });
 
 test('x188: the author\'s presence wins over the director\'s frame decision', () => {
   const pls = normalizePlacements([REC({ frame: { inFrame: false } })], PORTRAIT());
-  const an = { scene: { emitters: [{ id: 'lamp', entityId: 'fixture', sceneCoord: {} }], entities: [{ id: 'fixture', sceneCoord: {} }] }, shot: { camera: {}, entities: [{ entityId: 'fixture', frameState: 'visible', presence: 'required' }] } };
+  const an = { scene: { emitters: [{ id: 'lamp', entityId: 'fixture', sceneCoord: {} }], entities: [{ id: 'fixture', sceneCoord: {} }] }, shot: { camera: {}, entities: [{ entityId: 'fixture', frameState: 'offFrame', presence: 'required' }] } };
   applyPlacements(an, pls);
-  assert.equal(an.shot.entities[0].frameState, 'visible');
+  assert.equal(an.shot.entities[0].frameState, 'visible', 'required is in, even against an offFrame record (x189)');
 });
 
 test('x188: without a placement the light book identity and the director prompt are as before', async () => {

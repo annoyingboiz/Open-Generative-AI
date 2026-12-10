@@ -201,7 +201,7 @@ export function productionBrief(analysis, director, { surveys = [], look = {}, a
   return {
     authorLocks: locks,
     continuity: { timeOfDay: analysis.scene.environment.timeOfDay, weather: analysis.scene.environment.weather, era: analysis.scene.environment.era || look.era || null, insideOutside: analysis.scene.environment.insideOutside, placeType: analysis.scene.environment.placeType },
-    sourceGraph: analysis.scene.emitters.map((m) => ({ id: m.id, kind: m.kind, entity: m.entityId ? analysis.scene.entities.find((e) => e.id === m.entityId)?.name : null, sceneCoord: m.sceneCoord, coordMode: m.coordMode, state: m.state, colour: m.colour, size: m.size, authorLocked: m.source === 'user-text' , ...sourceExtra(m, portrait, sourceShots, subjectAt)})),
+    sourceGraph: analysis.scene.emitters.map((m) => ({ id: m.id, kind: m.kind, entity: m.entityId ? analysis.scene.entities.find((e) => e.id === m.entityId)?.name : null, sceneCoord: m.sceneCoord, coordMode: m.coordMode, state: m.state, colour: m.colour, ...(m.colourBy ? { colourBy: m.colourBy } : {}), size: m.size, authorLocked: m.source === 'user-text' , ...sourceExtra(m, portrait, sourceShots, subjectAt)})),
     entities: analysis.scene.entities.map((e) => { const s = analysis.shot.entities.find((x) => x.entityId === e.id); return { id: e.id, name: e.name, kind: e.kind, layer: s?.depthLayer || null, region: s?.screenRegion || null, inFrame: visibleIds.has(e.id), finish: e.finish || null, value: e.value || null, surfaceIds: e.surfaceIds }; }),
     camera: analysis.shot.camera, focus: analysis.shot.focus, ...(aspect ? { frameFormat: aspect } : {}),
     valueRelation: director.brief.valueRelation,
@@ -309,7 +309,7 @@ export function mergeCrew(analysis, director, brief, { atmos = null, colour = nu
   // C4 colour: words only; colours the scene has; no directions, objects or reflections.
   let col = null;
   if (colour) {
-    const allowed = new Set([...brief.palette.physical, ...brief.palette.protected, authorText, ...analysis.scene.entities.map((e) => e.name)].join(' ').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2));
+    const allowed = new Set([...brief.palette.physical, ...brief.palette.protected, authorText, ...analysis.scene.entities.map((e) => e.name), ...analysis.scene.emitters.filter((m) => m.colourBy === 'director').map((m) => m.colour)].join(' ').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2));
     const keep = (v, k) => { if (!v) return null; if (DIRECTION_RE.test(v)) { dropped.push({ by: 'colour', what: `${k}: ${v}`, why: 'a grade cannot make light directions or reflections' }); return null; } return vetoed(v) ? null : v; };
     const paletteUse = colour.paletteUse.filter((c) => { const ok = c.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2).every((w) => allowed.has(w) || /^(?:warm|cool|deep|pale|soft|neutral|dark|light|muted|rich|clean|dirty|natural|skin|tones?|whites?|blacks?|near|subdued|faint|slight|bright|dim|low|high|dusty|burnt|warmish|coolish|greyish|grayish)$/.test(w)); if (!ok) dropped.push({ by: 'colour', what: c, why: 'a colour the scene does not have' }); return ok; });
     col = { curve: keep(colour.curve, 'curve'), blacks: keep(colour.blacks, 'blacks'), highlights: keep(colour.highlights, 'highlights'), skin: keep(colour.skin, 'skin'), finish: keep(colour.finish, 'finish'),
@@ -521,7 +521,7 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
     // one is inside. With no resolved state (the preview) the director's decision is used.
     const fin = one?.placementId && frameOf ? frameOf(one.entityId) : null;
     const seen = fin ? fin.state === 'visible' : one?.frame?.inFrame;
-    const region = fin?.region || one?.frame?.region || null;
+    const region = fin ? fin.region : one?.frame?.region || null;
     const where = one?.placementId ? (seen ? FRAME_WORDS[region] || null : 'outside') : null;
     const guard = one
       ? (where === 'outside'

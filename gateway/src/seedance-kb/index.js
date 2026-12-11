@@ -54,7 +54,7 @@ function bm25(qt, d) {
 const est = (t) => Math.ceil(String(t).length / 4);
 // One search: free text (the departments' own intentions and the scene facts) plus topics. Returns the lanes, each record
 // trimmed to what the specialist needs, within a token budget.
-export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3, cautionPerTopic = 2, avoidPerTopic = 4, tokenBudget = 4200, exclude = [] } = {}) {
+export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3, cautionPerTopic = 3, avoidPerTopic = 5, tokenBudget = 6500, exclude = [] } = {}) {
   if (!INDEX) loadKb();
   const want = topics.filter((t) => TOPICS.includes(t));
   const qt = [...new Set(tokens(text))];
@@ -63,7 +63,10 @@ export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3,
     .filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
   // Only records near the best of their lane: a long query shares common words (face, light, shoulder) with many
   // unrelated official prompts (dry-run audit 11.12).
-  const lane = (st) => { const l = scored.filter((x) => st(x.d.r.status)); const top = l[0]?.s || 0; return l.filter((x) => x.s >= 0.45 * top); };
+  // Our own findings (tested) are few and all count: every one on these topics is kept, best first (Denis 11.12: "why do
+  // you forget our findings"); others' records only near the best of their lane.
+  const OURS = new Set(['tested-ok', 'tested-weak', 'tested-fail']);
+  const lane = (st) => { const l = scored.filter((x) => st(x.d.r.status)); const top = l[0]?.s || 0; return l.filter((x) => OURS.has(x.d.r.status) || x.s >= 0.45 * top); };
   const pick = (list, per) => {
     const out = []; const used = new Map();
     const parents = new Set();
@@ -90,14 +93,14 @@ export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3,
   const view = (r) => ({ id: r.id, status: r.status, topics: r.topics.filter((t) => !want.length || want.includes(t)).slice(0, 4), text: ['tested-ok', 'tested-weak', 'tested-fail'].includes(r.status) ? r.text.slice(0, 450) : snippet(r.text),
     ...(r.conditions ? { when: r.conditions } : {}), ...(r.evidence ? { evidence: r.evidence.map((e) => ({ gate: e.gate, cells: e.cells || e.cell, measurements: e.measurements, verdict: e.verdict })) } : {}), source: `${r.source.file} (${r.source.locator})` });
   // Our tests and the others' guidance are picked apart, so neither crowds the other out.
-  const positive = [...pick(lane((s) => s === 'tested-ok'), positivePerTopic), ...pick(lane((s) => ['official', 'community', 'atlas-idea'].includes(s)), positivePerTopic)].map(view);
+  const positive = [...pick(lane((s) => s === 'tested-ok'), positivePerTopic + 2), ...pick(lane((s) => ['official', 'community', 'atlas-idea'].includes(s)), positivePerTopic)].map(view);
   const caution = pick(lane((s) => s === 'tested-weak'), cautionPerTopic).map(view);
   const avoid = pick(lane((s) => s === 'tested-fail'), avoidPerTopic).map(view);
   // Within the budget: what failed and the tested first, then the rest by score.
   const out = { positive: [], caution: [], avoid: [] };
   let used = 0;
   // A share for every lane, so official and community examples are not crowded out by our own tests.
-  const order = [...avoid.slice(0, 8).map((r) => ['avoid', r]), ...positive.filter((r) => r.status === 'tested-ok').slice(0, 6).map((r) => ['positive', r]), ...caution.slice(0, 4).map((r) => ['caution', r]), ...positive.filter((r) => r.status !== 'tested-ok').slice(0, 8).map((r) => ['positive', r])];
+  const order = [...avoid.slice(0, 12).map((r) => ['avoid', r]), ...positive.filter((r) => r.status === 'tested-ok').slice(0, 12).map((r) => ['positive', r]), ...caution.slice(0, 4).map((r) => ['caution', r]), ...positive.filter((r) => r.status !== 'tested-ok').slice(0, 8).map((r) => ['positive', r])];
   for (const [k, r] of order) { const c = est(JSON.stringify(r)); if (used + c > tokenBudget) continue; used += c; out[k].push(r); }
   return out;
 }

@@ -417,18 +417,19 @@ export function objectiveCheck(prompt, map, { tags = [], userText = '', sentence
   const list = map.check.sourceList || [];
   const norm = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const entries = (sentenceMap || []).map((m) => ({ key: norm(m.sentence), sources: Array.isArray(m.sources) ? m.sources : [] }));
-  if (vocab) for (const sn of String(prompt).replace(/^[A-Z][a-z]+:\s*/gm, '').split(/(?<=[.!?;])\s+|\n+/)) {
+  for (const sn of String(prompt).replace(/^[A-Z][a-z]+:\s*/gm, '').split(/(?<=[.!?;])\s+|\n+/)) {
     const entry = entries.find((m) => m.key && (norm(sn).includes(m.key) || m.key.includes(norm(sn))));
     const cited = (entry?.sources || []).map((id) => list.find((x) => x.id === String(id)));
     for (const id of entry?.sources || []) if (!list.some((x) => x.id === String(id))) all.push(`unknown source id "${String(id).slice(0, 12)}" in the map: cite only FACTS sources ids`);
+    // A cited source that is off gives this sentence's light only if the sentence does not say it is off (Codex x241).
+    for (const x of cited) if (x && x.state === 'off' && !/\b(?:off|unlit|dark|not lit|switched off|turned off)\b/i.test(sn)) all.push(`light from a source that is off: the sentence "${sn.slice(0, 60)}" cites ${x.id}, which is off in this shot`);
+    if (!vocab) continue;
     for (const [claim, allow] of SOURCE_CLASSES) {
       const re = new RegExp(claim.source, 'gi');
       for (const m of sn.matchAll(re)) {
         const before = sn.slice(Math.max(0, m.index - 40), m.index); const after = sn.slice(m.index + m[0].length, m.index + m[0].length + 40);
         if (/\b(?:no|not|never|without|nor|any)\s+(?:[\w-]+\s+){0,2}$/i.test(before) || /^\W*(?:[\w-]+\s+){0,3}(?:is|are|stays?|remains?)\s+(?:off|unlit|dark|out)\b/i.test(after) || /^\s*(?:is|are)\s+not\b/i.test(after)) continue;
-        const offCited = cited.find((x) => x && x.state === 'off' && allow.test(x.text));
-        if (offCited) all.push(`light from a source that is off: "${m[0]}" cites ${offCited.id}, which is off in this shot`);
-        else if (!allow.test(vocab) && !cited.some((x) => x && x.state !== 'off' && allow.test(x.text))) all.push(`invented light source "${m[0]}": no such source is on in this shot (author words, pictures, scene) — use only the scene's sources`);
+        if (!allow.test(vocab) && !cited.some((x) => x && x.state !== 'off' && allow.test(x.text))) all.push(`invented light source "${m[0]}": no such source is on in this shot (author words, pictures, scene) — use only the scene's sources`);
         else if (!entry || !cited.length) all.push(`the sentence with "${m[0]}" cites no source in the map (map[].sources)`);
       }
     }

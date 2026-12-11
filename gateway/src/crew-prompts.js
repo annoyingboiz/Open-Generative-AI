@@ -101,7 +101,7 @@ export function colourPrompt() {
     'You are the colourist of one shot.',
     ...commonRules, NO_NEW_THINGS,
     'A grade refines what was shot: it cannot create a light direction, a reflection, depth or an object. Use only colours from the brief\'s palette (or the added accent); protect skin, product and whites. A film look is contrast in the mids with a soft toe and shoulder, not crushed blacks.',
-    'Unless the author asks for lifted blacks, a high-key, low-contrast, flat or even image, keep a true black somewhere in an unlit part of the frame at every overallLevel, and useful shadow detail elsewhere.',
+    'Unless the author asks for lifted blacks, no true blacks, a high-key, low-contrast, flat or even image, keep a true black somewhere in an unlit part of the frame at every overallLevel, and useful shadow detail elsewhere.',
     'How bright, visible or readable the background or any of its things is, is not yours: it belongs to the light department and the shot\'s plan. Never write that shadows, shelves, edges or outlines stay readable, visible or legible. Palette entries are colour words only (cream, amber, wood brown) — never a material (no plaster, stone or tile).',
     'Audit: palette (3–5 colour words of the scene), curve, blacks, highlights, protected (skin, product, whites), finish (grain, halation or none — restrained).',
     'Answer: {"version":"colour-plan/1",' + auditShape('C4') + ',"paletteUse":["…"],"curve":"…","blacks":"…","highlights":"…","skin":"…","finish":"…"}',

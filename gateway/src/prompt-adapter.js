@@ -626,11 +626,16 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       book.proposals = accumulate(proposals, book.claims);
       // Cinema at every level, checked softly (Codex x224): a non-flat plan that does not show a lit-side / shadow-side
       // difference, or a grade without its blacks, is reported — never refused (the strengths are a plan, not pixels).
-      const LESS_RE = /\b(?:high[- ]key|low[- ]contrast|lifted blacks)\b/gi;
-      const asksLess = (t) => [...String(t || '').matchAll(LESS_RE)].some((m) => !/\b(?:not|no|never|without|avoid|avoids|avoiding|less)\s+(?:\w+\s+){0,2}$/i.test(String(t).slice(Math.max(0, m.index - 40), m.index)));
-      const lessShapeAsked = director.lightIntents?.faceOverBackground === 'silhouette' || analysis.facts.some((f) => ['light', 'style'].includes(f.block) && f.polarity !== 'negative' && (asksLess(f.original) || asksLess(f.normalized)));
+      const NEG = /\b(?:not|no|never|without|avoid|avoids|avoiding|less)\s+(?:\w+\s+){0,2}$/i;
+      const asks = (re) => (t) => [...String(t || '').matchAll(re)].some((m) => !NEG.test(String(t).slice(Math.max(0, m.index - 40), m.index)));
+      const lightFacts = analysis.facts.filter((f) => ['light', 'style'].includes(f.block));
+      // Less shape: a silhouette or a positive high-key / low-contrast request (Codex x227 #3).
+      const lessShape = asks(/\b(?:high[- ]key|low[- ]contrast)\b/gi);
+      const lessShapeAsked = director.lightIntents?.faceOverBackground === 'silhouette' || lightFacts.some((f) => f.polarity !== 'negative' && (lessShape(f.original) || lessShape(f.normalized)));
+      // No true black: "lifted blacks", or the author's "no / without true (deep) blacks" (a negative fact by its own words).
+      const noBlacksAsked = lightFacts.some((f) => /\b(?:no|without)\s+(?:true |deep |real )?blacks?\b/i.test(`${f.original} ${f.normalized || ''}`) || (f.polarity !== 'negative' && asks(/\blifted blacks\b/gi)(f.original)));
       if (!lessShapeAsked && director.lightIntents?.modelling && director.lightIntents.modelling !== 'flat' && (book.checks?.modelling?.fromStrengths == null || book.checks.modelling.fromStrengths < 0.5)) map.warnings.push({ id: 'flat-modelling', note: `The ${director.lightIntents.overallLevel || ''} frame's light plan does not show a lit side and a shadow side.` });
-      if (!lessShapeAsked && director.lightIntents?.modelling && director.lightIntents.modelling !== 'flat' && c4 && !c4.blacks) map.warnings.push({ id: 'no-blacks', note: 'The grade gives no blacks for a shaped frame.' });
+      if (!noBlacksAsked && director.lightIntents?.modelling && director.lightIntents.modelling !== 'flat' && c4 && !c4.blacks) map.warnings.push({ id: 'no-blacks', note: 'The grade gives no blacks for a shaped frame.' });
       // The accepted light plan is part of the book's identity (Codex x163).
       // The whole normalized plan (paths, targets, scene direction, hardness, colour, source coverage), not a summary (x164 #4).
       const { audit: _audit, ...acceptedPlan } = c1 || {};

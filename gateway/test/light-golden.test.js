@@ -183,10 +183,11 @@ test('x231 P2: the place signature names two or three large parts of the place p
   const map = { debug: { F: 100, items: ['ww', 'sh', 'ct', 'cup', 'p1'].map((id) => ({ id, state: 'visible', z: [400, 600], region: REG[id] })) } };
   const sig = (anchors) => placeSignature({ anchors }, an, map, V());
   assert.deepEqual(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'sh', screenRegion: 'centre' }, { objectId: 'ct', screenRegion: 'right' }]), { sentence: 'Behind her, the café keeps its layout: the window wall at frame left, the shelves in the middle of the frame and the counter at frame right.', names: ['the window wall', 'the shelves', 'the counter'] });
-  assert.ok(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'cup', screenRegion: 'right' }])?.why, 'a small thing');
-  assert.ok(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'p1', screenRegion: 'right' }])?.why, 'a lamp');
-  assert.ok(sig([{ objectId: 'ww', screenRegion: 'left' }])?.why, 'one part is not a layout');
-  assert.ok(sig([{ objectId: 'ww', screenRegion: 'right' }, { objectId: 'sh', screenRegion: 'centre' }])?.why, 'a side the shot does not give');
+  assert.match(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'cup', screenRegion: 'right' }]).why, /cups: a small thing/, 'a small thing');
+  assert.doesNotMatch(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'p1', screenRegion: 'right' }]).sentence, /lamp/, 'a lamp');
+  assert.equal(sig([{ objectId: 'ww', screenRegion: 'left' }]).sentence, 'Behind her, the café keeps its layout: the window wall at frame left.', 'one part the shot shows is still said');
+  assert.equal(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'cup', screenRegion: 'right' }]).sentence, 'Behind her, the café keeps its layout: the window wall at frame left.', 'the cup is left out, the wall stays');
+  assert.equal(sig([{ objectId: 'ww', screenRegion: 'right' }, { objectId: 'sh', screenRegion: 'centre' }]).sentence, 'Behind her, the café keeps its layout: the shelves in the middle of the frame.', 'a side the shot does not give is left out');
   assert.ok(placeSignature({ anchors: [{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'sh', screenRegion: 'centre' }] }, A({ references: [{ tag: '@image1', role: 'character' }] }), map, V())?.why, 'no place picture');
 });
 

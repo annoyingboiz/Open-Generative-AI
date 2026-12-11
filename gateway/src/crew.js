@@ -344,7 +344,7 @@ export function finishMap(map, merged, director, analysis, { exposure = null, mo
   // The place's signature (Codex x230 P2, Gate 1g A_1 lost the café): two or three large parts of the pictured place the
   // director chose, where they sit in this frame — said once, word for word; small contents stay quiet.
   const sig = placeSignature(director?.placeSignature, analysis, map, v);
-  if (sig?.why) map.warnings = [...(map.warnings || []), { id: 'place-signature-dropped', note: `The director's place layout was not written: ${sig.why}.` }];
+  if (sig?.why) map.warnings = [...(map.warnings || []), { id: 'place-signature-dropped', note: `${sig.sentence ? 'Part of the director\'s place layout was left out' : 'The director\'s place layout was not written'}: ${sig.why}.` }];
   if (sig?.sentence) {
     v.placeSignature = sig.sentence;
     const keep = new Set(sig.names);
@@ -793,7 +793,8 @@ export function placeSignature(sig, analysis, map, v) {
   const anchors = sig?.anchors || [];
   if (!anchors.length) return null;
   const no = (why) => ({ why });
-  if (anchors.length < 2 || anchors.length > 3) return no(`${anchors.length} parts (two or three)`);
+  if (anchors.length > 3) return no(`${anchors.length} parts (two or three)`);
+  const skipped = [];
   const placeTags = new Set((analysis.scene.references || []).filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => tagKey(r.tag)));
   if (!placeTags.size) return no('no place picture');
   const items = new Map((map.debug?.items || []).map((x) => [x.id, x]));
@@ -803,25 +804,27 @@ export function placeSignature(sig, analysis, map, v) {
   for (const a of anchors) {
     const e = analysis.scene.entities.find((x) => x.id === a.objectId);
     const it = items.get(a.objectId);
-    if (!e || !a.screenRegion || seen.has(e.id) || e.kind === 'person' || emitterEnt.has(e.id)) return no(`${a.objectId}: not a usable part`);
+    if (!e || !a.screenRegion || seen.has(e.id) || e.kind === 'person' || emitterEnt.has(e.id)) { skipped.push(`${a.objectId}: not a usable part`); continue; }
     // Of the place picture itself, seen behind the focus in this shot; its side is the shot's, never the answer's (x232).
     const pic = [e.refTag, ...(e.referenceTags || [])].some((t) => t && placeTags.has(tagKey(t)));
-    if (!pic) return no(`${e.name}: not from the place picture`);
-    if (!it || it.state !== 'visible' || !(it.z?.[0] > F)) return no(`${e.name}: the shot does not show it behind her (${it ? `${it.state}, depth ${it.z?.[0]} vs focus ${F}` : 'not in the shot'})`);
+    if (!pic) { skipped.push(`${e.name}: not from the place picture`); continue; }
+    if (!it || it.state !== 'visible' || !(it.z?.[0] > F)) { skipped.push(`${e.name}: the shot does not show it behind her (${it ? `${it.state}, depth ${it.z?.[0]} vs focus ${F}` : 'not in the shot'})`); continue; }
     const rg = String(it.region || '');
     const side = /^(?:upper-|lower-)?left$/.test(rg) ? 'left' : /^(?:upper-|lower-)?right$/.test(rg) ? 'right' : /^(?:upper-|lower-)?centre$/.test(rg) ? 'centre' : null;
-    if (!side || side !== a.screenRegion) return no(`${e.name}: at ${rg || 'no region'} in the shot, not ${a.screenRegion}`);
+    if (!side || side !== a.screenRegion) { skipped.push(`${e.name}: at ${rg || 'no region'} in the shot, not ${a.screenRegion}`); continue; }
     const nm = String(e.name || '').toLowerCase().replace(/^(?:the|a|an) /, '').trim();
-    if (!nm || SMALL_THING.test(nm) || new RegExp(`\\b(?:${HIDDEN_FIXTURE_WORDS.join('|')})\\b`, 'i').test(nm)) return no(`${e.name}: a small thing or a light`);
+    if (!nm || SMALL_THING.test(nm) || new RegExp(`\\b(?:${HIDDEN_FIXTURE_WORDS.join('|')})\\b`, 'i').test(nm)) { skipped.push(`${e.name}: a small thing or a light`); continue; }
     seen.add(e.id); names.push(String(e.name).toLowerCase());
     parts.push(`the ${nm} ${a.screenRegion === 'left' ? 'at frame left' : a.screenRegion === 'right' ? 'at frame right' : 'in the middle of the frame'}`);
   }
+  // The parts the shot really shows (Codex x232: never a side the shot does not give); the others are reported.
+  if (!parts.length) return no(skipped.join('; '));
   const target = analysis.scene.entities.find((e) => e.name === v.focus?.target);
   const who = String(target?.name || '');
   const objP = /\b(?:woman|girl|lady|mother|daughter|actress|bride|grandmother|wife|sister)\b/i.test(who) ? 'her' : /\b(?:man|boy|guy|father|son|actor|groom|grandfather|husband|brother)\b/i.test(who) ? 'him' : 'the subject';
   const placeRaw = String(analysis.scene.environment.placeType || '').trim().replace(/^(?:the|a|an) /i, '');
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
-  return { sentence: `Behind ${objP}, the ${placeRaw || 'place'} keeps its layout: ${list}.`, names };
+  return { sentence: `Behind ${objP}, the ${placeRaw || 'place'} keeps its layout: ${list}.`, names, ...(skipped.length ? { why: skipped.join('; ') } : {}) };
 }
 
 // Extra checks of the written prompt; hard = never returned to the renderer (spec §1.1, §5).

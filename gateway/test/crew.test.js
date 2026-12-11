@@ -706,3 +706,13 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
   assert.equal(again.llm.calls.filter((c) => c.purpose === 'crew-director').length, 2);
   IDS_TYPED = null;
 });
+
+test('x220: a face side by the person\'s own left or right is refused where the light department writes it, and asked again', async () => {
+  const own = () => { const c = C1(); c.contributions = c.contributions.map((x, i) => (i === 0 ? { ...x, targetResults: (x.targetResults || []).map((t, j) => (j === 0 ? { ...t, effect: 'warm light picks out her right cheekbone' } : t)) } : x)); return c; };
+  const llm = crewLlm(ANSWERS({ 'crew-light': [own(), C1()] }));
+  const r = await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY({ debug: true }));
+  const calls = llm.calls.filter((c) => c.purpose === 'crew-light');
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].prompt, /names a side of the face by the person's own left or right/);
+  assert.doesNotMatch(r.prompt, /her right cheekbone/);
+});

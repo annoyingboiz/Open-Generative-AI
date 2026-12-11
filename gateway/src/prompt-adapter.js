@@ -513,6 +513,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // proposedHardness in the trace only).
     const subjectAt = analysis.scene.entities.find((e) => e.id === analysis.shot.camera?.lookAtEntityId)?.sceneCoord || null;
     const c1Norm = (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); pl.sourceCoverage = checkCoverage(j, pl, portrait);
+      // A face side by the person's own left or right is refused here, where it is written (Codex x220 #2): the light
+      // department answers again with the screen side; the code never guesses the side, which depends on the pose.
+      const ownSide = pl.contributions.flatMap((c) => c.targetResults || []).find((t) => /\b(?:her|his|their)\s+(?:left|right)\s+(?:cheek|cheekbone|brow|temple|jaw|eye)s?\b/i.test(t.effect || ''));
+      if (ownSide) throw new ShotMapError(`light plan: "${clean(ownSide.effect, 80)}" names a side of the face by the person's own left or right — say the screen side (screen-left, screen-right) instead`);
       // A light the director placed lights the framed face (Denis 10.12, Codex x206 #2): the light department may not
       // say it reaches nothing, and gives at least one result on the framed subject.
       const framedId = analysis.shot?.camera?.lookAtEntityId;

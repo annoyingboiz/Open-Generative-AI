@@ -179,9 +179,10 @@ export function checkPlacementView(an, placements) {
   if (!cam?.radius) return;
   // Shown = the director's choice, or the author's "required" that applyPlacements turned visible (Codex x225 #2, x226 #4):
   // every visibility check below uses it; the region falls back to the required entity's own.
-  const reqOf = (pl) => (an.shot?.entities || []).find((x) => x.entityId === pl.objectId && x.presence === 'required') || null;
-  const shownNow = (pl) => pl.visibility?.mode === 'visible' || Boolean(pl.frame?.inFrame) || Boolean(reqOf(pl));
-  const regionOf = (pl) => pl.frame?.region || reqOf(pl)?.screenRegion || null;
+  // The author's "forbidden" wins: never shown (Codex x228 #1).
+  const shotOf = (pl) => (an.shot?.entities || []).find((x) => x.entityId === pl.objectId) || null;
+  const shownNow = (pl) => { const sh = shotOf(pl); if (sh?.presence === 'forbidden') return false; return sh?.presence === 'required' || pl.visibility?.mode === 'visible' || Boolean(pl.frame?.inFrame); };
+  const regionOf = (pl) => pl.frame?.region || shotOf(pl)?.screenRegion || null;
   const bad = (placements || []).filter((pl) => shownNow(pl) && inView(pl.coord, cam, subj, 90, 0) === false);
   if (bad.length) throw new ShotMapError(`lightPlacements: ${bad.map((pl) => pl.sourceId).join(', ')} is marked in the frame but stands beside or behind the camera — place it in front of the camera or keep it outside the frame`);
   // Never behind the person it lights (Denis 10.12): from behind it lights only an edge, the face stays dark.

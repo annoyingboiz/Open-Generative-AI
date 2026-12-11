@@ -633,7 +633,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const lessShape = asks(/\b(?:high[- ]key|low[- ]contrast)\b/gi);
       const lessShapeAsked = director.lightIntents?.faceOverBackground === 'silhouette' || lightFacts.some((f) => f.polarity !== 'negative' && (lessShape(f.original) || lessShape(f.normalized)));
       // No true black: "lifted blacks", or the author's "no / without true (deep) blacks" (a negative fact by its own words).
-      const noBlacksAsked = lightFacts.some((f) => /\b(?:no|without)\s+(?:true |deep |real )?blacks?\b/i.test(`${f.original} ${f.normalized || ''}`) || (f.polarity !== 'negative' && asks(/\blifted blacks\b/gi)(f.original)));
+      const liftedBlacks = asks(/\blifted blacks\b/gi);
+      const noBlacksAsked = lightFacts.some((f) => /\b(?:no|without)\s+(?:true |deep |real )?blacks?\b/i.test(`${f.original} ${f.normalized || ''}`) || (f.polarity !== 'negative' && (liftedBlacks(f.original) || liftedBlacks(f.normalized))));
       if (!lessShapeAsked && director.lightIntents?.modelling && director.lightIntents.modelling !== 'flat' && (book.checks?.modelling?.fromStrengths == null || book.checks.modelling.fromStrengths < 0.5)) map.warnings.push({ id: 'flat-modelling', note: `The ${director.lightIntents.overallLevel || ''} frame's light plan does not show a lit side and a shadow side.` });
       if (!noBlacksAsked && director.lightIntents?.modelling && director.lightIntents.modelling !== 'flat' && c4 && !c4.blacks) map.warnings.push({ id: 'no-blacks', note: 'The grade gives no blacks for a shaped frame.' });
       // The accepted light plan is part of the book's identity (Codex x163).

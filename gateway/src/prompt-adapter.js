@@ -424,6 +424,12 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         // The whole frame's level is the director's decision every time (Denis 11.12, Codex x217): asked again when missing.
         const lvl = j?.lightIntents?.overallLevel; // the one path normalizeDirector reads (Codex x221 #3)
         if (!['low', 'mid', 'high'].includes(lvl)) throw new ShotMapError('lightIntents.overallLevel must be one of low | mid | high: how dark or bright the whole frame is (the author\'s words first, then the place pictures, then the scene\'s sources and style)');
+        // Cinema at every level (Denis 11.12, Codex x224): the shape of the light is always the director's; flat only when
+        // the author asks for flat, even or shadowless light.
+        const modelling = j?.lightIntents?.modelling;
+        if (!['flat', 'gentle', 'strong', 'severe'].includes(modelling)) throw new ShotMapError('lightIntents.modelling must be one of flat | gentle | strong | severe');
+        const flatAsked = an.facts.some((f) => ['light', 'style'].includes(f.block) && /\b(?:flat|evenly|even light|even lighting|shadowless)\b/i.test(`${f.original} ${f.normalized || ''}`));
+        if (modelling === 'flat' && !flatAsked) throw new ShotMapError('lightIntents.modelling may be "flat" only when the author asks for flat, even or shadowless light — this is cinema: give gentle, strong or severe');
         const pls = normalizePlacements(j?.lightPlacements ?? j?.director?.lightPlacements, portrait, { typed });
         applyPlacements(an, pls);
         checkPlacementView(an, pls);
@@ -606,6 +612,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const statements = viewStatements(map.writerView, { contributions: c1?.contributions || [], retained: map.retainedContributions || [], behind, subjectWords });
       const book = buildLightBook({ portrait: geoPortrait, analysis, lightPlan: map.writerView.lightPlan || null, statements, backgroundNames, intents: director.lightIntents || null, intentConflicts, contributions: (c1?.contributions || []).filter((c) => (map.retainedContributions || []).some((r) => r.id === c.id)) });
       book.proposals = accumulate(proposals, book.claims);
+      // Cinema at every level, checked softly (Codex x224): a non-flat plan that does not show a lit-side / shadow-side
+      // difference, or a grade without its blacks, is reported — never refused (the strengths are a plan, not pixels).
+      if (director.lightIntents?.modelling && director.lightIntents.modelling !== 'flat' && (book.checks?.modelling?.fromStrengths == null || book.checks.modelling.fromStrengths < 0.5)) map.warnings.push({ id: 'flat-modelling', note: `The ${director.lightIntents.overallLevel || ''} frame's light plan does not show a lit side and a shadow side.` });
+      if (director.lightIntents?.modelling && director.lightIntents.modelling !== 'flat' && c4 && !c4.blacks) map.warnings.push({ id: 'no-blacks', note: 'The grade gives no blacks for a shaped frame.' });
       // The accepted light plan is part of the book's identity (Codex x163).
       // The whole normalized plan (paths, targets, scene direction, hardness, colour, source coverage), not a summary (x164 #4).
       const { audit: _audit, ...acceptedPlan } = c1 || {};

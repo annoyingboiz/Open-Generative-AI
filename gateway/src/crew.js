@@ -420,6 +420,12 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   const pl = placedLight(v, analysis, { frameOf: (id) => states.get(id) || null });
   if (pl) {
     v.linkedLight = { sentences: pl.sentences, ...(pl.hidden.length ? { neverNameTheFixture: true } : {}) };
+    // A shown lamp in the upper part of the frame needs the headroom to be seen whole (Gate 1f E_v1/E_v2, Codex x224):
+    // the automatic top edge moves above it; an author's or panel's shot size is never changed (the director chooses
+    // hidden then, and the check below refuses the contradiction).
+    if (!map.shotLocked && v.frame?.edges && pl.sentences.some((t) => /fully inside the upper (?:left|centre|right) of the frame/.test(t))) {
+      v.frame.edges = v.frame.edges.replace(/Top edge of the frame [^.]*?,( bottom edge)/, 'Top edge of the frame above the whole lamp, with clear space around it,$1').replace(/ ?The head is in the upper third of the frame\./, '');
+    }
     map.check.lightPlan = [...pl.sentences, ...(map.check.lightPlan || [])];
     // The director's placed sources are said by their linked sentences only (Denis 10.12): not again as a visible
     // emitter; a hidden one is never named — the author's light words say "the light from beyond the frame" instead,
@@ -526,8 +532,9 @@ export function toneOf(colour) {
 // place beyond the frame edge. Visible: what it is, where it hangs in the frame, how big it looks against the head, and
 // its light on the face. The side is the screen side the light comes from (the cheek it reaches is on that side).
 const BODY_WORDS = (p) => ({ 'sub-head': `smaller than half ${p} head`, 'head-scale': `about the size of ${p} head`, 'multi-head': `wider than ${p} head`, extended: 'long, spanning a broad part of the frame' });
-const HEIGHT_WORDS = (p, o) => ({ 'below-head': `below the level of ${p} head`, 'head-level': `level with ${p} head`, 'head-plus-near': `just above ${p} head`, 'head-plus-mid': `about a head-height above ${o}`, 'head-plus-far': `several head-heights above ${o}` });
-const VIS_PLACE = { 'upper-left': 'in the upper left of the frame', 'upper-centre': 'at the top centre of the frame', 'upper-right': 'in the upper right of the frame', left: 'at the left of the frame', right: 'at the right of the frame', edge: 'near the edge of the frame' };
+// Height by the eye line, never "above her head" — that read as hanging over her (Gate 1f E_v1/E_v2, Codex x224).
+const HEIGHT_WORDS = (p) => ({ 'below-head': `below ${p} eye line`, 'head-level': `at ${p} eye line`, 'head-plus-near': `above ${p} eye line`, 'head-plus-mid': `well above ${p} eye line`, 'head-plus-far': `high above ${p} eye line` });
+const VIS_PLACE = { 'upper-left': 'the upper left of the frame', 'upper-centre': 'the upper centre of the frame', 'upper-right': 'the upper right of the frame', left: 'the left of the frame', right: 'the right of the frame', edge: 'the frame, near its edge' };
 const FIXTURE_WORDS = {
   'shielded-downward-emitter': { body: 'lamp with an opaque shade that opens downward', verb: 'hangs', part: 'open underside', adj: 'contained ' },
   'recessed-cutoff-emitter': { body: 'small ceiling spotlight', verb: 'is set', part: 'opening', adj: 'narrow ' },
@@ -569,9 +576,11 @@ function linkedSentence(m, k, { pos, objP, camera, subjectAt, person = true, sub
   }
   const w = FIXTURE_WORDS[fam] || { body: k, verb: 'hangs', part: null, adj: '' };
   const points = w.part ? `its ${w.part} points toward ${it}, and ` : '';
-  const height = person ? HEIGHT_WORDS(pos, objP)[m.placed.heightVsHead] : { 'below-head': `below the ${thing}`, 'head-level': `level with the ${thing}`, 'head-plus-near': `just above the ${thing}`, 'head-plus-mid': `well above the ${thing}`, 'head-plus-far': `high above the ${thing}` }[m.placed.heightVsHead];
+  const height = person ? HEIGHT_WORDS(pos)[m.placed.heightVsHead] : { 'below-head': `lower than the ${thing}`, 'head-level': `level with the ${thing}`, 'head-plus-near': `higher than the ${thing}`, 'head-plus-mid': `well above the ${thing}`, 'head-plus-far': `high above the ${thing}` }[m.placed.heightVsHead];
   const size = person ? `, and looks ${BODY_WORDS(pos)[m.placed.bodySize]}` : '';
-  return `The single ${w.body} ${w.verb} ${height}, fully visible ${VIS_PLACE[m.placed.region] || 'in the frame'}${size}; ${points}its ${w.adj}${cW}${pool ? 'pool of light' : 'light'} falls on ${cheek}${stop}.`;
+  // Between the camera and the subject, as the director placed it (Codex x224): closer to the camera than she is.
+  const near = subjectName ? `closer to the camera than ${subjectName}` : 'closer to the camera than the subject';
+  return `The single ${w.body} ${w.verb} ${near}, ${height}, fully inside ${VIS_PLACE[m.placed.region] || 'the frame'}${size}; ${points}its ${w.adj}${cW}${pool ? 'pool of light' : 'light'} falls on ${cheek}${stop}.`;
 }
 // The linked sentences of every source the director placed (Denis 10.12), night or not (Codex x208 #6). The mode follows
 // what the shot map finally shows (Codex x188/x189): kept out (the resolver, the author's "forbidden") → hidden; the
@@ -801,6 +810,8 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
   const proseNoVerbatim = (map.check.allFacts || []).filter((f) => f.verbatim && f.original).reduce((t, f) => t.split(f.original).join(' '), prose);
   for (const w of map.check.hiddenWords || []) if (hasWord(proseNoVerbatim, w)) { hard.push(`a hidden light source is named ("${w}"): say only its light from beyond the frame`); break; }
   // With a linked light the cheek is named by its screen side only: "her left cheek" is the screen's right (Codex x202).
+  // A lamp shown whole in the upper frame and a top edge just above the head cannot both be (Codex x224).
+  if (/fully inside the upper (?:left|centre|right) of the frame/.test(prompt) && /Top edge of the frame (?:just above the head|at the top of the hair|at the hairline)/.test(prompt)) hard.push('a lamp shown whole in the upper frame, but the top edge is just above the head: give the frame headroom or keep the lamp out of the frame');
   // In every shot (Denis 11.12, Gate 1f Anew_3: "light from frame right ... her right cheekbone" lit the wrong side): a
   // face part is named by its screen side only; the author's own words stay theirs.
   {
@@ -829,7 +840,7 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
 }
 // Which of the shot map's own problems are hard (spec §1.1): the author's facts and tags, out-of-frame names,
 // equipment, numbers; the rest (length, counts) are soft.
-export const isHardProblem = (p) => /writer gave no sentence map|writer's map|lifts the protected background|^place tag|no light result is written|key light result is missing|light-plan sentence|hidden light source is named|person's own left or right|as in the picture|equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
+export const isHardProblem = (p) => /writer gave no sentence map|writer's map|lifts the protected background|^place tag|no light result is written|key light result is missing|light-plan sentence|hidden light source is named|a lamp shown whole in the upper frame|person's own left or right|as in the picture|equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
 
 // The author's facts come from the director pass: a fact whose "original" words are not in what the author typed
 // (or a picture tag's label) is not the author's — a picture's text cannot make itself an author fact.

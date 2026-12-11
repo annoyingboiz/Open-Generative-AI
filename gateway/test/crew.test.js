@@ -16,7 +16,7 @@ const audit = (dept) => Object.fromEntries(AUDIT_ITEMS[dept].map((k) => [k, { st
 const C1 = () => ({ ...planOf(), audit: audit('C1'), sourceCoverage: [{ emitterId: 'lamp', noReachReason: null }, { emitterId: 'win', noReachReason: 'its daylight only motivates the added key from that side' }] });
 const C3 = (over = {}) => ({ audit: audit('C3'), medium: 'steam', motivation: 'the hot coffee steams', revealedByEmitterId: 'lamp', zones: { near: null, middle: null, far: 'the far shelves soften in a light haze' }, physics: [], result: 'faint warm beams from the lamp behind her', ...over });
 const C4 = (over = {}) => ({ audit: audit('C4'), paletteUse: ['warm amber', 'cool blue'], curve: 'contrast in the mids, soft toe', blacks: 'deep but detailed', highlights: 'soft roll-off on the lamp', skin: 'natural warm skin', finish: 'fine grain', ...over });
-const DIRECTOR = (over = {}) => ({ ...cafe(), authorFacts: [...cafe().authorFacts, { id: 'u9', block: 'action', original: 'sips her steaming coffee', normalized: 'She sips her steaming coffee.', terms: ['steaming', 'coffee'] }], factPolarity: [], intent: { beat: 'she takes a sip', notice: 'the woman', change: 'she relaxes' }, archetypes: ['restaurant-caf'], lightingSchool: 'motivated', lightIntents: { overallLevel: 'low', faceOverBackground: 'much-brighter', backgroundReadability: 'large-shapes-only' }, styles: ['drama'], styleParameters: { contrast: { value: 'medium to high', authority: 'style', sourceStyle: 'drama', operation: 'select' } }, blocking: { subjectSpotEntityId: 'table' }, productionBrief: { valueRelation: 'darker', palette: { physical: ['warm amber', 'dark wood', 'cool blue'], protected: ['skin'] }, practicals: { existing: ['pendant'], candidates: [] }, atmosphereIntent: { allowed: true, motivations: ['coffee machine'] }, surfaces: { wallValue: 'mid' } }, ...over });
+const DIRECTOR = (over = {}) => ({ ...cafe(), authorFacts: [...cafe().authorFacts, { id: 'u9', block: 'action', original: 'sips her steaming coffee', normalized: 'She sips her steaming coffee.', terms: ['steaming', 'coffee'] }], factPolarity: [], intent: { beat: 'she takes a sip', notice: 'the woman', change: 'she relaxes' }, archetypes: ['restaurant-caf'], lightingSchool: 'motivated', lightIntents: { overallLevel: 'low', faceOverBackground: 'much-brighter', backgroundReadability: 'large-shapes-only', modelling: 'strong' }, styles: ['drama'], styleParameters: { contrast: { value: 'medium to high', authority: 'style', sourceStyle: 'drama', operation: 'select' } }, blocking: { subjectSpotEntityId: 'table' }, productionBrief: { valueRelation: 'darker', palette: { physical: ['warm amber', 'dark wood', 'cool blue'], protected: ['skin'] }, practicals: { existing: ['pendant'], candidates: [] }, atmosphereIntent: { allowed: true, motivations: ['coffee machine'] }, surfaces: { wallValue: 'mid' } }, ...over });
 
 // Writes a prompt that carries everything the view gives (like a good writer would).
 function writeFromView(view) {
@@ -355,7 +355,7 @@ test('12.58: an evening interior gets the low key — background by its light, t
   assert.ok(!/as in the [a-z ]*picture/i.test(r.prompt));
   // The author asks for a bright look: the director decides a high frame (its words decide, Codex x221 #2) → no dark
   // wording; only the picture's own sources may glow.
-  const llm2 = crewLlm(ANSWERS({ 'crew-director': { ...SEEN(DIRECTOR()), lightIntents: { overallLevel: 'high', faceOverBackground: 'similar', backgroundReadability: 'readable' }, authorFacts: [...DIRECTOR().authorFacts, { id: 'u7', block: 'light', original: 'bright high-key light', normalized: 'Bright high-key light.' }] } }));
+  const llm2 = crewLlm(ANSWERS({ 'crew-director': { ...SEEN(DIRECTOR()), lightIntents: { overallLevel: 'high', faceOverBackground: 'similar', backgroundReadability: 'readable', modelling: 'gentle' }, authorFacts: [...DIRECTOR().authorFacts, { id: 'u7', block: 'light', original: 'bright high-key light', normalized: 'Bright high-key light.' }] } }));
   const r2 = await createPromptAdapter({ crewSurveys: true, llm: llm2 }).adapt({ id: 1 }, BODY({ debug: true, prompt: `${PROMPT} Bright high-key light.` }));
   const lp2 = r2.shotMap.raw.writerView.lightPlan;
   assert.ok(!lp2?.background && !lp2?.grade, JSON.stringify(lp2));
@@ -671,7 +671,10 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
   assert.match(cj, /"placePositionBy":\{"kind":"director","placementId":"PL1"/, 'the fixture place is the director\'s in the contract (x198)');
   assert.match(cj, /"directorPlacement":\{"placementId":"PL1"/, 'the source carries the director\'s placement (x198)');
   const fx = inside.r.shotMap.raw.writerView;
-  assert.match((fx.linkedLight?.sentences || [])[0] || '', /^The single lamp with an opaque shade that opens downward hangs just above her head, fully visible in the upper left of the frame,/);
+  assert.match((fx.linkedLight?.sentences || [])[0] || '', /^The single lamp with an opaque shade that opens downward hangs closer to the camera than the woman, above her eye line, fully inside the upper left of the frame,/);
+  // The automatic waist frame gives the shown lamp its headroom (Codex x224): no "just above the head", no "upper third".
+  assert.match(fx.frame.edges, /^Waist-up shot\. Top edge of the frame above the whole lamp, with clear space around it, bottom edge at the waist\.$/);
+  assert.doesNotMatch(inside.r.prompt, /Top edge of the frame just above the head|upper third/);
   const outside = await run(D({ lightPlacements: [rec({ inFrame: false })] }));
   const ol = outside.r.shotMap.raw.writerView.linkedLight;
   assert.match((ol?.sentences || [])[0] || '', /^A warm pool of light falls from just above the top edge of the frame at screen left onto her screen-left brow and cheek/);
@@ -717,4 +720,13 @@ test('x220: a face side by the person\'s own left or right is refused where the 
   assert.equal(calls.length, 2);
   assert.match(calls[1].prompt, /names a side of the face by the person's own left or right/);
   assert.doesNotMatch(r.prompt, /her right cheekbone/);
+});
+
+test('x224: "flat" light only when the author asks for it — otherwise the director is asked again (cinema at every level)', async () => {
+  const flat = () => { const d = SEEN(DIRECTOR()); d.lightIntents = { ...d.lightIntents, modelling: 'flat' }; return d; };
+  const llm = crewLlm(ANSWERS({ 'crew-director': [flat(), SEEN(DIRECTOR())] }));
+  await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY());
+  const ds = llm.calls.filter((c) => c.purpose === 'crew-director');
+  assert.equal(ds.length, 2);
+  assert.match(ds[1].prompt, /"flat" only when the author asks for flat, even or shadowless light/);
 });

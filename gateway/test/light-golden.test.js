@@ -121,3 +121,25 @@ test('golden (x221): a lamp seen only in a character picture is not the place\'s
   const an = A({ entities: [{ id: 'c1', name: 'the desk lamp', kind: 'light-fixture', refTag: '@image1', source: 'reference-observation' }], emitters: [{ id: 'lc', entityId: 'c1', kind: 'desk lamp', state: 'on', source: 'reference-observation', colour: 'warm' }] });
   assert.equal(plan(an).guard, "Only the café's single desk lamp may glow in the frame; no other light source is visible in the frame.");
 });
+
+test('golden (x224): a shown lamp hangs between the camera and her, by her eye line; the automatic top edge gives it headroom', async () => {
+  const { placedLight: PLx } = await import('../src/crew.js');
+  const vis = { ...PEND('l1', 'p1'), source: 'user-text', placementId: 'PL1', sceneCoord: { bearing: 'back-left', radius: 'near', elevation: 'overhead' }, placed: { mode: 'visible', region: 'upper-centre', family: 'shielded-downward-emitter', bodySize: 'head-scale', heightVsHead: 'head-plus-near' } };
+  const s = PLx(V(), A({ references: [{ tag: '@image1', role: 'character' }], emitters: [vis] })).sentences[0];
+  assert.match(s, /^The single lamp with an opaque shade that opens downward hangs closer to the camera than the woman, above her eye line, fully inside the upper centre of the frame, and looks about the size of her head;/);
+  assert.doesNotMatch(s, /above her head|just above/);
+});
+
+test('golden (x224): a lamp shown whole in the upper frame with a top edge just above the head is a hard problem', async () => {
+  const { validateCrew, isHardProblem } = await import('../src/crew.js');
+  const map = { check: { allFacts: [], facts: [], lightPlan: [], placeTags: [], layerNames: [], emitterNames: [], quietNames: [], lightResults: [], keyResults: [], offNames: [], anchors: [] }, writerView: {} };
+  const res = validateCrew('Framing: Waist-up shot. Top edge of the frame just above the head, bottom edge at the waist. The single lamp hangs closer to the camera than the woman, above her eye line, fully inside the upper centre of the frame.', map);
+  const hits = [...(res.hard || []), ...(res.soft || []), ...(Array.isArray(res) ? res : [])].filter((p) => /lamp shown whole/.test(p));
+  assert.ok(hits.length && hits.every(isHardProblem), JSON.stringify(res).slice(0, 300));
+});
+
+test('golden (x224): a checkout display is a prop, never a fixture that must be on or off', async () => {
+  const { canonicalKind } = await import('../src/scene-portrait.js');
+  assert.equal(canonicalKind('checkout display'), 'screen');
+  assert.equal(canonicalKind('display case'), 'lightbox');
+});

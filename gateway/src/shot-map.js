@@ -742,6 +742,8 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
   return {
     sourceShots, retainedContributions,
     status: 'resolved', writerView, sceneMap, conflicts, warnings, lightScheme: P.lightScheme,
+    // Whether the shot size was the author's or the panel's (headroom for a shown lamp never changes it, Codex x224).
+    shotLocked: Boolean(typedShot || panelShot),
     check: { facts: A.facts.filter((x) => x.required), allFacts: A.facts, offNames, anchors, focusSentence, ...(perspective ? { perspective } : {}),
       layerNames: layers.filter((l) => !l.byColour).map((l) => l.names[0]), referenceJobs: references.filter((x) => x.asBackgroundJob).map((x) => x.asBackgroundJob), placeTags: references.filter((x) => x.role === 'place' || x.role === 'background-piece').map((x) => x.tag), emitterNames: visibleEmitters.map((e) => e.name), quietNames, lightResults: lightingResults.flatMap((l) => l.results), keyResults },
     debug: { f, n, crop, shot, framed: framedId, target: targetId, F: Math.round(F), D: Math.round(D), scale, mode, hfov: Math.round(hfov),

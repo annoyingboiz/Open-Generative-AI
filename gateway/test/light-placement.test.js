@@ -117,7 +117,7 @@ test('10.12: a hidden placed lamp is never named — its light comes from beyond
 
 test('10.12: a visible placed lamp is described in the frame with its light on the face in the same sentence', () => {
   const p = LP(NIGHT([PL('a', 'f1', 'warm white', 'visible', 'upper-left')]));
-  assert.deepEqual(p.linked, ['The single lamp with an opaque shade that opens downward hangs just above her head, fully visible in the upper left of the frame, and looks about the size of her head; its open underside points toward her, and its contained warm white pool of light falls on her screen-left brow and cheek, ending just behind her.']);
+  assert.deepEqual(p.linked, ['The single lamp with an opaque shade that opens downward hangs closer to the camera than the woman, above her eye line, fully inside the upper left of the frame, and looks about the size of her head; its open underside points toward her, and its contained warm white pool of light falls on her screen-left brow and cheek, ending just behind her.']);
   assert.deepEqual(p.hidden, []);
 });
 
@@ -144,8 +144,8 @@ test('10.12: the mode follows what the shot map finally shows (x188/x189)', () =
   const an = NIGHT([PL('a', 'f1', 'warm', 'visible', 'upper-left')]);
   assert.match(LP(an, { frameOf: () => ({ state: 'offFrame', region: null }) }).linked[0], /^A warm pool of light falls from/, 'kept out by the resolver or forbidden: hidden');
   const out = NIGHT([PL('a', 'f1', 'warm', 'hidden')]);
-  assert.match(LP(out, { frameOf: () => ({ state: 'visible', region: null }) }).linked[0], /fully visible in the frame,/, 'required by the author: visible, no invented region');
-  assert.match(LP(an, { frameOf: () => ({ state: 'visible', region: 'upper-right' }) }).linked[0], /in the upper right of the frame/);
+  assert.match(LP(out, { frameOf: () => ({ state: 'visible', region: null }) }).linked[0], /fully inside the frame,/, 'required by the author: visible, no invented region');
+  assert.match(LP(an, { frameOf: () => ({ state: 'visible', region: 'upper-right' }) }).linked[0], /fully inside the upper right of the frame/);
 });
 
 test('x188: strict records — one per source, inFrame a boolean, result-only never in frame, uncertain needs none', () => {
@@ -210,6 +210,10 @@ test('x191: an in-frame wish beside or behind the camera is refused; the depth l
   assert.throws(() => checkPlacementView(an(), pl({ bearing: 'axis-back', radius: 'far' }, false)), /straight in front of the subject/, 'a side is needed (x206 #1)');
   assert.throws(() => checkPlacementView(an(), [{ sourceId: 'lamp', coord: { bearing: 'back-right', radius: 'near' }, frame: { inFrame: true, region: 'upper-left' } }]), /other/, 'seen on the left but lighting from the right (x206 #1)');
   assert.doesNotThrow(() => checkPlacementView(an(), pl({ bearing: 'back-left', radius: 'near' })), 'between the camera and her, to one side');
+  // A shown lamp must stand closer to the camera than her (Codex x224): its sentence says so.
+  const vis = (coord) => [{ sourceId: 'lamp', coord, frame: { inFrame: true, region: 'upper-left' }, visibility: { mode: 'visible' } }];
+  assert.doesNotThrow(() => checkPlacementView(an(), vis({ bearing: 'back-left', radius: 'near' })), 'shown, between the camera and her');
+  assert.throws(() => checkPlacementView(an(), vis({ bearing: 'axis-left', radius: 'near' })), /closer to the camera than the subject/, 'shown beside her: refused');
   assert.throws(() => checkPlacementView(an(), pl({ bearing: 'forward-left', radius: 'near' }, false)), /behind the subject/, 'never behind the person it lights (Denis 10.12), hidden or not');
   assert.equal(depthLayerOf({ bearing: 'axis-forward', radius: 'far' }, cam), 'far');
   assert.equal(depthLayerOf({ bearing: 'axis-forward', radius: 'near' }, cam), 'near');

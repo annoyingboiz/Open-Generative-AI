@@ -97,8 +97,8 @@ const CANON = [
   ['pendant lamp', /pendant|hanging (?:lamp|light)|dome (?:lamp|light)/], ['ceiling lamp', /ceiling|overhead|recessed|downlight|flush/],
   ['street lamp', /street|lamp ?post|pole|sodium|road ?lamp/], ['wall lamp', /sconce|wall (?:lamp|light)/], ['floor lamp', /floor lamp|standing lamp/],
   ['table lamp', /table lamp|desk lamp|bedside/], ['chandelier', /chandelier/], ['string light', /string|fairy|garland/], ['lantern', /lantern/],
-  ['candle', /\bcandle/], ['fireplace', /fireplace|hearth/], ['fire', /\bfire\b|bonfire|flame/], ['sign', /\bsigns?\b|\bneon\b|billboard/], ['screen', /\bscreens?\b|monitor|\btv\b|television|laptop|\bphone/],
-  ['window', /window|glazing|skylight/], ['bulb', /bulb/], ['lightbox', /lightbox|display case|vitrine|display/],
+  ['candle', /\bcandle/], ['fireplace', /fireplace|hearth/], ['fire', /\bfire\b|bonfire|flame/], ['sign', /\bsigns?\b|\bneon\b|billboard/], ['screen', /\bscreens?\b|monitor|\btv\b|television|laptop|\bphone|\bdisplay\b(?! case)/],
+  ['window', /window|glazing|skylight/], ['bulb', /bulb/], ['lightbox', /lightbox|display case|vitrine/],
 ];
 export const canonicalKind = (kind, cls) => { const k = String(kind || '').toLowerCase().replace(/^(?:the|a|an) /, '').trim(); if (['sky', 'sun'].includes(cls)) return cls; const hit = CANON.find(([, re]) => re.test(k)); return hit ? hit[0] : ({ fixture: 'lamp', opening: 'window', screen: 'screen', flame: 'candle' })[cls] || k || 'light'; };
 // The source kinds a quote names, by whole-word aliases of each canonical kind.
@@ -225,7 +225,12 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
     if (evidence === 'reference' && !refTag) throw new ShotMapError(`portrait: object ${localId} is a reference observation without a valid reference tag`);
     if (o?.refBox != null && !box(o.refBox)) throw new ShotMapError(`portrait: object ${localId} has an invalid refBox`);
     if (evidence === 'reference' && !box(o?.refBox)) throw new ShotMapError(`portrait: object ${localId} is seen in ${refTag} but has no refBox`);
-    const rec = { localId, kind: pick(o?.kind, OBJECT_KINDS, 'prop'), name: withArticle(str(o?.name, 60) || localId, typed), aliases: (Array.isArray(o?.aliases) ? o.aliases : []).map((a) => str(a, 60)).filter(Boolean).slice(0, 4),
+    // A display, screen or terminal is a prop, not a light fixture (Denis 11.12, Codex x224): it may glow (a source of
+    // its own), but it is never a fixture that must be on or off, nor one the director places.
+    const name0 = withArticle(str(o?.name, 60) || localId, typed);
+    const kind0 = pick(o?.kind, OBJECT_KINDS, 'prop');
+    const kindR = kind0 === 'light-fixture' && /\b(?:checkout|payment|register|terminal|display|screen|monitor|phone|television|tv|laptop)\b/i.test(name0) && !/\b(?:lamp|light|bulb|lantern|sconce|chandelier|pendant|lightbox|display case|vitrine)\b/i.test(name0) ? 'prop' : kind0;
+    const rec = { localId, kind: kindR, name: name0, aliases: (Array.isArray(o?.aliases) ? o.aliases : []).map((a) => str(a, 60)).filter(Boolean).slice(0, 4),
       sceneCoord: coord(o?.sceneCoord), elevationGiven: pick(o?.sceneCoord?.elevation, ELEVATIONS, null), anchor: o?.anchor && typeof o.anchor === 'object' ? { relation: str(o.anchor.relation, 30) || null, objectLocalId: str(o.anchor.objectLocalId, 40) || null, words: str(o.anchor.words, 80) || null } : null,
       evidence, refTag, refBox: box(o?.refBox), authorQuote: str(o?.authorQuote, 200) || null, surfaces: (Array.isArray(o?.surfaces) ? o.surfaces : []).map((s) => str(s, 30)).filter(Boolean).slice(0, 8) };
     if (evidence === 'author') rec.span = authorSpan(typed, rec.authorQuote, `object ${localId}`);

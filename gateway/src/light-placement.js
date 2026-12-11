@@ -182,6 +182,9 @@ export function checkPlacementView(an, placements) {
   // Never behind the person it lights (Denis 10.12): from behind it lights only an edge, the face stays dark.
   const behind = (placements || []).filter((pl) => { const r = frameDirection(pl.coord, cam, { subject: subj }).rel; return r != null && Math.abs(r) < 67.5; });
   if (behind.length) throw new ShotMapError(`lightPlacements: ${behind.map((pl) => pl.sourceId).join(', ')} stands behind the subject it lights — place it between the camera and the subject, above or to the side of her face`);
+  // A shown lamp is written "closer to the camera than her" (Gate 1f E_v1/E_v2, Codex x224): its place must be that.
+  const far = (placements || []).filter((pl) => pl.visibility?.mode === 'visible' && depthLayerOf(pl.coord, cam, subj) !== 'foreground');
+  if (far.length) throw new ShotMapError(`lightPlacements: ${far.map((pl) => pl.sourceId).join(', ')} is shown in the frame but does not stand between the camera and the subject — a shown lamp hangs closer to the camera than the subject (a smaller radius on the camera's side), or choose hidden`);
   // A side for the light on the face (Codex x206 #1): straight in front of her it lights both cheeks flat; and a visible
   // fixture stands on the side of the frame its light comes from.
   // No direction at all ("centre": at the subject's own spot) gives no side either (Codex x207 #1).

@@ -126,14 +126,14 @@ test('golden (x224): a shown lamp hangs between the camera and her, by her eye l
   const { placedLight: PLx } = await import('../src/crew.js');
   const vis = { ...PEND('l1', 'p1'), source: 'user-text', placementId: 'PL1', sceneCoord: { bearing: 'back-left', radius: 'near', elevation: 'overhead' }, placed: { mode: 'visible', region: 'upper-centre', family: 'shielded-downward-emitter', bodySize: 'head-scale', heightVsHead: 'head-plus-near' } };
   const s = PLx(V(), A({ references: [{ tag: '@image1', role: 'character' }], emitters: [vis] })).sentences[0];
-  assert.match(s, /^The single lamp with an opaque shade that opens downward hangs closer to the camera than the woman, above her eye line, fully inside the upper centre of the frame, and looks about the size of her head;/);
+  assert.match(s, /^The single lamp with an opaque shade that opens downward hangs between the camera and the woman, above her eye line, fully inside the upper centre of the frame, and looks about the size of her head;/);
   assert.doesNotMatch(s, /above her head|just above/);
 });
 
 test('golden (x224): a lamp shown whole in the upper frame with a top edge just above the head is a hard problem', async () => {
   const { validateCrew, isHardProblem } = await import('../src/crew.js');
   const map = { check: { allFacts: [], facts: [], lightPlan: [], placeTags: [], layerNames: [], emitterNames: [], quietNames: [], lightResults: [], keyResults: [], offNames: [], anchors: [] }, writerView: {} };
-  const res = validateCrew('Framing: Waist-up shot. Top edge of the frame just above the head, bottom edge at the waist. The single lamp hangs closer to the camera than the woman, above her eye line, fully inside the upper centre of the frame.', map);
+  const res = validateCrew('Framing: Waist-up shot. Top edge of the frame just above the head, bottom edge at the waist. The single lamp hangs between the camera and the woman, above her eye line, fully inside the upper centre of the frame.', map);
   const hits = [...(res.hard || []), ...(res.soft || []), ...(Array.isArray(res) ? res : [])].filter((p) => /lamp shown whole/.test(p));
   assert.ok(hits.length && hits.every(isHardProblem), JSON.stringify(res).slice(0, 300));
 });
@@ -142,4 +142,10 @@ test('golden (x224): a checkout display is a prop, never a fixture that must be 
   const { canonicalKind } = await import('../src/scene-portrait.js');
   assert.equal(canonicalKind('checkout display'), 'screen');
   assert.equal(canonicalKind('display case'), 'lightbox');
+});
+
+test('golden (x225): display words — a hyphenated display-case stays a lightbox; a display is a screen', async () => {
+  const { canonicalKind } = await import('../src/scene-portrait.js');
+  assert.equal(canonicalKind('display-case'), 'lightbox');
+  assert.equal(canonicalKind('the checkout display'), 'screen');
 });

@@ -671,7 +671,7 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
   assert.match(cj, /"placePositionBy":\{"kind":"director","placementId":"PL1"/, 'the fixture place is the director\'s in the contract (x198)');
   assert.match(cj, /"directorPlacement":\{"placementId":"PL1"/, 'the source carries the director\'s placement (x198)');
   const fx = inside.r.shotMap.raw.writerView;
-  assert.match((fx.linkedLight?.sentences || [])[0] || '', /^The single lamp with an opaque shade that opens downward hangs closer to the camera than the woman, above her eye line, fully inside the upper left of the frame,/);
+  assert.match((fx.linkedLight?.sentences || [])[0] || '', /^The single lamp with an opaque shade that opens downward hangs between the camera and the woman, above her eye line, fully inside the upper left of the frame,/);
   // The automatic waist frame gives the shown lamp its headroom (Codex x224): no "just above the head", no "upper third".
   assert.match(fx.frame.edges, /^Waist-up shot\. Top edge of the frame above the whole lamp, with clear space around it, bottom edge at the waist\.$/);
   assert.doesNotMatch(inside.r.prompt, /Top edge of the frame just above the head|upper third/);
@@ -728,5 +728,5 @@ test('x224: "flat" light only when the author asks for it — otherwise the dire
   await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY());
   const ds = llm.calls.filter((c) => c.purpose === 'crew-director');
   assert.equal(ds.length, 2);
-  assert.match(ds[1].prompt, /"flat" only when the author asks for flat, even or shadowless light/);
+  assert.match(ds[1].prompt, /"flat" only when the author asks for flat, even, shadowless or low-contrast light/);
 });

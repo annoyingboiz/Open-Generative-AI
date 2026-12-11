@@ -117,7 +117,7 @@ test('10.12: a hidden placed lamp is never named — its light comes from beyond
 
 test('10.12: a visible placed lamp is described in the frame with its light on the face in the same sentence', () => {
   const p = LP(NIGHT([PL('a', 'f1', 'warm white', 'visible', 'upper-left')]));
-  assert.deepEqual(p.linked, ['The single lamp with an opaque shade that opens downward hangs closer to the camera than the woman, above her eye line, fully inside the upper left of the frame, and looks about the size of her head; its open underside points toward her, and its contained warm white pool of light falls on her screen-left brow and cheek, ending just behind her.']);
+  assert.deepEqual(p.linked, ['The single lamp with an opaque shade that opens downward hangs between the camera and the woman, above her eye line, fully inside the upper left of the frame, and looks about the size of her head; its open underside points toward her, and its contained warm white pool of light falls on her screen-left brow and cheek, ending just behind her.']);
   assert.deepEqual(p.hidden, []);
 });
 
@@ -213,7 +213,7 @@ test('x191: an in-frame wish beside or behind the camera is refused; the depth l
   // A shown lamp must stand closer to the camera than her (Codex x224): its sentence says so.
   const vis = (coord) => [{ sourceId: 'lamp', coord, frame: { inFrame: true, region: 'upper-left' }, visibility: { mode: 'visible' } }];
   assert.doesNotThrow(() => checkPlacementView(an(), vis({ bearing: 'back-left', radius: 'near' })), 'shown, between the camera and her');
-  assert.throws(() => checkPlacementView(an(), vis({ bearing: 'axis-left', radius: 'near' })), /closer to the camera than the subject/, 'shown beside her: refused');
+  assert.throws(() => checkPlacementView(an(), vis({ bearing: 'axis-left', radius: 'near' })), /between the camera and the subject/, 'shown beside her: refused');
   assert.throws(() => checkPlacementView(an(), pl({ bearing: 'forward-left', radius: 'near' }, false)), /behind the subject/, 'never behind the person it lights (Denis 10.12), hidden or not');
   assert.equal(depthLayerOf({ bearing: 'axis-forward', radius: 'far' }, cam), 'far');
   assert.equal(depthLayerOf({ bearing: 'axis-forward', radius: 'near' }, cam), 'near');

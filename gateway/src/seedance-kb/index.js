@@ -59,7 +59,7 @@ const STORY_RE = /[{}【】\u4e00-\u9fff]|\(\d+s|\d+-\d+s|\bShot \d|<[A-Z][\w ]*
 const est = (t) => Math.ceil(String(t).length / 4);
 // One search: free text (the departments' own intentions and the scene facts) plus topics. Returns the lanes, each record
 // trimmed to what the specialist needs, within a token budget.
-export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3, cautionPerTopic = 3, avoidPerTopic = 5, tokenBudget = 6500, exclude = [] } = {}) {
+export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3, cautionPerTopic = 3, avoidPerTopic = 5, tokenBudget = 8000, exclude = [] } = {}) {
   if (!INDEX) loadKb();
   const want = topics.filter((t) => TOPICS.includes(t));
   const qt = [...new Set(tokens(text))];
@@ -99,14 +99,14 @@ export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3,
   const view = (r) => ({ id: r.id, status: r.status, topics: r.topics.filter((t) => !want.length || want.includes(t)).slice(0, 4), text: ['tested-ok', 'tested-weak', 'tested-fail'].includes(r.status) ? r.text.slice(0, 450) : snippet(r.text),
     ...(r.conditions ? { when: r.conditions } : {}), ...(r.evidence ? { evidence: r.evidence.map((e) => ({ gate: e.gate, cells: e.cells || e.cell, measurements: e.measurements, verdict: e.verdict })) } : {}), source: `${r.source.file} (${r.source.locator})` });
   // Our tests and the others' guidance are picked apart, so neither crowds the other out.
-  const positive = [...pick(lane((s) => s === 'tested-ok'), positivePerTopic + 2), ...pick(lane((s) => ['official', 'community', 'atlas-idea'].includes(s)), positivePerTopic)].map(view);
+  const positive = [...pick(lane((s) => s === 'tested-ok'), positivePerTopic + 3), ...pick(lane((s) => ['official', 'community', 'atlas-idea'].includes(s)), positivePerTopic)].map(view);
   const caution = pick(lane((s) => s === 'tested-weak'), cautionPerTopic).map(view);
   const avoid = pick(lane((s) => s === 'tested-fail'), avoidPerTopic).map(view);
   // Within the budget: what failed and the tested first, then the rest by score.
   const out = { positive: [], caution: [], avoid: [] };
   let used = 0;
   // A share for every lane, so official and community examples are not crowded out by our own tests.
-  const order = [...avoid.slice(0, 12).map((r) => ['avoid', r]), ...positive.filter((r) => r.status === 'tested-ok').slice(0, 12).map((r) => ['positive', r]), ...caution.slice(0, 4).map((r) => ['caution', r]), ...positive.filter((r) => r.status !== 'tested-ok').slice(0, 8).map((r) => ['positive', r])];
+  const order = [...avoid.slice(0, 12).map((r) => ['avoid', r]), ...positive.filter((r) => r.status === 'tested-ok').slice(0, 20).map((r) => ['positive', r]), ...caution.slice(0, 4).map((r) => ['caution', r]), ...positive.filter((r) => r.status !== 'tested-ok').slice(0, 8).map((r) => ['positive', r])];
   for (const [k, r] of order) { const c = est(JSON.stringify(r)); if (used + c > tokenBudget) continue; used += c; out[k].push(r); }
   return out;
 }

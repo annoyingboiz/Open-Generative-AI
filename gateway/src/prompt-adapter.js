@@ -780,6 +780,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const kbIds = new Set([...knowledge.positive, ...knowledge.caution, ...knowledge.avoid].map((r) => r.id));
       const check = (out) => {
         if (!out?.prompt) return { hard: ['no JSON answer'], soft: [] };
+        // One tag written twice in two spellings ("@Image2 (@image2)") is one tag (dry run 11.12).
+        out.prompt = String(out.prompt || '').replace(/(@image\d+)\s*\(\s*\1\s*\)/gi, '$1');
         const r = objectiveCheck(out.prompt, map, { tags, userText: typed, sentenceMap: out.kbMap || [] });
         const leak = internalLeak(out.prompt, portrait);
         if (leak) r.hard.push(`internal id "${leak}" in the prompt`);

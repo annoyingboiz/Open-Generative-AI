@@ -23,5 +23,5 @@ test('KB search: tested wordings first, failures in their own lane with why, wit
   assert.ok(r.positive.some((x) => x.status === 'tested-ok'));
   assert.ok(r.avoid.every((x) => x.status === 'tested-fail' && x.evidence?.length));
   assert.ok(r.positive.some((x) => x.status !== 'tested-ok'), 'official or community examples are not crowded out');
-  assert.ok(JSON.stringify(r).length / 4 < 3800);
+  assert.ok(JSON.stringify(r).length / 4 < 8600);
 });

@@ -677,7 +677,9 @@ export function glowManifest(v, analysis, { frameOf = null, offNames = [], offAn
     // Its place by its anchor — unless the anchor names a thing out of this frame (it would be drawn: never named).
     const anchor0 = String(x.m.anchor || '').trim().toLowerCase();
     const off = (offNames || []).map((n) => String(n).toLowerCase().replace(/^(?:the|a|an) /, '')).filter((n) => n.length > 1);
-    const anchor = anchor0 && !off.some((n) => hasWord(anchor0, n)) && !(offAnchors || []).some((a) => String(a).toLowerCase() === anchor0 || anchor0.includes(String(a).toLowerCase())) ? anchor0 : '';
+    const anchor1 = anchor0 && !off.some((n) => hasWord(anchor0, n)) && !(offAnchors || []).some((a) => String(a).toLowerCase() === anchor0 || anchor0.includes(String(a).toLowerCase())) ? anchor0 : '';
+    // An anchor that only repeats the source ("a floor lamp behind her") says nothing more (dry run BR 11.12).
+    const anchor = anchor1 && !hasWord(anchor1, x.k.split(' ').pop()) ? anchor1.replace(/^(?:a|an|the) /, '') : '';
     const key = `${x.k}|${anchor}|${f?.behind ? 'behind' : ''}`;
     const g = groups.get(key) || { k: x.k, anchor, behind: Boolean(f?.behind), ids: new Set(), items: [] };
     g.ids.add(x.m.entityId); g.items.push(x); groups.set(key, g);
@@ -687,7 +689,8 @@ export function glowManifest(v, analysis, { frameOf = null, offNames = [], offAn
   const place = placeRaw ? (singular(placeRaw.toLowerCase()) === placeRaw.toLowerCase() ? placeRaw : placeRaw.replace(/s$/i, '')) : '';
   const items = [...groups.values()].map((g) => {
     const n = g.ids.size;
-    const where = [g.anchor || null, g.behind ? `behind ${objP}, far behind the focus` : null].filter(Boolean).join(' ');
+    const anchorBehind = /\bbehind\b/.test(g.anchor || '');
+    const where = [g.anchor || null, g.behind ? (anchorBehind ? 'far behind the focus' : `behind ${objP}, far behind the focus`) : null].filter(Boolean).join(g.behind && anchorBehind ? ', ' : ' ');
     return `${n === 1 ? (groups.size === 1 ? `single ${g.k}` : g.k) : `${NUM[n] || n} ${plural(g.k, n)}`}${where ? `, ${where},` : ''}`;
   });
   const owner = own && place ? `the ${place}'s own ` : 'the ';

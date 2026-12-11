@@ -313,7 +313,10 @@ export function normalizePortrait(raw, { typed = '', tags = [] } = {}) {
       const at = (o) => Boolean(o && (placed(o.sceneCoord, 'position') || onPlace(o.refTag, o.refBox) || o.positionEvidence === 'height-only'));
       const anchored = (a) => Boolean(a?.relation && a.objectId && at(objects.find((x) => x.id === a.objectId)));
       const knownHeight = rec.positionEvidence === 'height-only' && Boolean(rec.sceneCoord?.elevation || rec.anchor?.relation);
-      if (!placed(rec.sceneCoord, rec.coordMode) && !knownHeight && !anchored(rec.anchor) && !(obj && (at(obj) || anchored(obj.anchor)))) throw new ShotMapError(`portrait: source ${localId} (${rec.kind}) has no place: give its sceneCoord, an anchor, or its fixture object with a place`);
+      // The sun, the sky or the moon is a direction, not a place (dry run 11.12: "noon on a sunny street" failed the
+      // portrait): with no side said or seen, its direction is the director's for the shot.
+      const skyLike = rec.coordMode === 'incoming-direction' && /\b(?:sun|sky|moon|daylight)\b/i.test(rec.kind);
+      if (!skyLike && !placed(rec.sceneCoord, rec.coordMode) && !knownHeight && !anchored(rec.anchor) && !(obj && (at(obj) || anchored(obj.anchor)))) throw new ShotMapError(`portrait: source ${localId} (${rec.kind}) has no place: give its sceneCoord, an anchor, or its fixture object with a place`);
     }
     if (evidence === 'reference') {
       if (!rec.seenIn.some((v) => v.observedState)) throw new ShotMapError(`portrait: source ${localId} has a reference-observed state but no reference sighting with that state`);

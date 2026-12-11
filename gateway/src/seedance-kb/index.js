@@ -19,18 +19,21 @@ export function loadKb(file = path.join(HERE, 'kb.json')) {
   // Others' long prompts are indexed by their craft sentences (dry-run audit 11.12): a whole story prompt matched a light
   // query by its dialogue ("pinches her cheeks") and showed none of its craft.
   const CRAFT = /\b(?:light\w*|lit|lamp\w*|shadow\w*|sun\w*|daylight|backlight\w*|rim|silhouette\w*|glow\w*|contrast|expos\w*|highlight\w*|key|fill|bounce\w*|bokeh|focus\w*|depth of field|lens|aperture|shot|close-up|framing|frame\w*|camera|angle|eye level|composition|colou?r\w*|grade|tone\w*|haze|fog|mist|atmosphere|warm|cool|cinematic|film)\b/i;
+  // Story parts of others' prompts (dialogue, timecodes, shot lists, named characters, reference tags) carry no craft
+  // for another shot (Codex x244 #3).
+  const STORY = /[{}【】\u4e00-\u9fff]|\b\d+(?:\.\d+)?\s?s\b|\(\d+s|\d+-\d+s|\bShot \d|<[A-Z][\w ]*>|@(?:Image|Video|Audio) ?\d|\[(?:Image|Video) ?\d/;
   const units = KB.records.filter((r) => r.kind !== 'test-run').flatMap((r) => {
     if (['tested-ok', 'tested-weak', 'tested-fail'].includes(r.status) || r.text.length <= 320) return [r];
     const sn = r.text.split(/(?<=[.!?。])\s*/).filter((x) => x.trim().length > 20);
     const out = [];
-    for (let i = 0; i < sn.length; i += 1) { const t = sn[i] + (sn[i + 1] && sn[i].length + sn[i + 1].length < 300 ? ` ${sn[i + 1]}` : ''); if (!CRAFT.test(t)) continue; const topics = topicsOf(t).filter((k) => r.topics.includes(k) || TOPICS.includes(k)); if (!topics.length) continue; out.push({ ...r, id: `${r.id}#${i + 1}`, text: t, topics }); }
+    for (let i = 0; i < sn.length; i += 1) { const t = sn[i] + (sn[i + 1] && sn[i].length + sn[i + 1].length < 300 ? ` ${sn[i + 1]}` : ''); if (!CRAFT.test(t) || STORY.test(t)) continue; const topics = topicsOf(t).filter((k) => r.topics.includes(k) || TOPICS.includes(k)); if (!topics.length) continue; out.push({ ...r, id: `${r.id}#${i + 1}`, text: t, topics }); }
     return out;
   });
   const docs = units.map((r) => {
     const tf = new Map();
     for (const w of tokens(`${r.text} ${(r.conditions || []).join(' ')} ${r.notes || ''} ${r.topics.join(' ')}`)) tf.set(w, (tf.get(w) || 0) + 1);
     let len = 0; for (const v of tf.values()) len += v;
-    return { r, tf, len };
+    return { r, tf, len, tt: new Set(tokens(r.text)) };
   });
   const df = new Map();
   for (const d of docs) for (const w of d.tf.keys()) df.set(w, (df.get(w) || 0) + 1);
@@ -51,6 +54,8 @@ function bm25(qt, d) {
   return s;
 }
 
+const CRAFT_T = new Set(tokens('light lights lamp lamps shadow shadows sun sunlight daylight window backlight backlit rim glow contrast exposure highlight highlights bokeh focus lens aperture close-up framing frame camera angle colour color warm cool pendant bounce fill key silhouette haze dawn dusk night noon morning evening cheek cheekbone face shade shaded edge'));
+const STORY_RE = /[{}【】\u4e00-\u9fff]|\(\d+s|\d+-\d+s|\bShot \d|<[A-Z][\w ]*>/;
 const est = (t) => Math.ceil(String(t).length / 4);
 // One search: free text (the departments' own intentions and the scene facts) plus topics. Returns the lanes, each record
 // trimmed to what the specialist needs, within a token budget.
@@ -59,8 +64,9 @@ export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3,
   const want = topics.filter((t) => TOPICS.includes(t));
   const qt = [...new Set(tokens(text))];
   const scored = INDEX.docs.filter((d) => !exclude.includes(d.r.id) && (!want.length || d.r.topics.some((t) => want.includes(t))))
-    .map((d) => ({ d, s: bm25(qt, d) * (WEIGHT[d.r.status] || 1) * (1 + 0.15 * d.r.topics.filter((t) => want.includes(t)).length) }))
-    .filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
+    .map((d) => ({ d, s: bm25(qt, d) * (WEIGHT[d.r.status] || 1) * (1 + 0.15 * d.r.topics.filter((t) => want.includes(t)).length), m: qt.filter((w) => d.tt.has(w)).length }))
+    // Others' records must share at least three words of this shot with it, not one common word (Codex x244 #3).
+    .filter((x) => x.s > 0 && (['tested-ok', 'tested-weak', 'tested-fail'].includes(x.d.r.status) || (x.m >= 3 && qt.some((w) => CRAFT_T.has(w) && x.d.tt.has(w)) && !STORY_RE.test(x.d.r.text)))).sort((a, b) => b.s - a.s);
   // Only records near the best of their lane: a long query shares common words (face, light, shoulder) with many
   // unrelated official prompts (dry-run audit 11.12).
   // Our own findings (tested) are few and all count: every one on these topics is kept, best first (Denis 11.12: "why do

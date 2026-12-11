@@ -762,6 +762,11 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const topics = [...new Set([...topicsOf(kbQuery), ...(faceShot ? ['face-modelling', 'skin-texture'] : []), 'key-direction', 'separation', 'contrast-blacks', 'optics-dof', 'reference-roles', 'time-of-day', ...(hasPlacePic ? ['place-from-picture', 'place-copy-risk', 'place-layout'] : []), ...(shownLamp ? ['practical-in-frame', 'lamp-size-position'] : [])])];
       const knowledge = searchSeedanceKb({ text: kbQuery, topics });
       addPass(trace, 'K:knowledge', { output: { topics, positive: knowledge.positive.map((r) => r.id), caution: knowledge.caution.map((r) => r.id), avoid: knowledge.avoid.map((r) => r.id), texts: Object.fromEntries([...knowledge.positive, ...knowledge.caution, ...knowledge.avoid].map((r) => [r.id, r.text])) } });
+      // What each reference picture itself shows (its own description and its lights as seen there) next to this shot's
+      // state of those lights, so the writer can tell whether the picture's light is this shot's (Codex x244 #4).
+      const pictures = surveys.filter((x) => x.survey).map((x) => ({ tag: `@${x.tag}`, role: x.survey.lockedRole || null, description: clean(x.survey.description || '', 200) || null,
+        lights: portrait.sources.filter((p) => p.observedState).map((p) => ({ source: (() => { const i = analysis.scene.emitters.findIndex((m) => m.id === p.id); return i >= 0 ? `S${i + 1}` : null; })(), kind: p.kind, inPicture: p.observedState, inThisShot: p.state })) })).filter((x) => x.role !== 'character');
+      if (pictures.length) v.referencePictures = pictures;
       const { director: dirView, lightingIntent, advisories: adv0, colour, atmosphere, exposure, lightingResults, surfaces, ...facts } = v;
       const advisories = [...new Set(adv0 || [])];
       const packet = [
@@ -779,8 +784,13 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         const leak = internalLeak(out.prompt, portrait);
         if (leak) r.hard.push(`internal id "${leak}" in the prompt`);
         if (/\bsd25:/.test(out.prompt)) r.hard.push('internal id "sd25:" in the prompt');
+        // A near-miss id (the same record hash) is the record it meant; a record it was not given is noted (Codex x244).
+        const byHash = new Map([...kbIds].map((id) => [id.split(':').pop(), id]));
+        for (const m of out.kbMap || []) m.kb = m.kb.map((id) => (kbIds.has(id) ? id : byHash.get(String(id).split(':').pop()) || id));
         const unknown = (out.kbMap || []).flatMap((m) => m.kb).filter((id) => !kbIds.has(id));
         if (unknown.length) r.soft.push(`cites records it was not given: ${unknown.slice(0, 3).join(', ')}`);
+        const failedAsSupport = (out.kbMap || []).flatMap((m) => m.kb).filter((id) => knowledge.avoid.some((x) => x.id === id) || knowledge.caution.some((x) => x.id === id));
+        if (failedAsSupport.length) r.soft.push(`cites a failed or weak record as support: ${[...new Set(failedAsSupport)].slice(0, 3).join(', ')}`);
         return r;
       };
       const parse = (text) => { const o = parseWriter(text); if (!o) return null; try { const j = strictJson(text); o.kbMap = Array.isArray(j.map) ? j.map.slice(0, 60).map((m) => ({ sentence: clean(m?.sentence, 600), kb: Array.isArray(m?.kb) ? m.kb.map((x) => clean(x, 60)).slice(0, 8) : [], from: Array.isArray(m?.from) ? m.from.map((x) => clean(x, 20)).slice(0, 6) : [], sources: Array.isArray(m?.sources) ? m.sources.map((x) => clean(x, 12)).slice(0, 6) : [] })) : []; o.kbGaps = Array.isArray(j.kbGaps) ? j.kbGaps.map((x) => clean(x, 200)).slice(0, 8) : []; } catch { /* parsed above */ } return o; };

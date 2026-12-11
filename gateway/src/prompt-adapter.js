@@ -461,7 +461,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
           const why = libraryMismatch(entry, { intents: j.lightIntents, analysis: an });
           if (why.length) throw new ShotMapError(`wordingSelection ${wsId} does not fit this shot: ${why.join('; ')} — select a fitting entry or null`);
         }
-        const pls = normalizePlacements(j?.lightPlacements ?? j?.director?.lightPlacements, shotPortrait, { typed });
+        const pls = normalizePlacements(j?.lightPlacements ?? j?.director?.lightPlacements, shotPortrait, { typed, problemsFirst: kb });
         const shotOfP = (pl) => (an.shot?.entities || []).find((x) => x.entityId === pl.objectId) || null;
         const requiredSeen = (pl) => pl.visibility.by === 'author' || shotOfP(pl)?.presence === 'required';
         // The author's "forbidden" hides it anyway: nothing to refuse (Codex x229 #1).

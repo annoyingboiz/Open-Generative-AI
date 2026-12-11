@@ -69,7 +69,7 @@ export function needsPlacement(portrait) {
 // fixture's family when the portrait does not know it, how big it looks against the head, how high it hangs over the
 // head, and whether it is seen (visible, with its place in the frame) or kept out (hidden: then it is never named,
 // only its light is said — Denis 10.12). The author's words about seeing it win.
-export function normalizePlacements(raw, portrait, { typed = '' } = {}) {
+export function normalizePlacements(raw, portrait, { typed = '', problemsFirst = false } = {}) {
   const need = needsPlacement(portrait);
   const list = Array.isArray(raw) ? raw : [];
   const out = [];
@@ -120,6 +120,8 @@ export function normalizePlacements(raw, portrait, { typed = '' } = {}) {
       colour, reason: str(r?.reason, 200) || null, owner: 'B', provenance: 'director-decision' });
   });
   // The rule first: the retry text is cut to its first characters (x198).
+  // KB mode: the specific problems first, so the retry (cut to its first characters) says what to fix (EV dry run 11.12).
+  if (problems.length && problemsFirst) throw new ShotMapError(`lightPlacements: ${problems.slice(0, 4).join('; ')} (one record for every source marked needsPlacement true and no other; visibility.mode and heightVsHead always, frameShare when visible, family only when unknown)`);
   if (problems.length) throw new ShotMapError(`lightPlacements: give one record for every source marked needsPlacement true, and for no other source; visibility.mode and heightVsHead always, frameShare when visible, family only when the source's family is unknown — ${problems.slice(0, 4).join('; ')}`);
   return out;
 }

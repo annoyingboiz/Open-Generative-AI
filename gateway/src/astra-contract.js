@@ -468,6 +468,6 @@ export function validateContract(c, { portrait = null, lightBook = undefined, kb
   else if (c.assembly.promptHash !== sha256(c.assembly.reviewedPrompt)) hard.push('assembly: prompt hash does not match the prompt');
   // KB mode (11.12): a light department's judgement (a reason not given, an uncertain source left unused) is a doubt the
   // writer weighed, not a broken contract; integrity, author facts, off sources that light and ids stay hard.
-  if (kb) { const JUDGEMENT = /needs the reason "off"|an uncertain source with no retained light|kept out by the author but without the author's reason|which did not survive into the shot/; for (const p of hard.filter((x) => JUDGEMENT.test(x))) soft.push(p); return { hard: hard.filter((x) => !JUDGEMENT.test(x)), soft }; }
+  if (kb) { const JUDGEMENT = /needs the reason "off"|an active source with no contribution and no reason|an uncertain source with no retained light|kept out by the author but without the author's reason|which did not survive into the shot/; for (const p of hard.filter((x) => JUDGEMENT.test(x))) soft.push(p); return { hard: hard.filter((x) => !JUDGEMENT.test(x)), soft }; }
   return { hard, soft };
 }

@@ -101,7 +101,7 @@ const L = (id, entityId, colour, kind = 'lamp') => ({ id, entityId, kind, state:
 const PL = (id, entityId, colour, mode, region = null, extra = {}, coord = { bearing: 'back-left', radius: 'near', elevation: 'overhead' }) => ({ ...L(id, entityId, colour), placementId: 'PL1', sceneCoord: coord, placed: { mode, region, family: 'shielded-downward-emitter', bodySize: 'head-scale', heightVsHead: 'head-plus-near', ...extra } });
 // The night plan plus the placed sources' linked sentences (in every shot, Codex x208 #6).
 // The director decided a low (dark) frame (Denis 11.12, Codex x217): only then the no-picture dark wording.
-const LP = (an, o = {}) => { const pl = placedLight(V, an, o); return { ...(lightPlan(V, an, { level: 'low', ...o }) || {}), ...(pl ? { linked: pl.sentences, hidden: pl.hidden } : {}) }; };
+const LP = (an, o = {}) => { const pl = placedLight(V, an, o); return { ...(lightPlan(V, an, { level: 'low', intents: { faceOverBackground: 'much-brighter', backgroundReadability: 'large-shapes-only' }, ...o }) || {}), ...(pl ? { linked: pl.sentences, hidden: pl.hidden } : {}) }; };
 const DARK = 'Everything behind the woman stays much darker than her face and falls toward near-black at the frame edges.';
 const GRADE = 'Deep blacks anchor the frame; only the shadow-side eye and hair edge keep faint detail, the frame edges fall toward black, and the brightest illuminated areas roll off softly.';
 

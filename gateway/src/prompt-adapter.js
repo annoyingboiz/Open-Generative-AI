@@ -422,7 +422,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         // A source nobody placed gets the director's place and frame decision (Denis 10.12, Codex x187): one decision for
         // its light's direction and its visibility; refused and asked again when a needed record is missing.
         // The whole frame's level is the director's decision every time (Denis 11.12, Codex x217): asked again when missing.
-        const lvl = (j?.lightIntents ?? j?.director?.lightIntents)?.overallLevel;
+        const lvl = j?.lightIntents?.overallLevel; // the one path normalizeDirector reads (Codex x221 #3)
         if (!['low', 'mid', 'high'].includes(lvl)) throw new ShotMapError('lightIntents.overallLevel must be one of low | mid | high: how dark or bright the whole frame is (the author\'s words first, then the place pictures, then the scene\'s sources and style)');
         const pls = normalizePlacements(j?.lightPlacements ?? j?.director?.lightPlacements, portrait, { typed });
         applyPlacements(an, pls);
@@ -494,7 +494,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       departments.D = { state: 'failed', reason: clean(error.message, 160) };
       fail(`placing the light sources in the shot: ${error.message}`);
     }
-    addPass(trace, 'B:output', { output: { facts: analysis.facts, references: analysis.scene.references, entities: analysis.scene.entities.map((e) => ({ id: e.id, name: e.name, kind: e.kind, source: e.source })), shot: analysis.shot, director: { intent: director.intent, styles: director.styles, styleParameters: director.styleParameters, lightingSchool: director.lightingSchool, blocking: director.blocking, colourRelationship: director.colourRelationship } } });
+    addPass(trace, 'B:output', { output: { facts: analysis.facts, references: analysis.scene.references, entities: analysis.scene.entities.map((e) => ({ id: e.id, name: e.name, kind: e.kind, source: e.source })), shot: analysis.shot, director: { intent: director.intent, lightIntents: director.lightIntents, styles: director.styles, styleParameters: director.styleParameters, lightingSchool: director.lightingSchool, blocking: director.blocking, colourRelationship: director.colourRelationship } } });
     // Light geometry reads the director's places; identity and the contract read the portrait as it is.
     const geoPortrait = geometryPortrait(portrait, placements);
     if (placements.length) addPass(trace, 'B:placements', { output: placements });
@@ -515,8 +515,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const c1Norm = (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); pl.sourceCoverage = checkCoverage(j, pl, portrait);
       // A face side by the person's own left or right is refused here, where it is written (Codex x220 #2): the light
       // department answers again with the screen side; the code never guesses the side, which depends on the pose.
-      const ownSide = pl.contributions.flatMap((c) => c.targetResults || []).find((t) => /\b(?:her|his|their)\s+(?:left|right)\s+(?:cheek|cheekbone|brow|temple|jaw|eye)s?\b/i.test(t.effect || ''));
-      if (ownSide) throw new ShotMapError(`light plan: "${clean(ownSide.effect, 80)}" names a side of the face by the person's own left or right — say the screen side (screen-left, screen-right) instead`);
+      const OWN = /\b(?:her|his|their)\s+(?:left|right)\s+(?:cheek|cheekbone|brow|temple|jaw|eye)s?\b/i;
+      const ownSide = [...pl.contributions.flatMap((c) => (c.targetResults || []).map((t) => t.effect)), ...Object.values(audit || {}).map((a) => a?.result)].find((t) => OWN.test(String(t || '')));
+      if (ownSide) throw new ShotMapError(`light plan: "${clean(ownSide, 80)}" names a side of the face by the person's own left or right — say the screen side (screen-left, screen-right) instead`);
       // A light the director placed lights the framed face (Denis 10.12, Codex x206 #2): the light department may not
       // say it reaches nothing, and gives at least one result on the framed subject.
       const framedId = analysis.shot?.camera?.lookAtEntityId;
@@ -700,7 +701,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const lostW = tags.filter((t) => !tagsIn(outW.prompt).includes(t));
     const d = map.debug;
     // Who owns and who wrote each sentence of the final prompt (trace; observes only).
-    const attribution = attribute(outW.prompt.trim(), { writerView: map.writerView, retained: map.retainedContributions || [], contributions: plan?.contributions || [], facts: analysis.facts, styleParameters: director.styleParameters, lightScheme: map.lightScheme || null });
+    const attribution = attribute(outW.prompt.trim(), { writerView: map.writerView, retained: map.retainedContributions || [], contributions: plan?.contributions || [], facts: analysis.facts, styleParameters: director.styleParameters, lightScheme: map.writerView.lightPlan?.scheme || null });
     const writerMap = applyWriterMap(attribution, outW.map, registry);
     finishTrace(trace, { status: 'resolved', departments, prompt: outW.prompt.trim(), attribution });
     trace.writerMap = { ...writerMap, given: Array.isArray(outW.map) };

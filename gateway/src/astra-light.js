@@ -144,6 +144,8 @@ export function intentClaims(intents, { backgroundNames = [] } = {}) {
   const fb = intents.faceOverBackground;
   if (fb) out.push({ id: 'claim:intent-face-over-background', kind: 'exposure', target: 'background', relation: fb, evBand: INTENT_EV.faceOverBackground[fb], owner: OWNERS.intent, backgroundNames });
   if (intents.modelling) out.push({ id: 'claim:intent-modelling', kind: 'modelling', target: 'face', relation: intents.modelling, evBand: INTENT_EV.modelling[intents.modelling], owner: OWNERS.intent });
+  // The whole frame's level (Denis 11.12): it selects the code's wording, so it is part of the book (never protective).
+  if (intents.overallLevel) out.push({ id: 'claim:intent-overall-level', kind: 'level', target: 'frame', relation: intents.overallLevel, owner: OWNERS.intent });
   if (intents.backgroundReadability) out.push({ id: 'claim:intent-background-readability', kind: 'readability', target: 'background', relation: intents.backgroundReadability, owner: OWNERS.intent, backgroundNames });
   return out;
 }
@@ -306,10 +308,11 @@ export function enforceBackground(writerView, pressure) {
 export function resolveIntents(intents, planPreview) {
   const out = { ...(intents || {}) };
   const conflicts = [];
+  // The dark wording is chosen only when the director already wants a much brighter face and an unreadable
+  // background (Codex x221 #1): nothing is rewritten; a disagreement would be a defect, recorded, never resolved here.
   if (planPreview?.background) {
-    // The protected plan wants the background at least 1.25 EV under the face (12.59: 1.6–3.2 EV): much brighter.
-    if (out.faceOverBackground !== 'much-brighter') { if (out.faceOverBackground) conflicts.push({ claims: ['claim:bg-below-face', 'claim:intent-face-over-background'], wanted: out.faceOverBackground, resolution: 'protected plan wins (much brighter)' }); out.faceOverBackground = 'much-brighter'; }
-    if (out.backgroundReadability !== 'large-shapes-only') { if (out.backgroundReadability) conflicts.push({ claims: ['claim:bg-unreadable', 'claim:intent-background-readability'], wanted: out.backgroundReadability, resolution: 'protected plan wins (large shapes only)' }); out.backgroundReadability = 'large-shapes-only'; }
+    if (out.faceOverBackground !== 'much-brighter') conflicts.push({ claims: ['claim:bg-below-face', 'claim:intent-face-over-background'], wanted: out.faceOverBackground || null, resolution: 'not rewritten' });
+    if (out.backgroundReadability !== 'large-shapes-only') conflicts.push({ claims: ['claim:bg-unreadable', 'claim:intent-background-readability'], wanted: out.backgroundReadability || null, resolution: 'not rewritten' });
   }
   return { intents: out, conflicts };
 }

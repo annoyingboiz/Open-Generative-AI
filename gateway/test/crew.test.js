@@ -16,7 +16,7 @@ const audit = (dept) => Object.fromEntries(AUDIT_ITEMS[dept].map((k) => [k, { st
 const C1 = () => ({ ...planOf(), audit: audit('C1'), sourceCoverage: [{ emitterId: 'lamp', noReachReason: null }, { emitterId: 'win', noReachReason: 'its daylight only motivates the added key from that side' }] });
 const C3 = (over = {}) => ({ audit: audit('C3'), medium: 'steam', motivation: 'the hot coffee steams', revealedByEmitterId: 'lamp', zones: { near: null, middle: null, far: 'the far shelves soften in a light haze' }, physics: [], result: 'faint warm beams from the lamp behind her', ...over });
 const C4 = (over = {}) => ({ audit: audit('C4'), paletteUse: ['warm amber', 'cool blue'], curve: 'contrast in the mids, soft toe', blacks: 'deep but detailed', highlights: 'soft roll-off on the lamp', skin: 'natural warm skin', finish: 'fine grain', ...over });
-const DIRECTOR = (over = {}) => ({ ...cafe(), authorFacts: [...cafe().authorFacts, { id: 'u9', block: 'action', original: 'sips her steaming coffee', normalized: 'She sips her steaming coffee.', terms: ['steaming', 'coffee'] }], factPolarity: [], intent: { beat: 'she takes a sip', notice: 'the woman', change: 'she relaxes' }, archetypes: ['restaurant-caf'], lightingSchool: 'motivated', lightIntents: { overallLevel: 'low' }, styles: ['drama'], styleParameters: { contrast: { value: 'medium to high', authority: 'style', sourceStyle: 'drama', operation: 'select' } }, blocking: { subjectSpotEntityId: 'table' }, productionBrief: { valueRelation: 'darker', palette: { physical: ['warm amber', 'dark wood', 'cool blue'], protected: ['skin'] }, practicals: { existing: ['pendant'], candidates: [] }, atmosphereIntent: { allowed: true, motivations: ['coffee machine'] }, surfaces: { wallValue: 'mid' } }, ...over });
+const DIRECTOR = (over = {}) => ({ ...cafe(), authorFacts: [...cafe().authorFacts, { id: 'u9', block: 'action', original: 'sips her steaming coffee', normalized: 'She sips her steaming coffee.', terms: ['steaming', 'coffee'] }], factPolarity: [], intent: { beat: 'she takes a sip', notice: 'the woman', change: 'she relaxes' }, archetypes: ['restaurant-caf'], lightingSchool: 'motivated', lightIntents: { overallLevel: 'low', faceOverBackground: 'much-brighter', backgroundReadability: 'large-shapes-only' }, styles: ['drama'], styleParameters: { contrast: { value: 'medium to high', authority: 'style', sourceStyle: 'drama', operation: 'select' } }, blocking: { subjectSpotEntityId: 'table' }, productionBrief: { valueRelation: 'darker', palette: { physical: ['warm amber', 'dark wood', 'cool blue'], protected: ['skin'] }, practicals: { existing: ['pendant'], candidates: [] }, atmosphereIntent: { allowed: true, motivations: ['coffee machine'] }, surfaces: { wallValue: 'mid' } }, ...over });
 
 // Writes a prompt that carries everything the view gives (like a good writer would).
 function writeFromView(view) {
@@ -353,10 +353,12 @@ test('12.58: an evening interior gets the low key — background by its light, t
   assert.equal(v.colour?.shadows, undefined);
   assert.equal(v.exposure, undefined);
   assert.ok(!/as in the [a-z ]*picture/i.test(r.prompt));
-  // The author asks for a bright look: no low key (Codex x118).
-  const llm2 = crewLlm(ANSWERS({ 'crew-director': { ...SEEN(DIRECTOR()), authorFacts: [...DIRECTOR().authorFacts, { id: 'u7', block: 'light', original: 'bright high-key light', normalized: 'Bright high-key light.' }] } }));
+  // The author asks for a bright look: the director decides a high frame (its words decide, Codex x221 #2) → no dark
+  // wording; only the picture's own sources may glow.
+  const llm2 = crewLlm(ANSWERS({ 'crew-director': { ...SEEN(DIRECTOR()), lightIntents: { overallLevel: 'high', faceOverBackground: 'similar', backgroundReadability: 'readable' }, authorFacts: [...DIRECTOR().authorFacts, { id: 'u7', block: 'light', original: 'bright high-key light', normalized: 'Bright high-key light.' }] } }));
   const r2 = await createPromptAdapter({ crewSurveys: true, llm: llm2 }).adapt({ id: 1 }, BODY({ debug: true, prompt: `${PROMPT} Bright high-key light.` }));
-  assert.equal(r2.shotMap.raw.writerView.lightPlan, undefined);
+  const lp2 = r2.shotMap.raw.writerView.lightPlan;
+  assert.ok(!lp2?.background && !lp2?.grade, JSON.stringify(lp2));
   // A street at night with its lamps: the same plan outside.
   const street = SEEN(DIRECTOR()); street.scene = { ...street.scene, environment: { ...street.scene.environment, insideOutside: 'exterior', placeType: 'street' } };
   const r4 = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': street })) }).adapt({ id: 1 }, BODY({ debug: true }));

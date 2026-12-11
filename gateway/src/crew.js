@@ -602,12 +602,10 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
   const env = analysis.scene.environment;
   if (v.focus?.mode === 'deep') return null;
   const hasPlacePicture = (analysis.scene.references || []).some((r) => r.role === 'place' || r.role === 'background-piece');
-  // The old bright words only for the picture's tested night; without a picture the director's level decides alone
-  // (Codex x219 #1).
-  if (hasPlacePicture && /\b(?:high[- ]key|bright(?:ly)? lit|brightly|airy|evenly lit|well[- ]lit|soft fill|fill light|flat light)\b/i.test(authorText)) return null;
-  // The dark wording says the background is much darker than the face and unreadable: only when the director's own
-  // wishes agree (Codex x219 #3); a darker face, a silhouette, a similar face or a readable background get none of it.
-  const fits = ['much-brighter', 'brighter', null, undefined].includes(intents?.faceOverBackground) && ['large-shapes-only', 'soft-detail', null, undefined].includes(intents?.backgroundReadability);
+  // The dark wording says the background is much darker than the face and only large shapes: only when the director
+  // said exactly that (Codex x219 #3, x221 #1); any other wish gets no fixed sentence — the departments light it. The
+  // director's level is required, so no author word list switches anything here any more (Codex x221 #2).
+  const fits = intents?.faceOverBackground === 'much-brighter' && intents?.backgroundReadability === 'large-shapes-only';
   const placeRaw = String(env.placeType || '').trim().replace(/^(?:the|a|an) /i, '');
   if (!placeRaw) return null;
   const target = analysis.scene.entities.find((e) => e.name === v.focus?.target);
@@ -658,7 +656,9 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
         });
       }
       if ((v.visibleEmitters || []).some((e) => e.where !== 'behind the focus' && !lit.some(({ k }) => e.name.toLowerCase().includes(k.split(' ').pop())))) return null;
-      const fromPicture = ({ m }) => { const e = analysis.scene.entities.find((x) => x.id === m.entityId); return Boolean(e && (e.refTag || (e.referenceTags || []).length || e.source === 'reference-observation')); };
+      // The place's own: seen in a place or background-piece picture, not in a character or object picture (Codex x221 #6).
+      const placeTags = new Set((analysis.scene.references || []).filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => String(r.tag || '').toLowerCase()));
+      const fromPicture = ({ m }) => { const e = analysis.scene.entities.find((x) => x.id === m.entityId); return Boolean(e && [e.refTag, ...(e.referenceTags || [])].some((t) => t && placeTags.has(String(t).toLowerCase()))); };
       const placedP = lit.filter(({ m }) => m.placementId && m.placed).map(({ m, k }) => {
         const fin = frameOf ? frameOf(m.entityId) : null;
         return { m, k, mode: fin ? (fin.state === 'visible' ? 'visible' : 'hidden') : m.placed.mode };

@@ -126,8 +126,10 @@ test('director intents become claims; the protected plan wins over a brighter-ba
 test('x161: intents are resolved against the protected plan before the light department; enforcement works on the final view by path, the air included', async () => {
   const { resolveIntents, viewStatements, enforceByPath } = await import('../src/astra-light.js');
   const r = resolveIntents({ faceOverBackground: 'similar', backgroundReadability: 'soft-detail', modelling: 'gentle' }, { background: 'B.' });
-  assert.deepEqual([r.intents.faceOverBackground, r.intents.backgroundReadability, r.intents.modelling], ['much-brighter', 'large-shapes-only', 'gentle']);
+  // The director's wishes are never rewritten (Codex x221 #1): a plan only exists when they agree; a disagreement is recorded.
+  assert.deepEqual([r.intents.faceOverBackground, r.intents.backgroundReadability, r.intents.modelling], ['similar', 'soft-detail', 'gentle']);
   assert.equal(r.conflicts.length, 2);
+  assert.ok(r.conflicts.every((c) => c.resolution === 'not rewritten'));
   assert.equal(resolveIntents({ faceOverBackground: 'similar' }, null).conflicts.length, 0, 'no plan, no override');
   const wv = { subject: ['The woman from @image1 wears a pale linen shirt.'], lightingResults: [{ results: ['Warm light grazes her cheekbone.', 'The shelves behind her remain faintly visible.'] }],
     colour: { palette: ['pale linen', 'cream', 'ivory'], contrast: 'gentle' }, atmosphere: { medium: 'none', zones: ['far behind: the far wall stays clearly visible'], physics: ['the background is lifted by clean air'] } };

@@ -65,8 +65,8 @@ function leaves(view, base = 'writerView', out = []) {
 // Who owns a writer-view field (the fact or intent), by its path. The writer only renders it.
 export function ownerOfPath(path, ctx = {}) {
   const p = String(path);
-  if (/^writerView\.linkedLight\./.test(p)) return { owner: 'B', rule: 'director light placement (lightPlacements), written by the night scheme as one linked sentence' };
-  if (/^writerView\.lightPlan\./.test(p)) return { owner: 'code:light-scheme', rule: `crew.js light scheme (${ctx.lightScheme || 'low key'})` };
+  if (/^writerView\.linkedLight\./.test(p)) return { owner: 'B', rule: 'director light placement (lightPlacements), written as one linked sentence' };
+  if (/^writerView\.lightPlan\./.test(p)) return { owner: 'code:light-scheme', rule: `crew.js light scheme${ctx.lightScheme ? ` (${ctx.lightScheme})` : ''}` };
   if (/^writerView\.focus\./.test(p)) return { owner: 'code:focus-resolver', rule: 'shot-map focus sentence (optics + layers)' };
   if (/^writerView\.frame(\.|$)/.test(p)) return { owner: 'code:framing', rule: 'framing from the shot size (the panel look or the author’s framing words) and the director’s camera' };
   if (/^writerView\.place\./.test(p)) return { owner: 'P1', rule: 'scene portrait (place, time, weather)' };

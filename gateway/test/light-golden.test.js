@@ -20,7 +20,8 @@ const A = ({ references = [{ tag: '@image1', role: 'character' }, { tag: '@image
 const A_BG = 'Behind the woman the café falls darker than her face: its light fades from a faint warm patch behind her shoulder into near-black edges.';
 const A_GUARD = "Only the café's own two pendant lamps may glow in the frame; no other light source is visible in the frame.";
 const A_GRADE = 'Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail, the corners fall toward black, and the pendant lamps keep their warm colour through a soft highlight roll-off.';
-const plan = (an, o = {}) => { const p = lightPlan(V(), an, { level: 'low', ...o }); return p && { ...p }; };
+const DARK_WISH = { faceOverBackground: 'much-brighter', backgroundReadability: 'large-shapes-only' };
+const plan = (an, o = {}) => { const p = lightPlan(V(), an, { level: 'low', intents: DARK_WISH, ...o }); return p && { ...p }; };
 
 test('golden A: one place picture, its two pendants → the Gate 1d sentences byte for byte', () => {
   assert.deepEqual(plan(A()), { scheme: 'night-interior', replacesLayer: true, background: A_BG, guard: A_GUARD, grade: A_GRADE });
@@ -85,13 +86,13 @@ test('golden (x218): with only placed sources the picture patch has no borrowed 
 });
 
 test('golden: the picture flag never reaches the writer', () => {
-  assert.equal(JSON.stringify(lightPlan(V(), A())).includes('picture'), false);
+  assert.equal(JSON.stringify(lightPlan(V(), A(), { level: 'low', intents: DARK_WISH })).includes('picture'), false);
 });
 
 test('golden (x217): without a place picture the dark wording follows the director\'s level, never the time of day', () => {
   const noPic = (tod) => A({ references: [{ tag: '@image1', role: 'character' }], env: { timeOfDay: tod } });
   for (const level of ['mid', 'high', null]) assert.equal(lightPlan(V(), noPic('night'), { level }), null, `night, level ${level}: no dark wording`);
-  const day = lightPlan(V(), noPic('day'), { level: 'low' });
+  const day = lightPlan(V(), noPic('day'), { level: 'low', intents: DARK_WISH });
   assert.equal(day.background, 'Everything behind the woman stays much darker than her face and falls toward near-black at the frame edges.', 'a dark frame by day when the director decides it');
 });
 
@@ -99,7 +100,7 @@ test('golden (picture rule): a place picture and a mid/high frame, or day → on
   for (const level of ['mid', 'high']) assert.deepEqual(plan(A(), { level }), { scheme: 'picture-own-sources', guard: A_GUARD });
   assert.deepEqual(plan(A({ env: { timeOfDay: 'day' } })), { scheme: 'picture-own-sources', guard: A_GUARD }, 'day + low: the dark night wording is night only');
   assert.equal(plan(A({ env: { timeOfDay: 'day' }, emitters: [] })), null, 'no source of its own: nothing from our code');
-  assert.deepEqual(plan(A(), { level: null }), { scheme: 'night-interior', replacesLayer: true, background: A_BG, guard: A_GUARD, grade: A_GRADE }, 'an answer with no level keeps the tested night');
+  assert.deepEqual(plan(A({ references: [{ tag: '@image2', role: 'place' }] }), { level: null }), { scheme: 'night-interior', replacesLayer: true, background: A_BG, guard: A_GUARD, grade: A_GRADE }, 'an answer with no level keeps the tested night');
 });
 
 test('golden (x219): the dark wording only when the director\'s own wishes agree; a day low frame is not called night', () => {
@@ -108,8 +109,14 @@ test('golden (x219): the dark wording only when the director\'s own wishes agree
     assert.equal(lightPlan(V(), noPic(), { level: 'low', intents }), null, JSON.stringify(intents));
     assert.deepEqual({ ...lightPlan(V(), A(), { level: 'low', intents }) }, { scheme: 'picture-own-sources', guard: A_GUARD }, `picture: ${JSON.stringify(intents)}`);
   }
-  assert.equal(lightPlan(V(), noPic(), { level: 'low', intents: { faceOverBackground: 'much-brighter', backgroundReadability: 'large-shapes-only' } }).scheme, 'night-interior');
-  assert.equal(lightPlan(V(), noPic('day'), { level: 'low' }).scheme, 'low-interior');
+  assert.equal(lightPlan(V(), noPic(), { level: 'low', intents: DARK_WISH }).scheme, 'night-interior');
+  for (const intents of [null, { faceOverBackground: 'brighter', backgroundReadability: 'large-shapes-only' }, { faceOverBackground: 'much-brighter', backgroundReadability: 'soft-detail' }]) assert.equal(lightPlan(V(), noPic(), { level: 'low', intents }), null, `only exactly a much brighter face over large shapes (x221): ${JSON.stringify(intents)}`);
+  assert.equal(lightPlan(V(), noPic('day'), { level: 'low', intents: DARK_WISH }).scheme, 'low-interior');
   // The bright words of the author no longer switch off a director's low frame without a picture (Codex x219 #1).
-  assert.equal(lightPlan(V(), noPic(), { level: 'low', authorText: 'soft fill light' }).scheme, 'night-interior');
+  assert.equal(lightPlan(V(), noPic(), { level: 'low', intents: DARK_WISH, authorText: 'soft fill light' }).scheme, 'night-interior');
+});
+
+test('golden (x221): a lamp seen only in a character picture is not the place\'s own', () => {
+  const an = A({ entities: [{ id: 'c1', name: 'the desk lamp', kind: 'light-fixture', refTag: '@image1', source: 'reference-observation' }], emitters: [{ id: 'lc', entityId: 'c1', kind: 'desk lamp', state: 'on', source: 'reference-observation', colour: 'warm' }] });
+  assert.equal(plan(an).guard, "Only the café's single desk lamp may glow in the frame; no other light source is visible in the frame.");
 });

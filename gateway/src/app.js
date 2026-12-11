@@ -257,7 +257,7 @@ export async function buildApp(config, { logger = true } = {}) {
   const astraTraces = createTraceStore(db);
   const adapter = createPromptAdapter({ llm, log: app.log, familyName: (key) => familyNames().get(key) || null,
     surveyCache: createSurveyCache({ dir: path.join(config.dataDir, 'crew-surveys') }), crewModels: config.crewModels || {},
-    crewSurveys: config.crewSurveys === true, crewEffort: config.crewEffort || {}, traces: astraTraces });
+    crewSurveys: config.crewSurveys === true, crewEffort: config.crewEffort || {}, traces: astraTraces, astraKb: process.env.ASTRA_KB !== '0' });
   // Adapting costs a text-model call: at most 2 at once and 20 a minute per person.
   const adaptLoad = new Map(); // userId -> { running, times[] }
   const adaptJobs = new Map(); // job id -> { user, at, status, result, error } (async Adapt, 15 minutes)

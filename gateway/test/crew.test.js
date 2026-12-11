@@ -738,3 +738,36 @@ test('x224: "flat" light only when the author asks for it — otherwise the dire
   assert.equal(ds.length, 2);
   assert.match(ds[1].prompt, /"flat" only when the author asks for flat, even, shadowless or low-contrast light/);
 });
+
+test('KB mode (Denis 11.12, Codex x237): the light department writes its own intent, the specialist gets facts, intents and Seedance knowledge, code writes no light sentence and checks only objective facts', async () => {
+  const KB_C1 = () => { const c = C1(); delete c.modellingResult; return { ...c, lightingIntent: 'Warm pendant light from about 45 degrees frame right, a little above her eyes, shapes her face; the far cheek falls two stops darker; the café stays a stop under her face but readable.' }; };
+  let packet = '';
+  const specialist = (body) => {
+    packet = body.prompt;
+    const prompt = 'Subject: The woman from @image1 in a light linen shirt.\nAction: She sips her steaming coffee. Russian, warm: {Ещё кофе?}\nReferences: @image2 is the café: it keeps its layout, materials and colours, behind the focal plane.\nScene: Evening café.\nFraming: Waist-up, eye level, a little left of centre; the café behind her softly out of focus.\nStyle: Warm light from about 45 degrees frame right shapes her face; her far cheek falls into soft shadow; the café sits darker than her face.\nCamera: Locked-off camera.';
+    return JSON.stringify({ prompt, map: [{ sentence: 'Warm light from about 45 degrees frame right shapes her face; her far cheek falls into soft shadow; the café sits darker than her face.', kb: ['sd25:g1d:x'], from: ['light'] }], kbGaps: [], changes: [] });
+  };
+  const llm = crewLlm(ANSWERS({ 'crew-director': SEEN(DIRECTOR()), 'crew-light': KB_C1(), 'adapt-prompt': specialist }));
+  const r = await createPromptAdapter({ crewSurveys: true, llm, astraKb: true }).adapt({ id: 1 }, BODY({ debug: true }));
+  assert.match(llm.calls.find((c) => c.purpose === 'crew-light').system || llm.calls.find((c) => c.purpose === 'crew-light').prompt || '', /lightingIntent/);
+  assert.match(packet, /^AUTHOR TEXT:/);
+  assert.match(packet, /SEEDANCE KNOWLEDGE \(data\):/);
+  assert.match(packet, /tested-ok/, 'our tested records reach the specialist');
+  assert.match(packet, /45 degrees frame right/, 'the light department\'s own words reach the specialist unchanged');
+  const v = r.shotMap.raw.writerView;
+  assert.equal(v.lightPlan, undefined, 'no code-written light plan');
+  assert.equal(v.linkedLight, undefined);
+  assert.equal(v.placeSignature, undefined);
+  assert.ok(Array.isArray(v.sources) && v.sources.length, 'the sources as facts');
+  assert.match(r.prompt, /45 degrees frame right/);
+});
+
+test('KB mode: an objective problem (an equipment word, a lost author word) is sent back once; a style choice is never refused', async () => {
+  const KB_C1 = () => { const c = C1(); delete c.modellingResult; return { ...c, lightingIntent: 'Soft side light.' }; };
+  let n = 0;
+  const specialist = () => { n += 1; const bad = n === 1; return JSON.stringify({ prompt: `Subject: The woman from @image1 in a light linen shirt.\nAction: She sips her steaming coffee. {Ещё кофе?}\nReferences: @image2 is the café.\nStyle: ${bad ? 'A softbox key light from the left.' : 'Soft light from the left shapes her face, everything centred and flat by choice.'}\nCamera: Locked-off camera.`, map: [], kbGaps: [] }); };
+  const llm = crewLlm(ANSWERS({ 'crew-director': SEEN(DIRECTOR()), 'crew-light': KB_C1(), 'adapt-prompt': specialist }));
+  const r = await createPromptAdapter({ crewSurveys: true, llm, astraKb: true }).adapt({ id: 1 }, BODY());
+  assert.equal(n, 2);
+  assert.match(r.prompt, /centred and flat by choice/);
+});

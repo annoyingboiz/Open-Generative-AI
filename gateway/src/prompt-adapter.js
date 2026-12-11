@@ -5,8 +5,10 @@
 import { opticsBrief, cleanLook, REF_ROLES, cleanRoles, placeTagOf, CAMERAS } from './look.js';
 import { directorLayer, DIRECTIONS } from './cinema.js';
 import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMapApplies, mergePriorScene, ShotMapError, ROLES } from './shot-map.js';
-import { writerPrompt } from './shot-map-prompts.js';
-import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem, lightPlan, LIBRARY, libraryMismatch, checkModelling } from './crew.js';
+import { writerPrompt, specialistPrompt } from './shot-map-prompts.js';
+import { searchSeedanceKb } from './seedance-kb/index.js';
+import { topicsOf } from './seedance-kb/topics.js';
+import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, finishMapKb, objectiveCheck, validateCrew, isHardProblem, lightPlan, LIBRARY, libraryMismatch, checkModelling } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
 import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak, withShotStates } from './scene-portrait.js';
 import { needsPlacement, placementCandidates, normalizePlacements, applyPlacements, checkPlacementView, geometryPortrait } from './light-placement.js';
@@ -93,7 +95,7 @@ export function loadMemos(dir = DIR) {
   return out;
 }
 
-export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => null, measureDepth = null, surveyCache = null, crewModels = {}, crewSurveys = false, crewEffort = {}, traces = null }) {
+export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => null, measureDepth = null, surveyCache = null, crewModels = {}, crewSurveys = false, crewEffort = {}, traces = null, astraKb = false }) {
   let memos = loadMemos(dir);
   let loadedAt = Date.now();
   // Edited notes are picked up without a restart (checked at most once a minute).
@@ -274,6 +276,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
 
   async function crewAdaptInner({ user, body, typed, memo, modelName, ctx, ctx0, tags, images, imagesNote, dirOk }, trace) {
     const t0 = Date.now();
+    // Auto-direct with the Seedance knowledge base (Denis 11.12, Codex x237); "legacy" keeps the earlier pipeline.
+    const kb = body.astraMode ? body.astraMode === 'kb' : astraKb;
+    if (kb) trace.astraMode = 'kb';
     const deadline = t0 + 330_000; // step 2 adds the portrait pass (9.12 dry run: up to 261 s)
     const timings = {};
     const nodeQueue = {};
@@ -377,6 +382,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     let placements = [];
     // The portrait as observed, and the portrait for this shot (the director's per-shot states, Codex x230 P0).
     const observedPortrait = portrait;
+    const placementDoubts = [];
     let shotPortrait = portrait;
     let relit = [];
     const b0 = Date.now();
@@ -449,7 +455,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         const lockedShot = userShot(typed) || (an.shot?.camera?.shotSizeSource === 'user-text' ? an.shot.camera.shotSize : null) || (lk.on !== false ? lk.shot || null : null);
         // The director's library entry must fit its own decision and the scene (Codex x231): never a "closest" entry.
         const wsId = j?.wordingSelection && typeof j.wordingSelection === 'object' ? String(j.wordingSelection.entryId || '').trim() : '';
-        if (wsId) {
+        if (wsId && !kb) {
           const entry = LIBRARY.entries.find((e) => e.id === wsId);
           if (!entry) throw new ShotMapError(`wordingSelection: ${wsId} is not in the LIBRARY — select an entry by its id or null`);
           const why = libraryMismatch(entry, { intents: j.lightIntents, analysis: an });
@@ -460,9 +466,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         const requiredSeen = (pl) => pl.visibility.by === 'author' || shotOfP(pl)?.presence === 'required';
         // The author's "forbidden" hides it anyway: nothing to refuse (Codex x229 #1).
         const tight = lockedShot ? pls.filter((pl) => shotOfP(pl)?.presence !== 'forbidden' && pl.visibility.mode === 'visible' && !requiredSeen(pl) && /^upper/.test(pl.frame.region || '')) : [];
-        if (tight.length) throw new ShotMapError(`lightPlacements: ${tight.map((pl) => pl.sourceId).join(', ')} is shown in the upper frame, but the shot size (${lockedShot}) is fixed and leaves no room above the head — choose hidden`);
+        if (tight.length && !kb) throw new ShotMapError(`lightPlacements: ${tight.map((pl) => pl.sourceId).join(', ')} is shown in the upper frame, but the shot size (${lockedShot}) is fixed and leaves no room above the head — choose hidden`);
         applyPlacements(an, pls);
-        checkPlacementView(an, pls);
+        // With the knowledge base the coarse geometry is a doubt, never a refusal (Codex x237 §5).
+        if (kb) { try { checkPlacementView(an, pls); } catch (error) { placementDoubts.push(String(error.message).replace(/^lightPlacements: /, '')); } } else checkPlacementView(an, pls);
         placements = pls;
         raw = j;
         return an;
@@ -558,7 +565,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       if (ownSide) throw new ShotMapError(`light plan: "${clean(ownSide, 80)}" names a side of the face by the person's own left or right — say the screen side (screen-left, screen-right) instead`);
       // The face's shape, written word for word (Codex x230 P4/P5): required where the director wants modelling; the key
       // comes from a source in front of or beside her, on the side it says.
-      pl.modellingResult = checkModelling(j.modellingResult, { plan: pl, director, analysis });
+      if (kb) pl.lightingIntent = typeof j.lightingIntent === 'string' && j.lightingIntent.trim() ? clean(j.lightingIntent, 900) : null;
+      else pl.modellingResult = checkModelling(j.modellingResult, { plan: pl, director, analysis });
       // A light the director placed lights the framed face (Denis 10.12, Codex x206 #2): the light department may not
       // say it reaches nothing, and gives at least one result on the framed subject.
       const framedId = analysis.shot?.camera?.lookAtEntityId;
@@ -567,9 +575,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         // ... a result that survives: one naming a side of its own is dropped later (Codex x207 #2).
         if (framedId && !pl.contributions.some((c) => c.emitterId === p.sourceId && c.targetResults.some((t) => t.entityId === framedId && !SIDED_RESULT.test(t.effect || '')))) throw new ShotMapError(`light plan: ${p.sourceId} was placed by the director to light the framed subject's face — give one contribution from it with a result on her (entityId ${framedId})`);
       } pl.contributions = pl.contributions.slice(0, 16).map((c) => { const edge = contributionEdge(c, geoPortrait, { subjectCoord: subjectAt }); return { ...c, proposedHardness: c.hardness, edge, hardness: EDGE_WORDS[edge] }; }); return { ...pl, audit }; };
-    const c1Run = (extra = '') => twice('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', c1Norm, [], 6000);
+    const c1Run = (extra = '') => twice('C1', lightPrompt({ modelName, director: directorText, kb }), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', c1Norm, [], 6000);
     // The corrective light plan is one call (the single repair), not another two-call cycle (Codex x140).
-    const c1Once = async (extra) => { const r = await call('C1', lightPrompt({ modelName, director: directorText }), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', [], 6000); return { value: c1Norm(strictJson(r.text)) }; };
+    const c1Once = async (extra) => { const r = await call('C1', lightPrompt({ modelName, director: directorText, kb }), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', [], 6000); return { value: c1Norm(strictJson(r.text)) }; };
     let [c1, c3, c4] = await Promise.all([
       dept('C1', async () => (await c1Run()).value),
       dept('C3', async () => (await twice('C3', atmosPrompt(), briefMsg(['grammar']), 'crew-atmosphere', normalizeAtmos, [], 3000)).value),
@@ -593,7 +601,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const map = resolveShot(analysis, plan, { look: body.look, userText: typed, family: memo.id, priorScene: prior, measured });
       if (!plan) { map.writerView.style.parameters = Object.fromEntries(Object.entries(director.styleParameters).map(([k, v]) => [k, v.value])); }
       map.warnings.unshift(...warnings0);
-      finishMap(map, merged, director, analysis, { exposure: c1?.audit?.exposure || null, modelling: c1?.modellingResult || null });
+      if (kb) {
+        finishMapKb(map, merged, director, analysis, { exposure: c1?.audit?.exposure || null, lightingIntent: c1?.lightingIntent || null });
+        if (placementDoubts.length) map.writerView.advisories = [...(map.writerView.advisories || []), ...placementDoubts.map((d) => `Placement estimate: ${d}. The director decided it; keep it unless it cannot work.`)];
+      } else finishMap(map, merged, director, analysis, { exposure: c1?.audit?.exposure || null, modelling: c1?.modellingResult || null });
       mark('D', d0);
       // A light plan never moves or hides a fixture: the source places must be the ones the light department was given.
       for (const [id, a] of Object.entries(preShots || {})) { const b = map.sourceShots?.[id]; if (!b || b.disposition !== a.disposition || b.frameRegion !== a.frameRegion) throw new Error(`source ${id} moved in the shot after the light plan (${a.disposition} → ${b?.disposition})`); }
@@ -675,7 +686,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       book.acceptedC1 = { plan: JSON.parse(JSON.stringify(acceptedPlan)), retained: (map.retainedContributions || []).map((r) => r.id) };
       // The director's places are part of the book's identity (owner B, never the author's): Codex x187.
       book.placements = placements.map((p) => ({ ...p }));
-      book.removed = enforceByPath(map.writerView, book.pressure);
+      // With the knowledge base nothing a department wrote is removed (Codex x237 §5).
+      book.removed = kb ? [] : enforceByPath(map.writerView, book.pressure);
       // After the writer: a protected plan refuses a lifting sentence; a director intent alone only notes it.
       if (book.protection) map.check.protectedBackground = { names: [...backgroundNames, ...(map.sceneMap?.environment?.placeType ? [map.sceneMap.environment.placeType] : [])], soft: !book.protection.protected };
       addPass(trace, 'L:light-book', { output: book });
@@ -735,8 +747,56 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       }
       return { outW, res, rw };
     };
+    // E with the Seedance knowledge base: the specialist, the crew's intent, the records found for this shot, objective
+    // checks only (Denis 11.12, Codex x237).
+    const runSpecialist = async () => {
+      const e0 = Date.now();
+      const v = map.writerView;
+      const kbQuery = [typed, director.intent?.beat, director.intent?.notice, JSON.stringify(director.lightIntents || {}), c1?.lightingIntent, ...(v.lightingResults || []).flatMap((l) => [l.direction, ...(l.results || [])]), v.colour ? JSON.stringify(v.colour) : '', v.atmosphere?.result, v.exposure].filter(Boolean).join('\n');
+      const hasPlacePic = (analysis.scene.references || []).some((r) => ['place', 'background-piece'].includes(r.role));
+      const shownLamp = (v.sources || []).some((x) => x.state === 'on' && /^visible/.test(x.inThisFrame || ''));
+      const topics = [...new Set([...topicsOf(kbQuery), 'face-modelling', 'key-direction', 'separation', 'contrast-blacks', 'optics-dof', 'reference-roles', 'time-of-day', ...(hasPlacePic ? ['place-from-picture', 'place-copy-risk', 'place-layout'] : []), ...(shownLamp ? ['practical-in-frame', 'lamp-size-position'] : [])])];
+      const knowledge = searchSeedanceKb({ text: kbQuery, topics });
+      addPass(trace, 'K:knowledge', { output: { topics, positive: knowledge.positive.map((r) => r.id), caution: knowledge.caution.map((r) => r.id), avoid: knowledge.avoid.map((r) => r.id) } });
+      const { director: dirView, lightingIntent, advisories, colour, atmosphere, exposure, lightingResults, surfaces, ...facts } = v;
+      const packet = [
+        `AUTHOR TEXT:\n${typed}`,
+        `FACTS (data):\n${JSON.stringify({ ...facts, requiredTags: tags.map((t) => `@${t}`) }, null, 1)}`,
+        `DIRECTOR (data):\n${JSON.stringify({ intent: director.intent, ...dirView }, null, 1)}`,
+        `DEPARTMENTS (data):\n${JSON.stringify({ lightingIntent: lightingIntent || null, lightingResults: lightingResults || [], atmosphere: atmosphere || null, colour: colour || null, exposure: exposure || null, surfaces: surfaces || [] }, null, 1)}`,
+        `ADVISORIES (data):\n${JSON.stringify(advisories || [])}`,
+        `SEEDANCE KNOWLEDGE (data):\n${JSON.stringify(knowledge, null, 1)}`,
+      ].join('\n\n');
+      const kbIds = new Set([...knowledge.positive, ...knowledge.caution, ...knowledge.avoid].map((r) => r.id));
+      const check = (out) => {
+        if (!out?.prompt) return { hard: ['no JSON answer'], soft: [] };
+        const r = objectiveCheck(out.prompt, map, { tags, userText: typed });
+        const leak = internalLeak(out.prompt, portrait);
+        if (leak) r.hard.push(`internal id "${leak}" in the prompt`);
+        if (/\bsd25:/.test(out.prompt)) r.hard.push('internal id "sd25:" in the prompt');
+        const unknown = (out.kbMap || []).flatMap((m) => m.kb).filter((id) => !kbIds.has(id));
+        if (unknown.length) r.soft.push(`cites records it was not given: ${unknown.slice(0, 3).join(', ')}`);
+        return r;
+      };
+      const parse = (text) => { const o = parseWriter(text); if (!o) return null; try { const j = strictJson(text); o.kbMap = Array.isArray(j.map) ? j.map.slice(0, 60).map((m) => ({ sentence: clean(m?.sentence, 600), kb: Array.isArray(m?.kb) ? m.kb.map((x) => clean(x, 60)).slice(0, 8) : [], from: Array.isArray(m?.from) ? m.from.map((x) => clean(x, 20)).slice(0, 6) : [] })) : []; o.kbGaps = Array.isArray(j.kbGaps) ? j.kbGaps.map((x) => clean(x, 200)).slice(0, 8) : []; } catch { /* parsed above */ } return o; };
+      const write = (notes = '') => call('E', specialistPrompt({ modelName, notes }), packet, 'adapt-prompt', [], 5000);
+      let rw = await write();
+      let outW = parse(rw.text);
+      let res = check(outW);
+      mark('E', e0);
+      if (res.hard.length) {
+        const r0 = Date.now();
+        const rw2 = await write(res.hard.join('; '));
+        const out2 = parse(rw2.text);
+        const res2 = check(out2);
+        if (out2 && res2.hard.length < res.hard.length) { outW = out2; res = res2; rw = rw2; }
+        mark('rewrite', r0);
+      }
+      addPass(trace, 'K:citations', { output: { map: outW?.kbMap || [], kbGaps: outW?.kbGaps || [], advisories: advisories || [] } });
+      return { outW, res, rw };
+    };
     let outW; let res; let rw;
-    try { ({ outW, res, rw } = await runE()); } catch (error) {
+    try { ({ outW, res, rw } = await (kb ? runSpecialist() : runE())); } catch (error) {
       if (error instanceof AdaptError) throw error;
       departments.E = { state: stateOf(error), reason: clean(error.message, 160) };
       fail(`the writer: ${error.message}`);

@@ -7,7 +7,7 @@ import { pathsOf, pressureOf, accumulate, ATLAS } from './astra-light.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ShotMapError, BEARINGS, RADII, ELEVATIONS, LAYERS, REGIONS, frameDirection, EQUIPMENT } from './shot-map.js';
+import { ShotMapError, BEARINGS, RADII, ELEVATIONS, LAYERS, REGIONS, frameDirection, EQUIPMENT, validateWritten } from './shot-map.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PRODUCTION = JSON.parse(fs.readFileSync(path.join(HERE, 'crew', 'production.json'), 'utf8'));
@@ -335,6 +335,72 @@ export function mergeCrew(analysis, director, brief, { atmos = null, colour = nu
 }
 
 // The writer view and the checks gain the crew's results (spec §4.9, §5).
+// Auto-direct with the Seedance knowledge base (Denis 11.12, Codex x237): the writer view carries facts and the crew's
+// own words; code writes no light or place sentence and deletes nothing a department or the director decided — a doubt
+// becomes an advisory the Seedance specialist weighs.
+export function finishMapKb(map, merged, director, analysis, { exposure = null, lightingIntent = null } = {}) {
+  const v = map.writerView;
+  const advisories = [];
+  // The author's crew words become their look (R3: a translation of the author's own fact).
+  const fix = (t) => { let s = String(t || ''); for (const c of director.crewTerms) s = s.replace(new RegExp(esc(c.alias), 'ig'), 'light'); return s; };
+  if (director.crewTerms.length) {
+    v.authorLight = v.authorLight.map(fix).concat(director.crewTerms.map((c) => `It looks like this: ${c.result}`));
+    v.sceneFacts = v.sceneFacts.map(fix);
+    v.style.facts = v.style.facts.map(fix);
+  }
+  v.surfaces = merged.surfaces.map((s) => s.result);
+  if (merged.atmosphere) v.atmosphere = { medium: merged.atmosphere.medium, result: merged.atmosphere.result, zones: merged.atmosphere.zones, physics: merged.atmosphere.physics };
+  if (merged.colour) { const c = merged.colour; v.colour = { palette: c.palette.slice(0, 5), contrast: c.curve || null, skin: c.skin || null, ...(c.blacks ? { shadows: c.blacks } : {}), ...(c.highlights ? { highlights: c.highlights } : {}), ...(c.finish ? { finish: c.finish } : {}) }; }
+  if (exposure?.status === 'use' && exposure.result) v.exposure = exposure.result;
+  if (lightingIntent) v.lightingIntent = lightingIntent;
+  // Things the coarse camera estimate puts out of the frame: a doubt, never a deletion.
+  const off = new Set((map.check.offNames || []).map((n) => String(n).toLowerCase().replace(/^(?:the|a|an) /, '')));
+  const crewText = [lightingIntent, ...(v.lightingResults || []).flatMap((l) => l.results || []), v.colour?.shadows, v.colour?.highlights, v.exposure, v.atmosphere?.result].filter(Boolean).join(' ').toLowerCase();
+  for (const n of off) if (n.length > 3 && hasWord(crewText, n)) advisories.push(`The crew mentions "${n}", which the coarse frame estimate puts outside this frame — the estimate may be wrong; keep it only if the camera sees it.`);
+  // The light sources of this shot as facts: state, colour, where they are, whether the frame shows them.
+  const F = map.debug?.F || 0;
+  const states = new Map((map.debug?.items || []).map((x) => [x.id, { state: x.state, region: x.region || null, behind: Boolean(x.z?.[0] > F) }]));
+  v.sources = analysis.scene.emitters.map((m) => {
+    const e = m.entityId ? analysis.scene.entities.find((x) => x.id === m.entityId) : null;
+    const st = m.entityId ? states.get(m.entityId) : null;
+    const placed = m.placed ? { by: 'director', visibility: m.placed.mode, region: m.placed.region || null, heightVsHead: m.placed.heightVsHead || null, frameShare: m.placed.frameShare || null } : null;
+    return { name: e?.name || m.kind, kind: m.kind, state: m.state, colour: m.colour || null, ...(m.anchor ? { where: m.anchor } : {}),
+      inThisFrame: !m.entityId ? 'light only, never drawn' : st ? (st.state === 'visible' ? `visible${st.region ? ` at ${st.region}` : ''}${st.behind ? ', behind the focus' : ''}` : 'out of frame (estimate)') : 'unknown',
+      from: m.source === 'user-text' ? 'author' : m.source === 'reference-observation' ? 'place picture' : m.placementId ? 'director' : 'inferred', ...(placed ? { placed } : {}) };
+  });
+  // The director's place layout, as given, with the estimate's doubt beside it.
+  const sig = director?.placeSignature?.anchors || [];
+  if (sig.length) {
+    v.placeLayout = sig.map((a) => { const e = analysis.scene.entities.find((x) => x.id === a.objectId); const st = states.get(a.objectId); if (e && st && st.state !== 'visible') advisories.push(`The director puts ${e.name} at frame ${a.screenRegion}; the coarse frame estimate does not see it in this frame.`); return e ? { part: e.name, at: a.screenRegion } : null; }).filter(Boolean);
+  }
+  v.intent = { notice: director.intent.notice || null, beat: director.intent.beat || null };
+  v.director = { lightIntents: director.lightIntents || null, styleParameters: Object.fromEntries(Object.entries(director.styleParameters || {}).map(([k, x]) => [k, x?.value ?? x])) };
+  if (advisories.length) v.advisories = advisories;
+  // The objective checks keep their inputs (author facts, negatives, allowed words).
+  for (const f of map.check.facts.concat(map.check.allFacts || [])) {
+    const words = director.crewTerms.flatMap((c) => [c.alias, ...c.forbidden]).map((w) => w.toLowerCase());
+    f.terms = (f.terms || []).filter((t) => !words.some((w) => t.toLowerCase().includes(w) || w.includes(t.toLowerCase())));
+    f.own = (f.own || []).filter((t) => !words.some((w) => t.toLowerCase().includes(w) || w.includes(t.toLowerCase())));
+  }
+  const crewWords = new Set(director.crewTerms.flatMap((c) => [c.alias, ...c.forbidden]).map((w) => w.toLowerCase()));
+  const authorAll = (map.check.allFacts || []).map((f) => `${f.original} ${f.normalized}`).join(' ');
+  map.check.allowedWords = FORBIDDEN.filter((w) => !crewWords.has(w) && hasWord(authorAll, w));
+  map.check.negatives = analysis.facts.filter((f) => f.polarity === 'negative');
+  map.check.sceneNames = analysis.scene.entities.map((e) => e.name.toLowerCase());
+  map.check.lightPlan = [];
+  map.crew = { archetypes: director.archetypes, school: director.lightingSchool, surfaces: merged.surfaces, atmosphere: merged.atmosphere, colour: merged.colour, dropped: merged.dropped, advisories };
+  return map;
+}
+
+// Only objective problems stop a prompt (Codex x237 §5): the author's facts and words, picture tags, equipment words,
+// internal ids, the length limit and the author's negatives. Everything else the old checks found is an advisory.
+const OBJECTIVE = /^equipment word|^tag @.* missing|over the 500 limit|the author's words are not kept|the author's [a-z]+ is not kept|^the author said|^internal id|^no JSON answer/;
+export function objectiveCheck(prompt, map, { tags = [], userText = '' } = {}) {
+  const okWords = new Set(map.check.allowedWords || []);
+  const all = [...validateWritten(prompt, map, { tags }).filter((p) => { const m = /^equipment word "(.+)"$/.exec(p); return !m || !okWords.has(m[1].toLowerCase()); }), ...(() => { const r = validateCrew(prompt, map, { userText }); return [...r.hard, ...r.soft]; })()];
+  return { hard: [...new Set(all.filter((p) => OBJECTIVE.test(p)))], soft: [...new Set(all.filter((p) => !OBJECTIVE.test(p)))] };
+}
+
 export function finishMap(map, merged, director, analysis, { exposure = null, modelling = null } = {}) {
   const v = map.writerView;
   // A night plan that replaces the place's layer is known before the crew lines are filtered, so the place said only by

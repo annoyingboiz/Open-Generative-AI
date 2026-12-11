@@ -1,0 +1,78 @@
+// Search of the Seedance knowledge base (Denis 11.12, Codex x237): BM25 over the records' words with a topic filter, in
+// three lanes — what works (tested-ok > official > community > atlas idea), what was weak (caution) and what failed (avoid,
+// with why). It only finds evidence; the Seedance specialist decides the words.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { TOPICS } from './topics.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+let KB = null;
+let INDEX = null;
+const STOP = new Set('the a an and or of to in on at for with by is are be it its this that as from into her his their she he they them than then so not no but if when which who what while all any each every one two can may must should will would very more most also only just there here up out over under about'.split(' '));
+const tokens = (t) => String(t || '').toLowerCase().normalize('NFKC').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w)).map((w) => w.replace(/(?:ing|ed|es|s)$/u, '') || w);
+const WEIGHT = { 'tested-ok': 3, official: 1.6, community: 1, 'atlas-idea': 0.8, 'tested-weak': 1, 'tested-fail': 1 };
+
+export function loadKb(file = path.join(HERE, 'kb.json')) {
+  if (KB && !file) return KB;
+  KB = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const docs = KB.records.filter((r) => r.kind !== 'test-run').map((r) => {
+    const tf = new Map();
+    for (const w of tokens(`${r.text} ${(r.conditions || []).join(' ')} ${r.notes || ''} ${r.topics.join(' ')}`)) tf.set(w, (tf.get(w) || 0) + 1);
+    let len = 0; for (const v of tf.values()) len += v;
+    return { r, tf, len };
+  });
+  const df = new Map();
+  for (const d of docs) for (const w of d.tf.keys()) df.set(w, (df.get(w) || 0) + 1);
+  const avg = docs.reduce((s, d) => s + d.len, 0) / Math.max(1, docs.length);
+  INDEX = { docs, df, avg, n: docs.length };
+  return KB;
+}
+
+function bm25(qt, d) {
+  const k1 = 1.2, b = 0.75;
+  let s = 0;
+  for (const w of qt) {
+    const f = d.tf.get(w);
+    if (!f) continue;
+    const idf = Math.log(1 + (INDEX.n - INDEX.df.get(w) + 0.5) / (INDEX.df.get(w) + 0.5));
+    s += idf * (f * (k1 + 1)) / (f + k1 * (1 - b + b * d.len / INDEX.avg));
+  }
+  return s;
+}
+
+const est = (t) => Math.ceil(String(t).length / 4);
+// One search: free text (the departments' own intentions and the scene facts) plus topics. Returns the lanes, each record
+// trimmed to what the specialist needs, within a token budget.
+export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3, cautionPerTopic = 1, avoidPerTopic = 2, tokenBudget = 3400, exclude = [] } = {}) {
+  if (!INDEX) loadKb();
+  const want = topics.filter((t) => TOPICS.includes(t));
+  const qt = [...new Set(tokens(text))];
+  const scored = INDEX.docs.filter((d) => !exclude.includes(d.r.id) && (!want.length || d.r.topics.some((t) => want.includes(t))))
+    .map((d) => ({ d, s: bm25(qt, d) * (WEIGHT[d.r.status] || 1) * (1 + 0.15 * d.r.topics.filter((t) => want.includes(t)).length) }))
+    .filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
+  const lane = (st) => scored.filter((x) => st(x.d.r.status));
+  const pick = (list, per) => {
+    const out = []; const used = new Map();
+    for (const x of list) {
+      const t = x.d.r.topics.find((k) => want.includes(k)) || x.d.r.topics[0];
+      if ((used.get(t) || 0) >= per) continue;
+      used.set(t, (used.get(t) || 0) + 1); out.push(x.d.r);
+      if (out.length >= per * Math.max(1, want.length)) break;
+    }
+    return out;
+  };
+  const view = (r) => ({ id: r.id, status: r.status, topics: r.topics.filter((t) => !want.length || want.includes(t)).slice(0, 4), text: r.text.slice(0, 450),
+    ...(r.conditions ? { when: r.conditions } : {}), ...(r.evidence ? { evidence: r.evidence.map((e) => ({ gate: e.gate, cells: e.cells || e.cell, measurements: e.measurements, verdict: e.verdict })) } : {}), source: `${r.source.file} (${r.source.locator})` });
+  // Our tests and the others' guidance are picked apart, so neither crowds the other out.
+  const positive = [...pick(lane((s) => s === 'tested-ok'), positivePerTopic), ...pick(lane((s) => ['official', 'community', 'atlas-idea'].includes(s)), positivePerTopic)].map(view);
+  const caution = pick(lane((s) => s === 'tested-weak'), cautionPerTopic).map(view);
+  const avoid = pick(lane((s) => s === 'tested-fail'), avoidPerTopic).map(view);
+  // Within the budget: what failed and the tested first, then the rest by score.
+  const out = { positive: [], caution: [], avoid: [] };
+  let used = 0;
+  // A share for every lane, so official and community examples are not crowded out by our own tests.
+  const order = [...avoid.slice(0, 4).map((r) => ['avoid', r]), ...positive.filter((r) => r.status === 'tested-ok').slice(0, 6).map((r) => ['positive', r]), ...caution.slice(0, 2).map((r) => ['caution', r]), ...positive.filter((r) => r.status !== 'tested-ok').slice(0, 8).map((r) => ['positive', r])];
+  for (const [k, r] of order) { const c = est(JSON.stringify(r)); if (used + c > tokenBudget) continue; used += c; out[k].push(r); }
+  return out;
+}

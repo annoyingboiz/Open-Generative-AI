@@ -762,7 +762,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const topics = [...new Set([...topicsOf(kbQuery), ...(faceShot ? ['face-modelling', 'skin-texture'] : []), 'key-direction', 'separation', 'contrast-blacks', 'optics-dof', 'reference-roles', 'time-of-day', ...(hasPlacePic ? ['place-from-picture', 'place-copy-risk', 'place-layout'] : []), ...(shownLamp ? ['practical-in-frame', 'lamp-size-position'] : [])])];
       const knowledge = searchSeedanceKb({ text: kbQuery, topics });
       addPass(trace, 'K:knowledge', { output: { topics, positive: knowledge.positive.map((r) => r.id), caution: knowledge.caution.map((r) => r.id), avoid: knowledge.avoid.map((r) => r.id) } });
-      const { director: dirView, lightingIntent, advisories, colour, atmosphere, exposure, lightingResults, surfaces, ...facts } = v;
+      const { director: dirView, lightingIntent, advisories: adv0, colour, atmosphere, exposure, lightingResults, surfaces, ...facts } = v;
+      const advisories = [...new Set(adv0 || [])];
       const packet = [
         `AUTHOR TEXT:\n${typed}`,
         `FACTS (data):\n${JSON.stringify({ ...facts, requiredTags: tags.map((t) => `@${t}`) }, null, 1)}`,

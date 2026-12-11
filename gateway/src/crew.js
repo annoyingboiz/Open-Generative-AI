@@ -178,6 +178,12 @@ export function normalizeDirector(raw, analysis, { surveys = [], crewHits = [] }
       surfaces: { wallValue: pick(brief.surfaces?.wallValue, VALUES, null), wet: brief.surfaces?.wet === true },
     },
   };
+  // The director's library entry (checked against its decision when it answered) and the place's layout in this shot.
+  const ws = r.wordingSelection && typeof r.wordingSelection === 'object' ? String(r.wordingSelection.entryId || '').trim() : '';
+  out.wordingSelection = ws && LIBRARY.entries.some((e) => e.id === ws) ? { entryId: ws } : null;
+  // Two or three large parts of the pictured place by their ids and frame regions (Codex x230 P2); checked in finishMap.
+  const sigA = Array.isArray(r.placeSignature?.anchors) ? r.placeSignature.anchors : [];
+  out.placeSignature = sigA.length ? { anchors: sigA.slice(0, 3).map((a) => ({ objectId: String(a?.objectId || '').trim().slice(0, 80), screenRegion: ['left', 'centre', 'right'].includes(a?.screenRegion) ? a.screenRegion : null })) } : null;
   // The brief's subject-vs-background value follows the director's own face-over-background wish (Codex x219 #3).
   const VR = { 'much-brighter': 'brighter', brighter: 'brighter', similar: 'equal', darker: 'darker', silhouette: 'darker' };
   if (out.lightIntents.faceOverBackground) out.brief.valueRelation = VR[out.lightIntents.faceOverBackground];
@@ -329,15 +335,20 @@ export function mergeCrew(analysis, director, brief, { atmos = null, colour = nu
 }
 
 // The writer view and the checks gain the crew's results (spec §4.9, §5).
-export function finishMap(map, merged, director, analysis, { exposure = null } = {}) {
+export function finishMap(map, merged, director, analysis, { exposure = null, modelling = null } = {}) {
   const v = map.writerView;
   // A night plan that replaces the place's layer is known before the crew lines are filtered, so the place said only by
   // its light is a hidden name for them too (Codex x169). lightPlan is pure; it is computed again below with the result.
-  const F0 = map.debug?.F || 0;
-  const lightsBehind0 = (map.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F0 && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
-  const authorLight0 = (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ');
-  const level = director?.lightIntents?.overallLevel || null;
-  if (lightPlan(v, analysis, { lightsBehind: lightsBehind0, authorText: authorLight0, level, intents: director?.lightIntents || null })?.replacesLayer) placeAsWash(v, map.check, analysis);
+  // The place becomes a wash only with a library entry the director selected that does it (Codex x231).
+  if (lightPlan(v, analysis, { selection: director?.wordingSelection || null })?.replacesLayer) placeAsWash(v, map.check, analysis);
+  // The place's signature (Codex x230 P2, Gate 1g A_1 lost the café): two or three large parts of the pictured place the
+  // director chose, where they sit in this frame — said once, word for word; small contents stay quiet.
+  const sig = placeSignature(director?.placeSignature, analysis, map, v);
+  if (sig) {
+    v.placeSignature = sig.sentence;
+    const keep = new Set(sig.names);
+    map.check.quietNames = (map.check.quietNames || []).filter((n) => !keep.has(n));
+  }
   // A crew line that names a thing out of frame, or a thing of a layer said only by its colours, is not passed on:
   // the first is a hard error in the check, the second breaks the byColour rule (8.12).
   // Whole words only ("door" is not in "outdoor"); no atmosphere word unless the atmosphere was kept (Codex x116).
@@ -381,9 +392,9 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
   // (a list rebuilds the picture sharp, 12.56); the colourist's sentence replaces "readable shadows".
   // Lit things behind the focus (night exterior: its lights dissolve only when there are lights behind; Codex x120).
   const F = map.debug?.F || 0;
-  const lightsBehind = (map.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
   const states = new Map((map.debug?.items || []).map((x) => [x.id, { state: x.state, region: x.region || null, behind: Boolean(x.z?.[0] > F) }]));
-  const lk = lightPlan(v, analysis, { lightsBehind, level, intents: director?.lightIntents || null, frameOf: (id) => states.get(id) || null, authorText: (map.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
+  const glowOpts = { frameOf: (id) => states.get(id) || null, offNames: map.check.offNames || [] };
+  const lk = lightPlan(v, analysis, { selection: director?.wordingSelection || null, ...glowOpts });
   if (lk) {
     v.lightPlan = lk;
     if (lk.replacesLayer) placeAsWash(v, map.check, analysis);
@@ -405,8 +416,8 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
     }
     // Night: the focus sentence and the layers lose "round bokeh" — it asks for points of light behind her (bridge
     // test 10.12: no points without it).
-    // Not when a place picture owns the place (Gate 1f, Codex x216): its own lights are part of the picture.
-    if (!lk.picture) {
+    // Only with the library entry that was tested with it (Gate 1f E); never by code conditions (Codex x231).
+    if (lk.rewriteBokeh) {
       const nob = (t) => String(t).replace(/soft shapes of their own colours with round bokeh/g, 'soft shapes of their own colours').replace(/soft shapes with round bokeh/g, 'soft tonal shapes');
       if (v.focus?.sentence) v.focus.sentence = nob(v.focus.sentence);
       if (map.check.focusSentence) map.check.focusSentence = nob(map.check.focusSentence);
@@ -414,17 +425,20 @@ export function finishMap(map, merged, director, analysis, { exposure = null } =
     }
     map.check.lightPlan = [lk.background, lk.guard, lk.grade].filter(Boolean);
   }
+  // The face's shape, the light department's one sentence (Codex x230 P4): word for word, once; nothing removes it.
+  if (modelling?.text) { v.modellingResult = modelling.text; map.check.lightPlan = [...(map.check.lightPlan || []), modelling.text]; }
+  if (v.placeSignature) map.check.lightPlan = [...(map.check.lightPlan || []), v.placeSignature];
   // The director's placed sources, in every shot (night or not, Codex x208 #6): one linked sentence each (Denis 10.12),
   // said by it only — not again as a visible emitter; a hidden one is never named — the author's words say "the light
   // from beyond the frame" instead, and no written word may name it (checked in validateCrew).
-  const pl = placedLight(v, analysis, { frameOf: (id) => states.get(id) || null });
+  const pl = placedLight(v, analysis, { frameOf: (id) => states.get(id) || null, manifest: glowManifest(v, analysis, glowOpts) });
   if (pl) {
     v.linkedLight = { sentences: pl.sentences, ...(pl.hidden.length ? { neverNameTheFixture: true } : {}) };
     // A shown lamp in the upper part of the frame needs the headroom to be seen whole (Gate 1f E_v1/E_v2, Codex x224):
     // the automatic top edge moves above it; an author's or panel's shot size is never changed (the director chooses
     // hidden then, and the check below refuses the contradiction).
-    if (!map.shotLocked && v.frame?.edges && pl.sentences.some((t) => /fully inside the upper (?:left|centre|right) of the frame/.test(t))) {
-      v.frame.edges = v.frame.edges.replace(/Top edge of the frame [^.]*?,( bottom edge)/, 'Top edge of the frame above the whole lamp, with clear space around it,$1').replace(/ ?The head is in the upper third of the frame\./, '').replace(/ ?The face fills the frame\./, '');
+    if (!map.shotLocked && v.frame?.edges && pl.sentences.some((t) => /in the upper (?:left|centre|right) of the frame; it is seen whole/.test(t))) {
+      v.frame.edges = v.frame.edges.replace(/Top edge of the frame [^.]*?,( bottom edge)/, 'Top edge of the frame well above the head, with room for the whole hanging light and clear space above it,$1').replace(/ ?The head is in the upper third of the frame\./, '').replace(/ ?The face fills the frame\./, '');
     }
     map.check.lightPlan = [...pl.sentences, ...(map.check.lightPlan || [])];
     // The director's placed sources are said by their linked sentences only (Denis 10.12): not again as a visible
@@ -531,7 +545,8 @@ export function toneOf(colour) {
 // the face in one sentence, so the drawn fixture and the light agree. Hidden: never named — only its light, from a
 // place beyond the frame edge. Visible: what it is, where it hangs in the frame, how big it looks against the head, and
 // its light on the face. The side is the screen side the light comes from (the cheek it reaches is on that side).
-const BODY_WORDS = (p) => ({ 'sub-head': `smaller than half ${p} head`, 'head-scale': `about the size of ${p} head`, 'multi-head': `wider than ${p} head`, extended: 'long, spanning a broad part of the frame' });
+// How much of the frame the whole fixture spans as the camera sees it (Codex x230 P3: never against the head).
+const SHARE_WORDS = { small: 'a small part of the frame', quarter: 'about a quarter of the frame', third: 'about a third of the frame' };
 // Height by the eye line, never "above her head" — that read as hanging over her (Gate 1f E_v1/E_v2, Codex x224).
 const HEIGHT_WORDS = (p) => ({ 'below-head': `below ${p} eye line`, 'head-level': `at ${p} eye line`, 'head-plus-near': `above ${p} eye line`, 'head-plus-mid': `well above ${p} eye line`, 'head-plus-far': `high above ${p} eye line` });
 const VIS_PLACE = { 'upper-left': 'the upper left of the frame', 'upper-centre': 'the upper centre of the frame', 'upper-right': 'the upper right of the frame', left: 'the left of the frame', right: 'the right of the frame', edge: 'the frame, near its edge' };
@@ -549,7 +564,7 @@ export function sideOf(sourceCoord, camera, subjectAt) {
   if (r == null || Math.abs(r) < 22.5 || Math.abs(r) > 157.5) return null;
   return r > 0 ? 'right' : 'left';
 }
-function linkedSentence(m, k, { pos, objP, camera, subjectAt, person = true, subjectName = '' }) {
+function linkedSentence(m, k, { pos, objP, camera, subjectAt, person = true, subjectName = '', besides = null }) {
   const fam = ATLAS.families[m.placed.family || m.family] ? (m.placed.family || m.family) : 'unknown';
   const F = ATLAS.families[fam];
   const side = sideOf(m.sceneCoord, camera, subjectAt);
@@ -559,7 +574,8 @@ function linkedSentence(m, k, { pos, objP, camera, subjectAt, person = true, sub
   const thing = subjectName.replace(/^(?:the|a|an) /i, '') || 'subject';
   const cheek = person ? `${pos} ${side ? `screen-${side} ` : ''}brow and cheek` : `${side ? `the screen-${side} side of ` : ''}the ${thing}`;
   const it = person ? objP : `the ${thing}`;
-  const stop = ['none', 'weak'].includes(F.rearSpill) ? `, ending just behind ${it}` : F.rearSpill === 'present' ? `, fading quickly into the dark around ${it}` : '';
+  // Only the computed spill extent (Codex x231: no atmosphere such as "into the dark").
+  const stop = ['none', 'weak'].includes(F.rearSpill) ? `, ending just behind ${it}` : F.rearSpill === 'present' ? `, falling off quickly around ${it}` : '';
   const pool = ['contained', 'narrow'].includes(F.spread);
   const cap = (t) => t[0].toUpperCase() + t.slice(1);
   if (m.placed.mode === 'hidden') {
@@ -577,16 +593,19 @@ function linkedSentence(m, k, { pos, objP, camera, subjectAt, person = true, sub
   const w = FIXTURE_WORDS[fam] || { body: k, verb: 'hangs', part: null, adj: '' };
   const points = w.part ? `its ${w.part} points toward ${it}, and ` : '';
   const height = person ? HEIGHT_WORDS(pos)[m.placed.heightVsHead] : { 'below-head': 'lower than it', 'head-level': 'level with it', 'head-plus-near': 'a little higher than it', 'head-plus-mid': 'well above it', 'head-plus-far': 'high above it' }[m.placed.heightVsHead];
-  const size = person ? `, and looks ${BODY_WORDS(pos)[m.placed.bodySize]}` : '';
+  // Seen whole with its top rim and clear space above it, its share of the frame (Gate 1g EV: lamps cut and huge).
+  const whole = `; it is seen whole, its top rim included, with clear space above it, and spans ${SHARE_WORDS[m.placed.frameShare] || SHARE_WORDS.small}`;
+  // The only glowing source in the frame, or which others may glow besides it — said here, so the fixture is named once.
+  const excl = besides == null ? '' : besides ? `; besides it, only ${besides} may glow in the frame, and no other light source is visible in the frame` : '; no other light source is visible in the frame';
   // Between the camera and the subject, as the director placed it (Codex x224, x225 #2: what the check proves).
   const theName = subjectName ? subjectName.replace(/^(?:a|an) /i, 'the ') : 'the subject';
   const near = person ? `between the camera and ${theName}` : `between the camera and ${theName}`;
-  return `The single ${w.body} ${w.verb} ${near}, ${height}, fully inside ${VIS_PLACE[m.placed.region] || 'the frame'}${size}; ${points}its ${w.adj}${cW}${pool ? 'pool of light' : 'light'} falls on ${cheek}${stop}.`;
+  return `The single ${w.body} ${w.verb} ${near}, ${height}, in ${VIS_PLACE[m.placed.region] || 'the frame'}${whole}; ${points}its ${w.adj}${cW}${pool ? 'pool of light' : 'light'} falls on ${cheek}${stop}${excl}.`;
 }
 // The linked sentences of every source the director placed (Denis 10.12), night or not (Codex x208 #6). The mode follows
 // what the shot map finally shows (Codex x188/x189): kept out (the resolver, the author's "forbidden") → hidden; the
 // author's "required" → visible with its resolved region, or none.
-export function placedLight(v, analysis, { frameOf = null } = {}) {
+export function placedLight(v, analysis, { frameOf = null, manifest = null } = {}) {
   const target = analysis.scene.entities.find((e) => e.name === v.focus?.target) || analysis.scene.entities.find((e) => e.id === analysis.shot?.camera?.lookAtEntityId);
   const who = String(target?.name || '');
   const pos = /\b(?:woman|girl|lady|mother|daughter|actress|bride|grandmother|wife|sister)\b/i.test(who) ? 'her' : /\b(?:man|boy|guy|father|son|actor|groom|grandfather|husband|brother)\b/i.test(who) ? 'his' : "the subject's";
@@ -601,179 +620,178 @@ export function placedLight(v, analysis, { frameOf = null } = {}) {
     const mode = fin ? (fin.state === 'visible' ? 'visible' : 'hidden') : m0.placed.mode;
     const region = fin ? (mode === 'visible' ? fin.region || m0.placed.region || null : null) : m0.placed.region;
     const m = { ...m0, placed: { ...m0.placed, mode, region } };
-    sentences.push(linkedSentence(m, k, { pos, objP, camera: analysis.shot?.camera?.coord, subjectAt, person: target?.kind === 'person', subjectName: who }));
+    const besides = mode === 'visible' && manifest?.visPlaced === 1 ? manifest.list : null;
+    sentences.push(linkedSentence(m, k, { pos, objP, camera: analysis.shot?.camera?.coord, subjectAt, person: target?.kind === 'person', subjectName: who, besides }));
     if (mode === 'hidden') hidden.push({ kind: k, name: String(e?.name || '').toLowerCase().replace(/^(?:the|a|an) /, ''), entityId: m0.entityId });
   }
   return sentences.length ? { sentences, hidden } : null;
 }
-// Marks a plan whose place a picture owns; not a field the writer or the trace sees (Codex x216).
-const pictureOwned = (o) => Object.defineProperty(o, 'picture', { value: true, enumerable: false });
-export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, frameOf = null, level = null, intents = null } = {}) {
+// The wording library (Denis 11.12, Codex x231): tested sentences, used only when the director selects an entry for a
+// scene that matches it; never selected by code from the time of day, the interior, a picture or keywords.
+export const LIBRARY = JSON.parse(fs.readFileSync(path.join(HERE, 'crew', 'wording-library-v1.json'), 'utf8'));
+// Does the director's decision and the scene match an entry's selector exactly? (a list of reasons when not)
+export function libraryMismatch(entry, { intents = null, analysis }) {
+  const why = [];
+  const sel = entry?.selector || {};
+  for (const k of ['overallLevel', 'faceOverBackground', 'backgroundReadability']) if (sel[k] && !sel[k].includes(intents?.[k])) why.push(`${k} is ${intents?.[k] ?? 'not given'}, the entry needs ${sel[k].join(' or ')}`);
+  const pic = (analysis.scene.references || []).some((r) => r.role === 'place' || r.role === 'background-piece');
+  if (typeof sel.placePicture === 'boolean' && sel.placePicture !== pic) why.push(sel.placePicture ? 'the entry needs a place picture' : 'the entry is for a shot without a place picture');
+  if (sel.insideOutside && !sel.insideOutside.includes(analysis.scene.environment?.insideOutside)) why.push(`the entry is for ${sel.insideOutside.join(' or ')}`);
+  return why;
+}
+// Flags that ride with a plan but are never fields the writer, the trace or the contract see.
+const hiddenFlag = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: false });
+// The code-owned light lines of a shot (Denis 11.12, Codex x231): a FACT — which sources glow in this shot's frame and
+// where they are (each named once, the director's per-shot states) — and, only when the director selected a library
+// entry, that entry's tested sentences. Nothing else: no atmosphere of our own by night, interior or picture.
+export function glowManifest(v, analysis, { frameOf = null, offNames = [], offAnchors = [] } = {}) {
   const env = analysis.scene.environment;
-  if (v.focus?.mode === 'deep') return null;
-  const hasPlacePicture = (analysis.scene.references || []).some((r) => r.role === 'place' || r.role === 'background-piece');
-  // The dark wording says the background is much darker than the face and only large shapes: only when the director
-  // said exactly that (Codex x219 #3, x221 #1); any other wish gets no fixed sentence — the departments light it. The
-  // director's level is required, so no author word list switches anything here any more (Codex x221 #2).
-  // Dry runs on deploy 221: for the night kitchen the director answers low + brighter + large shapes; the tested low
-  // wording is the dark frame it asks for (the light book records the face relation it states, nothing is rewritten).
-  const fits = ['much-brighter', 'brighter'].includes(intents?.faceOverBackground) && intents?.backgroundReadability === 'large-shapes-only';
   const placeRaw = String(env.placeType || '').trim().replace(/^(?:the|a|an) /i, '');
-  if (!placeRaw) return null;
   const target = analysis.scene.entities.find((e) => e.name === v.focus?.target);
-  if (!target || target.kind !== 'person') return null;
-  const who = target.name;
+  const who = target?.name || 'the subject';
   const pos = /\b(?:woman|girl|lady|mother|daughter|actress|bride|grandmother|wife|sister)\b/i.test(who) ? 'her' : /\b(?:man|boy|guy|father|son|actor|groom|grandfather|husband|brother)\b/i.test(who) ? 'his' : "the subject's";
-  const tod = String(env.timeOfDay || '');
-  const night = /\b(?:evening|night(?:time)?|midnight|dusk|twilight|after[- ]dark)\b/i.test(tod);
-  const inside = env.insideOutside === 'interior';
-  const outside = env.insideOutside === 'exterior';
-  // Which wording applies is decided per scene (Denis 11.12, Codex x217): with a place picture the picture owns the place
-  // (the tested picture-aware night, still keyed to night until the picture rule lands); without one only the director's
-  // low-level decision brings the dark wording — never the time of day by itself.
-  if (hasPlacePicture || (level === 'low' && fits)) {
-    if (!inside && !outside) return null;
-    // The place's lit sources: distinct things, by a controlled kind.
-    const byKind = new Map();
-    const lit = [];
-    for (const m of analysis.scene.emitters) {
-      if (m.state !== 'on' || !m.entityId) continue;
-      const e = analysis.scene.entities.find((x) => x.id === m.entityId);
-      if (!e || e.kind === 'person') continue;
-      const k = singular(String(m.kind || e.name).toLowerCase().replace(/^(?:the|a|an) /, '').trim());
-      if (!SOURCE_KIND.test(k) || NOT_KIND.test(k)) continue;
-      // Only a source the author named or the place picture shows (never one Astra supposed).
-      const OK = ['user-text', 'reference-observation', 'reference-role', 'task-lock'];
-      if (!OK.includes(m.source) && !OK.includes(e.source) && !e.refTag) continue;
-      const set = byKind.get(k) || new Set(); set.add(e.id); byKind.set(k, set);
-      lit.push({ m, k });
-    }
-    // D14 (Denis 10.12): no place or scene word of ours in these sentences — "everything behind her", "the frame".
-    const objP = pos === 'her' ? 'her' : pos === 'his' ? 'him' : 'the subject';
-    // A place picture owns the place (Denis 11.12, Gate 1f, Codex x216): the tested picture-aware wording of 12.59 /
-    // Gate 1d (51544dc) — the place by its own name, its own sources, no wording of the no-picture night. The director's
-    // placed sources keep their linked sentences; none of the old placement clauses (where / allOut) come back.
-    if (hasPlacePicture) {
-      const place = singular(placeRaw.toLowerCase()) === placeRaw.toLowerCase() ? placeRaw : placeRaw.replace(/s$/i, '');
-      // The tested dark wording only when the director decided a dark frame at night (Denis 11.12, Codex x217); else the
-      // picture owns the light and the place: our code adds only which sources may glow (a level from an older answer
-      // that has none keeps the tested night).
-      const dark = night && (level === 'low' || level == null) && fits;
-      if (!byKind.size) {
-        if (inside || !dark) return null;
-        return pictureOwned({
-          scheme: 'night-exterior', replacesLayer: true,
-          background: `Behind ${who} the ${place} falls darker than ${pos} face and fades into the night.`,
-          grade: 'Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and the brightest parts roll off softly.',
-        });
-      }
-      if ((v.visibleEmitters || []).some((e) => e.where !== 'behind the focus' && !lit.some(({ k }) => e.name.toLowerCase().includes(k.split(' ').pop())))) return null;
-      // The place's own: seen in a place or background-piece picture, not in a character or object picture (Codex x221 #6).
-      const placeTags = new Set((analysis.scene.references || []).filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => String(r.tag || '').toLowerCase()));
-      const fromPicture = ({ m }) => { const e = analysis.scene.entities.find((x) => x.id === m.entityId); return Boolean(e && [e.refTag, ...(e.referenceTags || [])].some((t) => t && placeTags.has(String(t).toLowerCase()))); };
-      const placedP = lit.filter(({ m }) => m.placementId && m.placed).map(({ m, k }) => {
-        const fin = frameOf ? frameOf(m.entityId) : null;
-        return { m, k, mode: fin ? (fin.state === 'visible' ? 'visible' : 'hidden') : m.placed.mode };
-      });
-      const shownP = lit.filter(({ m }) => !m.placementId);
-      const kindsP = (arr) => { const mp = new Map(); for (const { m, k } of arr) { const st = mp.get(k) || new Set(); st.add(m.entityId); mp.set(k, st); } return [...mp].map(([kk, ids]) => [kk, ids.size]); };
-      const andP = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
-      // Tones from the unplaced shown sources only (Codex x218 #1): a placed lamp never colours the picture's patch.
-      const toneSet = shownP;
-      const kinds = kindsP(toneSet);
-      const many = kinds.length > 1 || (kinds[0] && kinds[0][1] > 1);
-      const named = andP(kinds.map(([kk, n]) => plural(kk, n)));
-      const toneList = toneSet.map(({ m }) => toneOf(m.colour));
-      const tones = toneList.some((t) => !t) ? [] : [...new Set(toneList)];
-      const tone = tones.length === 1 ? tones[0] : null;
-      const toneW = tone ? `${tone} ` : '';
-      const pair = tones.length === 2 ? `${tones[0]} and ${tones[1]}` : null;
-      const colourW = pair ? `${pair} colours` : tone ? `${tone} colour` : many ? 'own colours' : 'own colour';
-      const one = !many && toneSet.length === 1;
-      // The guard: every source that may glow, the place's own when every one of them comes from the picture.
-      const glowing = [...shownP, ...placedP.filter((x) => x.mode === 'visible')];
-      const gk = kindsP(glowing);
-      const gOne = glowing.length === 1 && gk.length === 1;
-      // A source the director placed is not the picture's own, even when the picture shows it (Codex x218 #2).
-      const own = !glowing.some(({ m }) => m.placementId) && glowing.every(fromPicture);
-      const guard = glowing.length ? `Only the ${place}'s ${own ? 'own ' : ''}${gOne ? 'single ' : ''}${andP(gk.map(([kk, n]) => (n === 1 ? kk : `${NUM[n] || n} ${plural(kk, n)}`)))} may glow in the frame; no other light source is visible in the frame.` : null;
-      const tail = shownP.length ? `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} ${colourW} through a soft highlight roll-off` : 'the brightest parts roll off softly';
-      // Not dark: no background, no grade, no layer replaced — only the picture's own sources may glow (proven rule:
-      // naming the sources once keeps the model from adding its own lamps).
-      if (!dark) return guard ? pictureOwned({ scheme: 'picture-own-sources', guard }) : null;
-      if (inside) return pictureOwned({
-        scheme: 'night-interior', replacesLayer: true,
-        background: `Behind ${who} the ${place} falls darker than ${pos} face: its light fades from ${pair ? `faint ${pair} patches` : `a faint ${toneW}patch`} behind ${pos} shoulder into near-black edges.`,
-        ...(guard ? { guard } : {}),
-        grade: `Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail, the corners fall toward black, and ${tail}.`,
-      });
-      return pictureOwned({
-        scheme: 'night-exterior', replacesLayer: true,
-        background: lightsBehind ? `Behind ${who} the ${place} falls darker than ${pos} face: its lights dissolve into soft glowing shapes in the dark.` : `Behind ${who} the ${place} falls darker than ${pos} face and fades into the night.`,
-        ...(guard ? { guard } : {}),
-        grade: `Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and ${shownP.length ? `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} colour through a soft highlight roll-off` : 'the brightest parts roll off softly'}.`,
-      });
-    }
-    if (!byKind.size) {
-      // No lit thing: an interior has no tested wording without a source (Codex x118); an exterior keeps its dark.
-      if (inside) return null;
-      return {
-        scheme: night ? 'night-exterior' : 'low-exterior', replacesLayer: true,
-        background: `Everything behind ${who} stays much darker than ${pos} face and fades into the dark.`,
-        grade: 'Deep blacks anchor the frame; only the shadow-side eye and hair edge keep faint detail, the frame edges fall toward black, and the brightest illuminated areas roll off softly.',
-      };
-    }
-    // Every visible source still written (in front of or at the focus) must be one the plan knows.
-    if ((v.visibleEmitters || []).some((e) => e.where !== 'behind the focus' && !lit.some(({ k }) => e.name.toLowerCase().includes(k.split(' ').pop())))) return null;
-    // A source the director placed (Denis 10.12) is said in ONE linked sentence: hidden — never named, only its light from
-    // its place beyond the frame; visible — where it hangs, how it looks, and its light on the face tied to it.
-    // The mode follows what the shot map finally shows (Codex x188/x189): a wish the resolver or the author's "forbidden"
-    // kept out is hidden; an author's "required" is visible (with its resolved region, or none).
-    const placed = lit.filter(({ m }) => m.placementId && m.placed).map(({ m, k }) => {
-      const fin = frameOf ? frameOf(m.entityId) : null;
-      const mode = fin ? (fin.state === 'visible' ? 'visible' : 'hidden') : m.placed.mode;
-      const region = fin ? (mode === 'visible' ? fin.region || m.placed.region || null : null) : m.placed.region;
-      return { m: { ...m, placed: { ...m.placed, mode, region } }, k };
-    });
-    const shown = lit.filter(({ m }) => !m.placementId);
-    const subjectAt = analysis.scene.entities.find((e) => e.id === analysis.shot?.camera?.lookAtEntityId)?.sceneCoord || null;
-    // The colour comes from the sources (Denis 10.12: a cold light must never be called warm); one source of unknown
-    // colour makes the set colourless (Codex x188 #6).
-    // Every kind is said (Codex x206 #4: a third visible kind left out of the guard was then "not allowed" to glow).
-    const kindsOf = (arr) => { const mp = new Map(); for (const { m, k } of arr) { const st = mp.get(k) || new Set(); st.add(m.entityId); mp.set(k, st); } return [...mp].map(([kk, ids]) => [kk, ids.size]); };
-    const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
-    const kinds = kindsOf(shown);
-    const many = kinds.length > 1 || (kinds[0] && kinds[0][1] > 1);
-    const list = kinds.map(([kk, n]) => (n === 1 ? kk : `${NUM[n] || n} ${plural(kk, n)}`));
-    const lights = andList(list);
-    const named = andList(kinds.map(([kk, n]) => plural(kk, n)));
-    const toneList = shown.map(({ m }) => toneOf(m.colour));
-    const tones = toneList.some((t) => !t) ? [] : [...new Set(toneList)];
-    const tone = tones.length === 1 ? tones[0] : null;
-    const pair = tones.length === 2 ? `${tones[0]} and ${tones[1]}` : null;
-    const colourW = pair ? `${pair} colours` : tone ? `${tone} colour` : many ? 'own colours' : 'own colour';
-    const one = shown.length === 1 && !many;
-    // The guard names every source that may glow in the frame: the shown ones (the author's or a picture's) and a placed
-    // one the director made visible (Codex x211 #2); a hidden placed one is never named.
-    const glowing = [...shown, ...placed.filter(({ m }) => m.placed.mode === 'visible')];
-    const gk = kindsOf(glowing);
-    const gOne = glowing.length === 1 && gk.length === 1;
-    const guard = glowing.length ? `Only the ${gOne ? 'single ' : ''}${andList(gk.map(([kk, n]) => (n === 1 ? kk : `${NUM[n] || n} ${plural(kk, n)}`)))} may glow in the frame; no other light source is visible in the frame.` : null;
-    // Nothing glows behind her unless a source the plan keeps may glow (the author's or a picture's lamps, a visible one
-    // standing behind her).
-    const behind = shown.length > 0 || (v.visibleEmitters || []).some((e) => e.where === 'behind the focus') || placed.some(({ m }) => m.placed.mode === 'visible' && frameOf?.(m.entityId)?.behind);
-    const tail = shown.length ? `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} ${colourW} through a soft highlight roll-off` : 'the brightest illuminated areas roll off softly';
-    const base = {
-      replacesLayer: true,
-      ...(guard ? { guard } : {}),
-      grade: `Deep blacks anchor the frame; only the shadow-side eye and hair edge keep faint detail, the frame edges fall toward black, and ${tail}.`,
-    };
-    if (inside) return { scheme: night ? 'night-interior' : 'low-interior', ...base, background: `Everything behind ${who} stays much darker than ${pos} face and falls toward near-black at the frame edges.${behind ? '' : ` Nothing behind ${objP} glows.`}` };
-    return { scheme: night ? 'night-exterior' : 'low-exterior', ...base, background: lightsBehind ? `Everything behind ${who} stays much darker than ${pos} face; its lights dissolve into soft glowing shapes in the dark.` : `Everything behind ${who} stays much darker than ${pos} face and fades into the dark.` };
+  const objP = pos === 'her' ? 'her' : pos === 'his' ? 'him' : 'the subject';
+  // The sources on in THIS shot (the director's per-shot state is already on the emitters), by a controlled kind.
+  const lit = [];
+  for (const m of analysis.scene.emitters) {
+    if (m.state !== 'on' || !m.entityId) continue;
+    const e = analysis.scene.entities.find((x) => x.id === m.entityId);
+    if (!e || e.kind === 'person') continue;
+    const k = singular(String(m.kind || e.name).toLowerCase().replace(/^(?:the|a|an) /, '').trim());
+    if (!SOURCE_KIND.test(k) || NOT_KIND.test(k)) continue;
+    // Only a source the author named or a picture shows (never one Astra supposed).
+    const OK = ['user-text', 'reference-observation', 'reference-role', 'task-lock'];
+    if (!OK.includes(m.source) && !OK.includes(e.source) && !e.refTag) continue;
+    lit.push({ m, k, e });
   }
-  // Day: no plan (12.61: "the café sits a little darker than her face" did nothing, and a white wall brighter than the
-  // face by day is normal — Denis 8.12). The night schemes stay.
-  return null;
+  const placeTags = new Set((analysis.scene.references || []).filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => String(r.tag || '').toLowerCase()));
+  const fromPicture = ({ e }) => Boolean(e && [e.refTag, ...(e.referenceTags || [])].some((t) => t && placeTags.has(String(t).toLowerCase())));
+  // A source the director placed is said by its own linked sentence (hidden or shown, with its exclusivity) — never here.
+  const shown = lit.filter(({ m }) => !m.placementId);
+  // The guard: every source that may glow in the frame, with its place in this shot, once (Codex x230 P1). A source the
+  // shot keeps out of the frame cannot glow in it.
+  const inFrame = shown.filter(({ m }) => { const f = frameOf ? frameOf(m.entityId) : null; return !f || f.state !== 'offFrame'; });
+  const groups = new Map();
+  for (const x of inFrame) {
+    const f = frameOf ? frameOf(x.m.entityId) : null;
+    // Its place by its anchor — unless the anchor names a thing out of this frame (it would be drawn: never named).
+    const anchor0 = String(x.m.anchor || '').trim().toLowerCase();
+    const off = (offNames || []).map((n) => String(n).toLowerCase().replace(/^(?:the|a|an) /, '')).filter((n) => n.length > 1);
+    const anchor = anchor0 && !off.some((n) => hasWord(anchor0, n)) && !(offAnchors || []).some((a) => String(a).toLowerCase() === anchor0 || anchor0.includes(String(a).toLowerCase())) ? anchor0 : '';
+    const key = `${x.k}|${anchor}|${f?.behind ? 'behind' : ''}`;
+    const g = groups.get(key) || { k: x.k, anchor, behind: Boolean(f?.behind), ids: new Set(), items: [] };
+    g.ids.add(x.m.entityId); g.items.push(x); groups.set(key, g);
+  }
+  const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
+  const own = inFrame.length > 0 && inFrame.every(fromPicture);
+  const place = placeRaw ? (singular(placeRaw.toLowerCase()) === placeRaw.toLowerCase() ? placeRaw : placeRaw.replace(/s$/i, '')) : '';
+  const items = [...groups.values()].map((g) => {
+    const n = g.ids.size;
+    const where = [g.anchor || null, g.behind ? `behind ${objP}, far behind the focus` : null].filter(Boolean).join(' ');
+    return `${n === 1 ? (groups.size === 1 ? `single ${g.k}` : g.k) : `${NUM[n] || n} ${plural(g.k, n)}`}${where ? `, ${where},` : ''}`;
+  });
+  const owner = own && place ? `the ${place}'s own ` : 'the ';
+  // A director-placed shown fixture says the exclusivity in its own linked sentence (Codex x231 P1/P3: named once).
+  const modeOf = (m) => { const f = frameOf ? frameOf(m.entityId) : null; return f ? (f.state === 'visible' ? 'visible' : 'hidden') : m.placed?.mode; };
+  const visPlaced = new Set(lit.filter(({ m }) => m.placementId && m.placed && modeOf(m) === 'visible').map(({ m }) => m.entityId)).size;
+  const list = items.length ? `${owner}${andList(items)}`.replace(/,,/g, ',') : '';
+  return { lit, shown, inFrame, who, pos, place, owner, items, list, visPlaced };
+}
+export function lightPlan(v, analysis, { frameOf = null, selection = null, offNames = [], offAnchors = [] } = {}) {
+  const { inFrame, who, pos, place, owner, items, visPlaced } = glowManifest(v, analysis, { frameOf, offNames, offAnchors });
+  const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
+  const guard = items.length && visPlaced !== 1 ? `Only ${owner}${andList(items)} may glow in the frame; no other light source is visible in the frame.`.replace(/,,/g, ',') : null;
+  const out = { scheme: 'sources', ...(guard ? { guard } : {}) };
+  if (!selection) return guard ? out : null;
+  // The director's library entry (its selector was checked against the director's decision when it answered).
+  const entry = LIBRARY.entries.find((x) => x.id === selection.entryId);
+  if (!entry) return guard ? out : null;
+  // Only what glows in this frame lends its colour (a window out of frame is never said to keep its colour).
+  const toneSet = inFrame;
+  const kindsOf = (arr) => { const mp = new Map(); for (const { m, k } of arr) { const st = mp.get(k) || new Set(); st.add(m.entityId); mp.set(k, st); } return [...mp].map(([kk, ids]) => [kk, ids.size]); };
+  const kinds = kindsOf(toneSet);
+  const many = kinds.length > 1 || (kinds[0] && kinds[0][1] > 1);
+  const named = andList(kinds.map(([kk, n]) => plural(kk, n)));
+  const toneList = toneSet.map(({ m }) => toneOf(m.colour));
+  const tones = toneList.some((t) => !t) ? [] : [...new Set(toneList)];
+  const tone = tones.length === 1 ? tones[0] : null;
+  const pair = tones.length === 2 ? `${tones[0]} and ${tones[1]}` : null;
+  const colourW = pair ? `${pair} colours` : tone ? `${tone} colour` : many ? 'own colours' : 'own colour';
+  const one = !many && toneSet.length === 1;
+  const tail = toneSet.length ? `the ${one ? `single ${named}` : named} ${many ? 'keep their' : 'keeps its'} ${colourW} through a soft highlight roll-off` : entry.with.tailNone;
+  const patch = pair ? `faint ${pair} patches` : `a faint ${tone ? `${tone} ` : ''}patch`;
+  const fill = (t) => t.replace(/\$\{who\}/g, who).replace(/\$\{pos\}/g, pos).replace(/\$\{place\}/g, place).replace(/\$\{tail\}/g, tail).replace(/\$\{patch\}/g, patch);
+  const plan = { scheme: entry.id, replacesLayer: Boolean(entry.with.replacesLayer), background: fill(entry.texts.background), ...(guard ? { guard } : {}), grade: fill(entry.texts.grade) };
+  hiddenFlag(plan, 'rewriteBokeh', Boolean(entry.with.rewriteBokeh));
+  hiddenFlag(plan, 'library', entry.id);
+  return plan;
+}
+
+// The light department's modelling sentence (Codex x230 P4/P5): required for a seen face when the director wants a
+// shaped face; its degree is the director's; its key lights the side it says, from in front of or beside her — never
+// from behind her (that gives an edge only). Throws ShotMapError (the department answers again).
+const MODEL_DEGREES = ['gentle', 'strong', 'severe'];
+const FIXTURE_NOUN = new RegExp(`\\b(?:${HIDDEN_FIXTURE_WORDS.join('|')})\\b`, 'i');
+export function checkModelling(raw, { plan, director, analysis }) {
+  const want = director?.lightIntents?.modelling;
+  const framed = analysis.scene.entities.find((e) => e.id === analysis.shot?.camera?.lookAtEntityId);
+  const needed = Boolean(want && want !== 'flat' && director?.lightIntents?.faceOverBackground !== 'silhouette' && framed?.kind === 'person');
+  const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
+  const text = typeof r?.text === 'string' ? r.text.trim().replace(/\s+/g, ' ') : '';
+  if (!needed) return null;
+  const E = (m) => new ShotMapError(`light plan: modellingResult ${m}`);
+  if (!text) throw E(`is missing — the director wants ${want} modelling: give one sentence with the key's screen side, the lit side and the darker side of her face`);
+  if (r.degree !== want) throw E(`degree is ${r.degree ?? 'not given'} — it is the director's: ${want}`);
+  if (!['left', 'right'].includes(r.litScreenSide)) throw E('litScreenSide must be left or right');
+  if (text.split(' ').length > 30) throw E('is longer than 25 words');
+  if (/\b(?:her|his|their)\s+(?:left|right)\b/i.test(text)) throw E('names a side by the person\'s own left or right — use screen-left or screen-right');
+  if (!new RegExp(`\\b(?:screen|frame)[- ]${r.litScreenSide}\\b`, 'i').test(text)) throw E(`does not say the lit screen side (screen-${r.litScreenSide})`);
+  if (FIXTURE_NOUN.test(text)) throw E('names a lamp or fixture — say only the light');
+  if (!/[.!]$/.test(text)) throw E('must be one full sentence');
+  const key = (plan.contributions || []).find((c) => c.id === r.keyContributionId);
+  if (!key) throw E(`keyContributionId ${r.keyContributionId ?? 'not given'} is not a contribution`);
+  const em = analysis.scene.emitters.find((m) => m.id === key.emitterId);
+  const cam = analysis.shot?.camera?.coord;
+  const subjectAt = framed?.sceneCoord || null;
+  if (em?.sceneCoord && cam?.bearing && key.kind === 'direct') {
+    const rel = frameDirection(em.sceneCoord, cam, { subject: subjectAt, mode: em.coordMode }).rel;
+    if (rel != null && Math.abs(rel) < 67.5) throw E(`keys her face from ${key.emitterId}, which is behind her — from behind it lights only an edge; key from a source in front of or beside her`);
+    const side = rel == null || Math.abs(rel) < 22.5 || Math.abs(rel) > 157.5 ? null : rel > 0 ? 'right' : 'left';
+    if (side && side !== r.litScreenSide) throw E(`says screen-${r.litScreenSide}, but ${key.emitterId} lights her from screen-${side}`);
+  }
+  return { text, degree: r.degree, litScreenSide: r.litScreenSide, keyContributionId: r.keyContributionId };
+}
+
+// The place signature sentence (Codex x230 P2). Only parts of a place picture, seen behind the subject in this shot, never
+// a person, a light source or a small thing; two or three, each once. Anything else: none (the rest of the place stays
+// the picture's, said by its colours).
+const SMALL_THING = /\b(?:cups?|mugs?|glass(?:es)?|plants?|flowers?|books?|bottles?|plates?|vases?|candles?|signs?|menus?|jars?|frames?|pictures?|posters?|ornaments?|boxes|box|bags?|chairs?|stools?)\b/i;
+export function placeSignature(sig, analysis, map, v) {
+  const anchors = sig?.anchors || [];
+  if (anchors.length < 2) return null;
+  const placeTags = new Set((analysis.scene.references || []).filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => String(r.tag || '').toLowerCase()));
+  if (!placeTags.size) return null;
+  const items = new Map((map.debug?.items || []).map((x) => [x.id, x]));
+  const F = map.debug?.F || 0;
+  const emitterEnt = new Set(analysis.scene.emitters.map((m) => m.entityId).filter(Boolean));
+  const seen = new Set(); const parts = []; const names = [];
+  for (const a of anchors) {
+    const e = analysis.scene.entities.find((x) => x.id === a.objectId);
+    const it = items.get(a.objectId);
+    if (!e || !a.screenRegion || seen.has(e.id) || e.kind === 'person' || emitterEnt.has(e.id)) return null;
+    const pic = [e.refTag, ...(e.referenceTags || [])].some((t) => t && placeTags.has(String(t).toLowerCase())) || e.source === 'reference-observation';
+    if (!pic || !it || it.state !== 'visible' || !(it.z?.[0] > F)) return null;
+    const nm = String(e.name || '').toLowerCase().replace(/^(?:the|a|an) /, '').trim();
+    if (!nm || SMALL_THING.test(nm) || new RegExp(`\\b(?:${HIDDEN_FIXTURE_WORDS.join('|')})\\b`, 'i').test(nm)) return null;
+    seen.add(e.id); names.push(String(e.name).toLowerCase());
+    parts.push(`the ${nm} ${a.screenRegion === 'left' ? 'at frame left' : a.screenRegion === 'right' ? 'at frame right' : 'in the middle of the frame'}`);
+  }
+  const target = analysis.scene.entities.find((e) => e.name === v.focus?.target);
+  const who = String(target?.name || '');
+  const objP = /\b(?:woman|girl|lady|mother|daughter|actress|bride|grandmother|wife|sister)\b/i.test(who) ? 'her' : /\b(?:man|boy|guy|father|son|actor|groom|grandfather|husband|brother)\b/i.test(who) ? 'him' : 'the subject';
+  const placeRaw = String(analysis.scene.environment.placeType || '').trim().replace(/^(?:the|a|an) /i, '');
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+  return { sentence: `Behind ${objP}, the ${placeRaw || 'place'} keeps its layout: ${list}.`, names };
 }
 
 // Extra checks of the written prompt; hard = never returned to the renderer (spec §1.1, §5).
@@ -812,7 +830,7 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
   for (const w of map.check.hiddenWords || []) if (hasWord(proseNoVerbatim, w)) { hard.push(`a hidden light source is named ("${w}"): say only its light from beyond the frame`); break; }
   // With a linked light the cheek is named by its screen side only: "her left cheek" is the screen's right (Codex x202).
   // A lamp shown whole in the upper frame and a top edge just above the head cannot both be (Codex x224).
-  if (!map.shotLocked && /fully inside the upper (?:left|centre|right) of the frame/.test(prompt) && /Top edge of the frame (?:just above the head|at the top of the hair|at the hairline)/.test(prompt)) hard.push('a lamp shown whole in the upper frame, but the top edge is just above the head: give the frame headroom or keep the lamp out of the frame');
+  if (!map.shotLocked && /in the upper (?:left|centre|right) of the frame; it is seen whole/.test(prompt) && /Top edge of the frame (?:just above the head|at the top of the hair|at the hairline)/.test(prompt)) hard.push('a lamp shown whole in the upper frame, but the top edge is just above the head: give the frame headroom or keep the lamp out of the frame');
   // In every shot (Denis 11.12, Gate 1f Anew_3: "light from frame right ... her right cheekbone" lit the wrong side): a
   // face part is named by its screen side only; the author's own words stay theirs.
   {

@@ -767,7 +767,10 @@ export function validateWritten(prompt, resolved, { tags = [] } = {}) {
   // A thing out of frame may still be named where the author named it ("soft window light from frame left"); an
   // anchor the author wrote ("people across the street") is theirs too (7.12 dry run).
   const authorText = resolved.check.facts.concat(resolved.check.allFacts || []).map((f) => `${f.original} ${f.normalized}`).join(' ').toLowerCase();
-  for (const a of resolved.check.anchors) if (a.length > 4 && prose.includes(a) && !authorText.includes(a)) errors.push(`where something out of frame stands ("${a}")`);
+  // The source guard says where each glowing source is (Codex x230 P1): its anchor there, once, is ours, not a leak.
+  const protectedText = (resolved.check.lightPlan || []).join(' \n ').toLowerCase();
+  const count = (t, a) => t.split(a).length - 1;
+  for (const a of resolved.check.anchors) if (a.length > 4 && prose.includes(a) && !authorText.includes(a) && count(prose, a) > count(protectedText, a)) errors.push(`where something out of frame stands ("${a}")`);
   for (const nm of resolved.check.offNames) if (nm.length > 3 && prose.includes(nm) && !authorText.includes(nm.replace(/^the /, ''))) errors.push(`"${nm}" is out of frame`);
   const lower = text.toLowerCase();
   for (const t of tags) if (!tagRe(t, 'iu').test(lower)) errors.push(`tag @${t} missing`);

@@ -66,7 +66,11 @@ function leaves(view, base = 'writerView', out = []) {
 export function ownerOfPath(path, ctx = {}) {
   const p = String(path);
   if (/^writerView\.linkedLight\./.test(p)) return { owner: 'B', rule: 'director light placement (lightPlacements), written as one linked sentence' };
-  if (/^writerView\.lightPlan\./.test(p)) return { owner: 'code:light-scheme', rule: `crew.js light scheme${ctx.lightScheme ? ` (${ctx.lightScheme})` : ''}` };
+  // Codex x231: the guard is a computed source fact; background/grade come only from the library entry B selected.
+  if (/^writerView\.lightPlan\.guard$/.test(p)) return { owner: 'code:source-guard', rule: 'the sources that glow in this shot and where they are (B per-shot states)' };
+  if (/^writerView\.lightPlan\./.test(p)) return { owner: ctx.lightScheme && ctx.lightScheme !== 'sources' ? `library:${ctx.lightScheme}` : 'code:light-scheme', rule: `wording library entry${ctx.lightScheme ? ` (${ctx.lightScheme})` : ''}, selected by the director` };
+  if (/^writerView\.placeSignature$/.test(p)) return { owner: 'B', rule: 'director place signature (large parts of the place picture), composed by code' };
+  if (/^writerView\.modellingResult$/.test(p)) return { owner: 'C1', rule: 'light department modelling sentence' };
   if (/^writerView\.focus\./.test(p)) return { owner: 'code:focus-resolver', rule: 'shot-map focus sentence (optics + layers)' };
   if (/^writerView\.frame(\.|$)/.test(p)) return { owner: 'code:framing', rule: 'framing from the shot size (the panel look or the author’s framing words) and the director’s camera' };
   if (/^writerView\.place\./.test(p)) return { owner: 'P1', rule: 'scene portrait (place, time, weather)' };
@@ -282,6 +286,8 @@ export function claimRegistry(writerView = {}) {
   (writerView.linkedLight?.sentences || []).forEach((t, i) => put(`P${4 + i}`, `writerView.linkedLight.sentences[${i}]`, t));
   if (lp.guard) put('P2', 'writerView.lightPlan.guard', lp.guard);
   if (lp.grade) put('P3', 'writerView.lightPlan.grade', lp.grade);
+  if (writerView.modellingResult) put('MOD', 'writerView.modellingResult', writerView.modellingResult);
+  if (writerView.placeSignature) put('SIG', 'writerView.placeSignature', writerView.placeSignature);
   if (writerView.focus?.sentence) put('FOCUS', 'writerView.focus.sentence', writerView.focus.sentence);
   if (writerView.colour) put('COL', 'writerView.colour', writerView.colour);
   if (writerView.atmosphere) put('AIR', 'writerView.atmosphere', writerView.atmosphere);
@@ -326,7 +332,7 @@ export function applyWriterMap(attribution, map, registry) {
 // the Framing and Style lines (light, air, colour, the protected plan, focus and frame), and each cited id must be said
 // by its sentence. Words match by their stem (five letters), and a light-result needs fewer shared stems when it is
 // short, so a faithful paraphrase passes (x163: no false refusal of synonyms). Hard problems.
-const LIGHT_IDS = /^(?:L\d+(?:-\d+)?|P\d|COL|AIR|EXPO|U\d+|SURF\d+|S-.+)$/;
+const LIGHT_IDS = /^(?:L\d+(?:-\d+)?|P\d|MOD|COL|AIR|EXPO|U\d+|SURF\d+|S-.+)$/;
 const STOP = /^(?:from|with|into|onto|that|this|frame|direction|hardness|colour|color|results|medium|zones|physics|palette|contrast|skin|finish|null|their|there|which|while|about|under|over|than|then|very|more|less|stays?|keeps?|remains?|behind|against|beyond|past|above|below|across|toward|towards|beside|beneath|around|along|through|near)$/;
 const stem = (w) => w.slice(0, 5);
 const LIGHTISH = /\b(?:light|lit|lights|lighting|glow\w*|shad\w*|dark\w*|dim\w*|bright\w*|shin\w*|illumin\w*|candle\w*|lamp\w*|sun\w*|daylight|neon|haze|hazy|silhouett\w*|focus\w*|sharp\w*|blur\w*|soft\w*|black\w*|glare|reflect\w*|highlight\w*)\b/i;

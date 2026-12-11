@@ -496,6 +496,36 @@ export const internalTokens = (p) => [...new Set([
 // --- Projection into the analysis the director and resolver already read --------------------------------------------
 // Objects become scene entities (their durable ids); known sources become emitters. An inferred, uncertain source is an
 // emitter with no entity (result-only): the guard, the visible-source list and the writer never name it as a fixture.
+// The portrait for THIS shot (Denis 11.12, Codex x230 P0): a state seen in a picture describes that picture; the
+// director gives a source's state for this shot where the author's time or light differs. Identity, object, anchor and
+// place never change; the author's own state never changes; what the picture showed is kept as observedState.
+export function withShotStates(p, raw) {
+  const list = (Array.isArray(raw) ? raw : []).filter((r) => r && typeof r === 'object');
+  if (!list.length) return { portrait: p, changed: [] };
+  const g = JSON.parse(JSON.stringify(p));
+  const changed = [];
+  for (const r of list) {
+    const id = str(r.sourceId, 80);
+    const s = g.sources.find((x) => x.id === id);
+    if (!s) throw new ShotMapError(`shotSourceStates: ${id || '(no id)'} is not a SCENE PORTRAIT source — use the portrait's source ids`);
+    const st = String(r.state || '').trim();
+    if (!['on', 'off'].includes(st)) throw new ShotMapError(`shotSourceStates: ${id} state must be on or off`);
+    const colour = str(r.colour, 40);
+    if (st === s.state && !colour) continue;
+    if (s.stateAuthority === 'author' && st !== s.state) throw new ShotMapError(`shotSourceStates: ${id} (${s.kind}) — the author set its state; it cannot change`);
+    if (s.excludedByAuthor && st === 'on') throw new ShotMapError(`shotSourceStates: ${id} (${s.kind}) is kept out of this shot by the author`);
+    s.observedState = s.state;
+    s.state = st;
+    if (colour) s.colour = colour;
+    s.stateAuthority = 'director-shot';
+    s.renderPolicy = s.renderPolicy === 'result-only' && st === 'on' ? s.renderPolicy : s.renderPolicy;
+    s.shotStateReason = str(r.reason, 140) || null;
+    if (st === 'off') s.noReachReason = 'off';
+    changed.push({ id, kind: s.displayKind || s.kind, from: s.observedState, to: st, colour: colour || null });
+  }
+  return { portrait: g, changed };
+}
+
 export function portraitScene(p) {
   const srcLabel = (ev) => (ev === 'author' ? 'user-text' : ev === 'reference' ? 'reference-observation' : 'astra-inference');
   const entities = p.objects.map((o) => ({

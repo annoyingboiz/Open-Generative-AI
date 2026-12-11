@@ -13,7 +13,8 @@ import { normalizePortrait } from '../src/scene-portrait.js';
 import { validateContract } from '../src/astra-contract.js';
 
 const audit = (dept) => Object.fromEntries(AUDIT_ITEMS[dept].map((k) => [k, { status: 'use', result: 'ok' }]));
-const C1 = () => ({ ...planOf(), audit: audit('C1'), sourceCoverage: [{ emitterId: 'lamp', noReachReason: null }, { emitterId: 'win', noReachReason: 'its daylight only motivates the added key from that side' }] });
+export const MODEL = (degree = 'strong') => ({ keyContributionId: 'c2', litScreenSide: 'left', degree, text: 'Cool light from screen-left lights her screen-left brow and cheek; her screen-right cheek stays clearly darker.' });
+const C1 = () => ({ ...planOf(), audit: audit('C1'), modellingResult: MODEL(), sourceCoverage: [{ emitterId: 'lamp', noReachReason: null }, { emitterId: 'win', noReachReason: 'its daylight only motivates the added key from that side' }] });
 const C3 = (over = {}) => ({ audit: audit('C3'), medium: 'steam', motivation: 'the hot coffee steams', revealedByEmitterId: 'lamp', zones: { near: null, middle: null, far: 'the far shelves soften in a light haze' }, physics: [], result: 'faint warm beams from the lamp behind her', ...over });
 const C4 = (over = {}) => ({ audit: audit('C4'), paletteUse: ['warm amber', 'cool blue'], curve: 'contrast in the mids, soft toe', blacks: 'deep but detailed', highlights: 'soft roll-off on the lamp', skin: 'natural warm skin', finish: 'fine grain', ...over });
 const DIRECTOR = (over = {}) => ({ ...cafe(), authorFacts: [...cafe().authorFacts, { id: 'u9', block: 'action', original: 'sips her steaming coffee', normalized: 'She sips her steaming coffee.', terms: ['steaming', 'coffee'] }], factPolarity: [], intent: { beat: 'she takes a sip', notice: 'the woman', change: 'she relaxes' }, archetypes: ['restaurant-caf'], lightingSchool: 'motivated', lightIntents: { overallLevel: 'low', faceOverBackground: 'much-brighter', backgroundReadability: 'large-shapes-only', modelling: 'strong' }, styles: ['drama'], styleParameters: { contrast: { value: 'medium to high', authority: 'style', sourceStyle: 'drama', operation: 'select' } }, blocking: { subjectSpotEntityId: 'table' }, productionBrief: { valueRelation: 'darker', palette: { physical: ['warm amber', 'dark wood', 'cool blue'], protected: ['skin'] }, practicals: { existing: ['pendant'], candidates: [] }, atmosphereIntent: { allowed: true, motivations: ['coffee machine'] }, surfaces: { wallValue: 'mid' } }, ...over });
@@ -26,8 +27,8 @@ function writeFromView(view) {
     `Action: ${v.action.map((a) => (/^[^a-z]*[А-я]/.test(a) ? `{${a}}` : a)).join(' ')}`,
     ...v.references.filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => (r.asBackground ? `References: ${r.tag} is the place: ${r.asBackground}` : `References: ${r.tag} is the place: it gives the ${r.contributes.join(' and ')}, not ${r.excludes.join(' or ')}.`)),
     `Scene: an evening café. ${(v.surfaces || []).join('. ')}`,
-    `Framing: ${v.frame.edges || ''} ${v.frame.perspective || ''} ${v.layers.filter((l) => !(v.lightPlan?.replacesLayer && l.byColour)).map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${(v.linkedLight?.sentences || []).join(' ')} ${v.lightPlan ? `${v.lightPlan.background || ''} ${v.lightPlan.guard || ''}` : ''} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
-    `Style: ${v.authorLight.join(' ')} ${v.lightingResults.map((l) => `${l.direction ? `Light ${l.direction}` : 'Its light'}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour && !v.lightPlan?.grade ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.contrast, v.colour.shadows, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''} ${v.exposure || ''} ${v.lightPlan?.grade || ''}`,
+    `Framing: ${v.frame.edges || ''} ${v.frame.perspective || ''} ${v.layers.filter((l) => !(v.lightPlan?.replacesLayer && l.byColour)).map((l) => `${l.names.join(', ')}: ${l.looks}.`).join(' ')} ${(v.linkedLight?.sentences || []).join(' ')} ${v.placeSignature || ''} ${v.lightPlan ? `${v.lightPlan.background || ''} ${v.lightPlan.guard || ''}` : ''} ${v.visibleEmitters.map((e) => `${e.name}: ${e.looks}.`).join(' ')} ${v.focus.sentence}`,
+    `Style: ${v.authorLight.join(' ')} ${v.modellingResult || ''} ${v.lightingResults.map((l) => `${l.direction ? `Light ${l.direction}` : 'Its light'}: ${l.results.join('; ')}.`).join(' ')} ${v.atmosphere ? `${v.atmosphere.medium}: ${[...(v.atmosphere.zones || []), v.atmosphere.result].filter(Boolean).join('; ')}.` : ''} ${v.colour && !v.lightPlan?.grade ? `Colour: ${v.colour.palette.join(', ')}; ${[v.colour.contrast, v.colour.shadows, v.colour.highlights, v.colour.skin, v.colour.finish].filter(Boolean).join('; ')}.` : ''} ${v.exposure || ''} ${v.lightPlan?.grade || ''}`,
     'Camera: Locked-off camera, eye-level, straight-on front view.',
   ];
   // A good writer also says which decision each light sentence renders (stage B map).
@@ -41,6 +42,7 @@ function writeFromView(view) {
     if (/^Colour:/.test(t)) got.push('COL');
     if (v.exposure && t.includes(v.exposure)) got.push('EXPO');
     if (v.lightPlan?.grade && t.includes(v.lightPlan.grade)) got.push('P3');
+    if (v.modellingResult && t.includes(v.modellingResult)) got.push('MOD');
     const known = [...new Set(got)].filter((id) => ids.includes(id));
     return { sentence: t, ids: known.length ? known : ids.filter((id) => /^(?:U|L|P)\d/.test(id)).slice(0, 1) };
   });
@@ -52,6 +54,7 @@ function writeFromView(view) {
     v.visibleEmitters.forEach((e, i) => { if (t.startsWith(`${e.name}:`)) got.push(`V${i + 1}`); });
     if (v.lightPlan?.background?.includes(t)) got.push('P1');
     if (v.lightPlan?.guard?.includes(t)) got.push('P2');
+    if (v.placeSignature?.includes(t)) got.push('SIG');
     (v.linkedLight?.sentences || []).forEach((x, i) => { if (x.includes(t)) got.push(`P${4 + i}`); });
     if (v.focus?.sentence?.includes(t)) got.push('FOCUS');
     const known = got.filter((id) => ids.includes(id));
@@ -330,39 +333,42 @@ test('8.12: a thing behind the camera is a place, not a negative: its light may 
 });
 
 const SEEN = (d) => ({ ...d, scene: { ...d.scene, emitters: d.scene.emitters.map((m) => ({ ...m, source: 'reference-observation' })) } });
-test('12.58: an evening interior gets the low key — background by its light, the own sources may glow with no place, deep blacks; a day scene does not', async () => {
+test('12.58 → x231: the low key only when the director selects the tested entry; the source guard otherwise; an exterior has no library wording', async () => {
   // A source Astra only supposed is never named in the guard: no guard, no low key (step 2: an inferred source in the
   // portrait is uncertain and result-only — never a fixture).
   const supposed = () => { const p = PORTRAIT(); p.sources = p.sources.map((x) => ({ ...x, stateEvidence: 'inferred', seenIn: [] })); p.objects = p.objects.map((o) => (o.kind === 'light-fixture' ? { ...o, evidence: 'inferred', refTag: null, refBox: null } : o)); return p; };
-  const none = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-portrait': supposed(), 'crew-light': { ...C1(), contributions: [], sourceCoverage: [{ emitterId: 'lamp', noReachReason: 'only a supposed source, not seen' }, { emitterId: 'win', noReachReason: 'only a supposed source, not seen' }] } })) }).adapt({ id: 1 }, BODY({ debug: true }));
+  const none = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-portrait': supposed(), 'crew-light': { ...C1(), contributions: [planOf().contributions[1]], sourceCoverage: [{ emitterId: 'lamp', noReachReason: 'only a supposed source, not seen' }, { emitterId: 'win', noReachReason: 'only a supposed source, not seen' }] } })) }).adapt({ id: 1 }, BODY({ debug: true }));
   assert.equal(none.shotMap.raw.writerView.lightPlan, undefined);
-  const llm = crewLlm(ANSWERS({ 'crew-director': SEEN(DIRECTOR()) }));
+  const llm = crewLlm(ANSWERS({ 'crew-director': SEEN(DIRECTOR({ wordingSelection: { entryId: 'g1d-referenced-place-low-v1' } })) }));
   const r = await createPromptAdapter({ crewSurveys: true, llm }).adapt({ id: 1 }, BODY({ debug: true }));
   const v = r.shotMap.raw.writerView;
-  assert.equal(v.lightPlan?.scheme, 'night-interior', 'evening café → low key');
-  // The colour comes from the lit sources (Denis 10.12): a warm lamp and a cool window give both words.
+  assert.equal(v.lightPlan?.scheme, 'g1d-referenced-place-low-v1', 'the director selected the tested entry');
+  // The colour comes from the sources that glow in this frame (Codex x231: the window is out of this frame).
   // A place picture owns the place (Denis 11.12, Gate 1f, Codex x216): the tested 12.59 / Gate 1d wording, byte for byte
   // — the place by its own name, its own sources, the faint patch; no wording of the no-picture night (D14 is about our
   // words, not the picture's place).
-  assert.equal(v.lightPlan.background, 'Behind the woman the café falls darker than her face: its light fades from faint warm and cool patches behind her shoulder into near-black edges.');
-  assert.equal(v.lightPlan.grade, 'Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail, the corners fall toward black, and the pendant lamp and window keep their warm and cool colours through a soft highlight roll-off.');
-  assert.equal(v.lightPlan.guard, "Only the café's own pendant lamp and window may glow in the frame; no other light source is visible in the frame.");
+  assert.equal(v.lightPlan.background, 'Behind the woman the café falls darker than her face: its light fades from a faint warm patch behind her shoulder into near-black edges.');
+  assert.equal(v.lightPlan.grade, 'Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail, the corners fall toward black, and the single pendant lamp keeps its warm colour through a soft highlight roll-off.');
+  assert.equal(v.lightPlan.guard, "Only the café's own single pendant lamp, over the counter behind her, far behind the focus, may glow in the frame; no other light source is visible in the frame.");
   assert.equal(Object.keys(v.lightPlan).join(','), 'scheme,replacesLayer,background,guard,grade', 'the writer sees no extra field');
   assert.ok(/round bokeh/.test(v.focus.sentence) && /round bokeh/.test(r.prompt), 'the picture keeps its own lights: bokeh is not rewritten');
   assert.ok(!v.visibleEmitters.some((e) => e.where === 'behind the focus'), 'no placed source behind the focus');
   assert.equal(v.colour?.shadows, undefined);
   assert.equal(v.exposure, undefined);
   assert.ok(!/as in the [a-z ]*picture/i.test(r.prompt));
+  const r0 = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': SEEN(DIRECTOR()) })) }).adapt({ id: 1 }, BODY({ debug: true }));
+  assert.deepEqual({ ...r0.shotMap.raw.writerView.lightPlan }, { scheme: 'sources', guard: v.lightPlan.guard }, 'no selection: the evening does not choose the wording');
   // The author asks for a bright look: the director decides a high frame (its words decide, Codex x221 #2) → no dark
   // wording; only the picture's own sources may glow.
-  const llm2 = crewLlm(ANSWERS({ 'crew-director': { ...SEEN(DIRECTOR()), lightIntents: { overallLevel: 'high', faceOverBackground: 'similar', backgroundReadability: 'readable', modelling: 'gentle' }, authorFacts: [...DIRECTOR().authorFacts, { id: 'u7', block: 'light', original: 'bright high-key light', normalized: 'Bright high-key light.' }] } }));
+  const llm2 = crewLlm(ANSWERS({ 'crew-director': { ...SEEN(DIRECTOR()), lightIntents: { overallLevel: 'high', faceOverBackground: 'similar', backgroundReadability: 'readable', modelling: 'gentle' }, authorFacts: [...DIRECTOR().authorFacts, { id: 'u7', block: 'light', original: 'bright high-key light', normalized: 'Bright high-key light.' }] } , 'crew-light': { ...C1(), modellingResult: MODEL('gentle') }}));
   const r2 = await createPromptAdapter({ crewSurveys: true, llm: llm2 }).adapt({ id: 1 }, BODY({ debug: true, prompt: `${PROMPT} Bright high-key light.` }));
   const lp2 = r2.shotMap.raw.writerView.lightPlan;
   assert.ok(!lp2?.background && !lp2?.grade, JSON.stringify(lp2));
   // A street at night with its lamps: the same plan outside.
   const street = SEEN(DIRECTOR()); street.scene = { ...street.scene, environment: { ...street.scene.environment, insideOutside: 'exterior', placeType: 'street' } };
   const r4 = await createPromptAdapter({ crewSurveys: true, llm: crewLlm(ANSWERS({ 'crew-director': street })) }).adapt({ id: 1 }, BODY({ debug: true }));
-  assert.equal(r4.shotMap.raw.writerView.lightPlan?.scheme, 'night-exterior');
+  assert.equal(r4.shotMap.raw.writerView.lightPlan?.scheme, 'sources', 'no library wording outside');
+  assert.equal(r4.shotMap.raw.writerView.lightPlan?.background, undefined);
   assert.match(r4.shotMap.raw.writerView.lightPlan.guard, /no other light source is visible in the frame\.$/);
 });
 
@@ -649,7 +655,7 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
     return p;
   };
   const D = (over = {}) => SEEN(DIRECTOR({ ...over, authorFacts: [...DIRECTOR().authorFacts, { id: 'u10', block: 'light', original: 'The pendant lamp is the only light.', normalized: 'The pendant lamp is the only light.', terms: ['pendant lamp'] }] }));
-  const rec = (frame) => ({ sourceId: 'lamp', coord: { bearing: 'back-left', radius: 'near' }, visibility: frame.inFrame ? { mode: 'visible', region: frame.region } : { mode: 'hidden' }, family: 'shielded-downward-emitter', bodySize: 'head-scale', heightVsHead: 'head-plus-near', reason: 'above the gap between the camera and her, a little to one side' });
+  const rec = (frame) => ({ sourceId: 'lamp', coord: { bearing: 'back-left', radius: 'near' }, visibility: frame.inFrame ? { mode: 'visible', region: frame.region } : { mode: 'hidden' }, family: 'shielded-downward-emitter', frameShare: frame.inFrame ? 'small' : null, heightVsHead: 'head-plus-near', reason: 'above the gap between the camera and her, a little to one side' });
   IDS_TYPED = typed;
   const { openDatabase } = await import('../src/db.js');
   const { createTraceStore } = await import('../src/astra-trace.js');
@@ -671,9 +677,9 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
   assert.match(cj, /"placePositionBy":\{"kind":"director","placementId":"PL1"/, 'the fixture place is the director\'s in the contract (x198)');
   assert.match(cj, /"directorPlacement":\{"placementId":"PL1"/, 'the source carries the director\'s placement (x198)');
   const fx = inside.r.shotMap.raw.writerView;
-  assert.match((fx.linkedLight?.sentences || [])[0] || '', /^The single lamp with an opaque shade that opens downward hangs between the camera and the woman, above her eye line, fully inside the upper left of the frame,/);
+  assert.match((fx.linkedLight?.sentences || [])[0] || '', /^The single lamp with an opaque shade that opens downward hangs between the camera and the woman, above her eye line, in the upper left of the frame; it is seen whole, its top rim included,/);
   // The automatic waist frame gives the shown lamp its headroom (Codex x224): no "just above the head", no "upper third".
-  assert.match(fx.frame.edges, /^Waist-up shot\. Top edge of the frame above the whole lamp, with clear space around it, bottom edge at the waist\.$/);
+  assert.match(fx.frame.edges, /^Waist-up shot\. Top edge of the frame well above the head, with room for the whole hanging light and clear space above it, bottom edge at the waist\.$/);
   assert.doesNotMatch(inside.r.prompt, /Top edge of the frame just above the head|upper third/);
   const outside = await run(D({ lightPlacements: [rec({ inFrame: false })] }));
   const ol = outside.r.shotMap.raw.writerView.linkedLight;

@@ -12,9 +12,9 @@ import { FAMILIES, ATLAS } from './astra-light.js';
 const SPREAD = Object.fromEntries(Object.entries(ATLAS.families).map(([k, f]) => [k, f.spread]));
 
 export const FRAME_REGIONS = ['upper-left', 'upper-centre', 'upper-right', 'left', 'right', 'edge'];
-// How the fixture looks against the framed head and how high it hangs (Denis 10.12, Codex x204/x205): classes of the
-// frame, never measures.
-export const BODY_SIZES = ['sub-head', 'head-scale', 'multi-head', 'extended'];
+// How much of the frame a shown fixture spans (Codex x230 P3/x231: never against the head — a lamp near the camera
+// looks far bigger than a head) and how high it hangs: classes of the frame, never measures.
+export const FRAME_SHARES = ['small', 'quarter', 'third'];
 export const PLACEABLE_FAMILIES = ['shielded-downward-emitter', 'recessed-cutoff-emitter', 'compact-bare-emitter', 'translucent-envelope-emitter', 'wall-mounted-apertured-emitter'];
 const FIXTURE_KIND = /(?:^|\s)(?:lamp|light|bulb|pendant|chandelier|sconce|lantern|spotlight|downlight|lampshade)s?$/;
 export const HEIGHTS = ['below-head', 'head-level', 'head-plus-near', 'head-plus-mid', 'head-plus-far'];
@@ -91,9 +91,11 @@ export function normalizePlacements(raw, portrait, { typed = '' } = {}) {
     const region = inFrame ? (FRAME_REGIONS.includes(r?.visibility?.region) ? r.visibility.region : null) : null;
     if (inFrame && !region) { problems.push(`${src.id} is visible but has no visibility.region`); return; }
     if (!inFrame && r?.visibility?.region) { problems.push(`${src.id} is hidden: give no visibility.region`); return; }
-    const bodySize = BODY_SIZES.includes(r?.bodySize) ? r.bodySize : null;
+    const frameShare = inFrame ? (FRAME_SHARES.includes(r?.frameShare) ? r.frameShare : null) : null;
     const heightVsHead = HEIGHTS.includes(r?.heightVsHead) ? r.heightVsHead : null;
-    if (!bodySize || !heightVsHead) { problems.push(`${src.id} needs bodySize and heightVsHead`); return; }
+    if (!heightVsHead) { problems.push(`${src.id} needs heightVsHead`); return; }
+    if (inFrame && !frameShare) { problems.push(`${src.id} is visible: give frameShare ${FRAME_SHARES.join(', ')}`); return; }
+    if (!inFrame && r?.frameShare) { problems.push(`${src.id} is hidden: give no frameShare`); return; }
     // The family: the portrait's when it knows it (the author's words or a picture); the director's only when it does not.
     // Known only with its evidence: the author's words or a picture (Codex x209 #2: a family with no evidence is a guess).
     const known = src.family && src.family !== 'unknown' && ['author', 'reference'].includes(src.familyEvidence);
@@ -107,11 +109,11 @@ export function normalizePlacements(raw, portrait, { typed = '' } = {}) {
     // A colour only where the portrait has none: the director's choice, never over the author's or a picture's.
     const colour = src.colour ? null : (str(r?.colour, 40).toLowerCase() || null);
     out.push({ id: `PL${k + 1}`, sourceId: src.id, objectId: src.objectId || null, kind: src.kind, coord: { bearing, radius: bearing === 'centre' ? null : radius, elevation },
-      frame: { inFrame, region }, visibility: { mode, by: forced ? 'author' : 'B' }, family: known ? null : fam, fixtureFamily: known ? src.family : fam, fixtureColour: src.colour || colour || null, bodySize, heightVsHead,
+      frame: { inFrame, region }, visibility: { mode, by: forced ? 'author' : 'B' }, family: known ? null : fam, fixtureFamily: known ? src.family : fam, fixtureColour: src.colour || colour || null, frameShare, heightVsHead,
       colour, reason: str(r?.reason, 200) || null, owner: 'B', provenance: 'director-decision' });
   });
   // The rule first: the retry text is cut to its first characters (x198).
-  if (problems.length) throw new ShotMapError(`lightPlacements: give one record for every source marked needsPlacement true, and for no other source; visibility.mode, bodySize and heightVsHead always, family only when the source's family is unknown — ${problems.slice(0, 4).join('; ')}`);
+  if (problems.length) throw new ShotMapError(`lightPlacements: give one record for every source marked needsPlacement true, and for no other source; visibility.mode and heightVsHead always, frameShare when visible, family only when the source's family is unknown — ${problems.slice(0, 4).join('; ')}`);
   return out;
 }
 
@@ -129,7 +131,7 @@ export function applyPlacements(an, placements) {
     if (!em) continue;
     const c = { bearing: pl.coord.bearing, radius: pl.coord.radius, elevation: pl.coord.elevation };
     em.sceneCoord = c; em.placementId = pl.id; em.frame = pl.frame;
-    em.placed = { mode: pl.visibility.mode, region: pl.frame.region, family: pl.fixtureFamily || pl.family, bodySize: pl.bodySize, heightVsHead: pl.heightVsHead };
+    em.placed = { mode: pl.visibility.mode, region: pl.frame.region, family: pl.fixtureFamily || pl.family, frameShare: pl.frameShare, heightVsHead: pl.heightVsHead };
     if (pl.colour && !em.colour) { em.colour = pl.colour; em.colourBy = 'director'; }
     if (pl.objectId) {
       const ent = an.scene.entities.find((e) => e.id === pl.objectId);
@@ -202,9 +204,13 @@ export function checkPlacementView(an, placements) {
   if (flat.length) throw new ShotMapError(`lightPlacements: ${flat.map((pl) => pl.sourceId).join(', ')} stands straight in front of the subject — move it a little to one side so its light falls on one cheek`);
   // Two placed sources that would read the same are one light to the model (Codex x207 #5): place them apart.
   const seen = new Map();
-  for (const pl of placements || []) { const vis = shownNow(pl); const key = [vis ? 'visible' : 'hidden', sideOf(pl), pl.heightVsHead, vis ? regionOf(pl) : '', vis ? pl.bodySize : '', vis ? pl.fixtureFamily || pl.family : (['contained', 'narrow'].includes(SPREAD[pl.fixtureFamily || pl.family]) ? 'pool' : 'light'), pl.fixtureColour].join('|'); if (seen.has(key)) throw new ShotMapError(`lightPlacements: ${seen.get(key)} and ${pl.sourceId} would read as the same light — give them different places or heights`); seen.set(key, pl.sourceId); }
+  for (const pl of placements || []) { const vis = shownNow(pl); const key = [vis ? 'visible' : 'hidden', sideOf(pl), pl.heightVsHead, vis ? regionOf(pl) : '', vis ? pl.frameShare : '', vis ? pl.fixtureFamily || pl.family : (['contained', 'narrow'].includes(SPREAD[pl.fixtureFamily || pl.family]) ? 'pool' : 'light'), pl.fixtureColour].join('|'); if (seen.has(key)) throw new ShotMapError(`lightPlacements: ${seen.get(key)} and ${pl.sourceId} would read as the same light — give them different places or heights`); seen.set(key, pl.sourceId); }
   const wrong = (placements || []).filter((pl) => { const sd = sideOf(pl); const rg = regionOf(pl); return shownNow(pl) && sd && ((sd === 'right' && /left/.test(rg || '')) || (sd === 'left' && /right/.test(rg || ''))); });
   if (wrong.length) throw new ShotMapError(`lightPlacements: ${wrong.map((pl) => pl.sourceId).join(', ')} is seen on one side of the frame but its place lights her from the other — make the region and the place agree`);
+  // A shown lamp that lights one side of the face stands on that side of the frame (Codex x230 P5): the upper centre is
+  // only for a light straight in line with her, which gives no side and is refused above.
+  const centred = (placements || []).filter((pl) => shownNow(pl) && sideOf(pl) && regionOf(pl) === 'upper-centre');
+  if (centred.length) throw new ShotMapError(`lightPlacements: ${centred.map((pl) => pl.sourceId).join(', ')} lights her from one side but is shown in the upper centre — show it in the upper left or upper right, on the side its light comes from`);
 }
 
 // A copy of the portrait for light geometry only (paths, edges, distances): placed sources and their fixtures carry

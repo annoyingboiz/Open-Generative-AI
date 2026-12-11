@@ -6,11 +6,11 @@ import { opticsBrief, cleanLook, REF_ROLES, cleanRoles, placeTagOf, CAMERAS } fr
 import { directorLayer, DIRECTIONS } from './cinema.js';
 import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMapApplies, mergePriorScene, ShotMapError, ROLES } from './shot-map.js';
 import { writerPrompt } from './shot-map-prompts.js';
-import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem, lightPlan } from './crew.js';
+import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem, lightPlan, LIBRARY, libraryMismatch, checkModelling } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
-import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak } from './scene-portrait.js';
+import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak, withShotStates } from './scene-portrait.js';
 import { needsPlacement, normalizePlacements, applyPlacements, checkPlacementView, geometryPortrait } from './light-placement.js';
-import { SIDED_RESULT, userShot } from './shot-map.js';
+import { SIDED_RESULT, userShot, frameDirection } from './shot-map.js';
 import { createTrace, addPass, attribute, finishTrace, claimRegistry, applyWriterMap, checkWriterMap, writerMapCoverage } from './astra-trace.js';
 import { buildLightBook, statementsOf, contributionEdge, EDGE_WORDS, viewStatements, enforceByPath, accumulate, resolveIntents } from './astra-light.js';
 import { exactAuthorFacts, buildContract, validateContract, newRequestId, authorSentences } from './astra-contract.js';
@@ -368,24 +368,31 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const surveyJson = surveys.filter((x) => x.survey).map((x) => x.survey);
     const placeIds = new Set(needsPlacement(portrait).map((x) => x.id));
     const needPlace = placeIds.size > 0;
-    const bMsg = () => `PROMPT:\n${typed}\n\nCONTEXT (data):\n${JSON.stringify(contextBlock(ctxA, tags, false), null, 2)}${prior ? `\n\nSCENE MAP FROM THE PREVIOUS SHOT (data):\n${JSON.stringify(prior)}` : ''}\n\nPICTURE SURVEYS (data):\n${JSON.stringify(surveyJson)}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}\n\nSCENE PORTRAIT (immutable data): the complete inventory of the place and its light sources, with durable ids. Use these ids unchanged for every object and source you mention (shot.entities, focus, blocking, references). Do not copy the portrait's objects or sources into scene.entities or scene.emitters — the app adds them; scene.entities lists only things the author names that the portrait lacks, scene.emitters stays []. Do not add, remove, merge, rename, re-anchor or change the state of a light source. shot.entities stays as lean as without the portrait: a record for the subject(s) and what the author names, the subject's support, EVERY light-source object of the portrait (visible or offFrame), and at most the one or two large background planes this shot needs; other portrait objects get no record (small place contents are never listed). A source with renderPolicy \"result-only\" is never a visible fixture.\n${JSON.stringify(portraitForDirector(portrait, { placement: needPlace, placeIds }))}${crewHits.some((h) => h.ambiguous) ? `\n\nCREW WORDS, ambiguous (data):\n${JSON.stringify(crewHits.filter((h) => h.ambiguous).map((h) => ({ term: h.term, said: h.alias })))}` : ''}`;
+    const bMsg = () => `PROMPT:\n${typed}\n\nCONTEXT (data):\n${JSON.stringify(contextBlock(ctxA, tags, false), null, 2)}${prior ? `\n\nSCENE MAP FROM THE PREVIOUS SHOT (data):\n${JSON.stringify(prior)}` : ''}\n\nPICTURE SURVEYS (data):\n${JSON.stringify(surveyJson)}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}\n\nSCENE PORTRAIT (immutable data): the complete inventory of the place and its light sources, with durable ids. Use these ids unchanged for every object and source you mention (shot.entities, focus, blocking, references). Do not copy the portrait's objects or sources into scene.entities or scene.emitters — the app adds them; scene.entities lists only things the author names that the portrait lacks, scene.emitters stays []. Do not add, remove, merge, rename or re-anchor a light source; its state in THIS shot is yours to give in shotSourceStates only where the author\'s time or light differs from what the pictures show. shot.entities stays as lean as without the portrait: a record for the subject(s) and what the author names, the subject's support, EVERY light-source object of the portrait (visible or offFrame), and at most the one or two large background planes this shot needs; other portrait objects get no record (small place contents are never listed). A source with renderPolicy \"result-only\" is never a visible fixture.\n${JSON.stringify(portraitForDirector(portrait, { placement: needPlace, placeIds }))}${crewHits.some((h) => h.ambiguous) ? `\n\nCREW WORDS, ambiguous (data):\n${JSON.stringify(crewHits.filter((h) => h.ambiguous).map((h) => ({ term: h.term, said: h.alias })))}` : ''}`;
     let need = crewSurveys ? picturesNeeded(surveys) : pics.map((p) => p.tag);
     const urlOf = (tag) => pics.find((p) => p.tag.toLowerCase() === String(tag).toLowerCase())?.url;
     let raw;
     let analysis;
     let placements = [];
+    // The portrait as observed, and the portrait for this shot (the director's per-shot states, Codex x230 P0).
+    const observedPortrait = portrait;
+    let shotPortrait = portrait;
+    let relit = [];
     const b0 = Date.now();
     const runB = async (withTags) => {
       const imgs = withTags.map(urlOf).filter(Boolean);
       const norm = (j) => {
         // The portrait's objects and sources replace the director's own records (spec step 2): the director cannot
         // add, drop or re-anchor a source; its own entities for things the author names in the shot stay.
-        applyPortrait(j, portrait);
+        const ws0 = withShotStates(observedPortrait, j?.shotSourceStates);
+        shotPortrait = ws0.portrait;
+        relit = ws0.changed;
+        applyPortrait(j, shotPortrait);
         // Every source fixture of the portrait gets the director's decision for this shot, and the director's ids exist
         // (an omitted or renamed fixture is refused and asked again, never silently hidden — Codex x136).
         const shotIds = new Set((Array.isArray(j?.shot?.entities) ? j.shot.entities : []).map((x) => String(x?.entityId || '')));
         const sceneIds = new Set((j.scene.entities || []).map((e) => String(e?.id || '')));
-        const missingFix = portrait.sources.filter((x) => x.objectId && !shotIds.has(x.objectId)).map((x) => `${x.objectId} (${x.kind})`);
+        const missingFix = shotPortrait.sources.filter((x) => x.objectId && !shotIds.has(x.objectId)).map((x) => `${x.objectId} (${x.kind})`);
         if (missingFix.length) throw new ShotMapError(`shot.entities needs a record for every light-source object of the SCENE PORTRAIT; missing: ${missingFix.slice(0, 4).join(', ')}`);
         const unknownIds = [...shotIds].filter((x) => x && !sceneIds.has(x));
         const focusId = j?.shot?.focus?.chosenTargetId;
@@ -439,7 +446,15 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         // A shown lamp in the upper frame needs headroom; a shot size the author or the panel fixed cannot give it (Codex
         // x225 #3): hidden then, unless the author requires the fixture seen.
         const lockedShot = userShot(typed) || (an.shot?.camera?.shotSizeSource === 'user-text' ? an.shot.camera.shotSize : null) || (lk.on !== false ? lk.shot || null : null);
-        const pls = normalizePlacements(j?.lightPlacements ?? j?.director?.lightPlacements, portrait, { typed });
+        // The director's library entry must fit its own decision and the scene (Codex x231): never a "closest" entry.
+        const wsId = j?.wordingSelection && typeof j.wordingSelection === 'object' ? String(j.wordingSelection.entryId || '').trim() : '';
+        if (wsId) {
+          const entry = LIBRARY.entries.find((e) => e.id === wsId);
+          if (!entry) throw new ShotMapError(`wordingSelection: ${wsId} is not in the LIBRARY — select an entry by its id or null`);
+          const why = libraryMismatch(entry, { intents: j.lightIntents, analysis: an });
+          if (why.length) throw new ShotMapError(`wordingSelection ${wsId} does not fit this shot: ${why.join('; ')} — select a fitting entry or null`);
+        }
+        const pls = normalizePlacements(j?.lightPlacements ?? j?.director?.lightPlacements, shotPortrait, { typed });
         const shotOfP = (pl) => (an.shot?.entities || []).find((x) => x.entityId === pl.objectId) || null;
         const requiredSeen = (pl) => pl.visibility.by === 'author' || shotOfP(pl)?.presence === 'required';
         // The author's "forbidden" hides it anyway: nothing to refuse (Codex x229 #1).
@@ -477,8 +492,12 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const setRoles = Object.fromEntries((Array.isArray(ctx0.tags) ? ctx0.tags : []).filter((t) => ROLES.includes(t?.role)).map((t) => [`@${String(t.tag).toLowerCase()}`, t.role]));
     for (const [tag, role] of Object.entries(cleanRoles(ctx0.roles))) if (ROLES.includes(role)) setRoles[tag] = role;
     for (const r of analysis.scene.references) { const want = setRoles[r.tag.toLowerCase()]; if (want) r.role = want; }
+    // From here on the shot's portrait (the director's per-shot states): coverage, geometry, the brief, the light book and
+    // the contract all read this shot's light; what the picture showed stays as observedState (Codex x230 P0).
+    portrait = shotPortrait;
     // The portrait's sources are immutable (spec step 2): continuity may not add, drop or switch them here.
     const portraitWarnings = [];
+    if (relit.length) portraitWarnings.push({ id: 'picture-relit', note: `The picture shows its lights otherwise than this shot: Auto-direct kept the place's layout, materials and colours and set for this shot ${relit.map((x) => `${x.kind} ${x.to}${x.colour ? ` (${x.colour})` : ''}`).join(', ')}.` });
     if (prior) {
       const kept = analysis.scene.emitters;
       const before = JSON.stringify(kept);
@@ -504,9 +523,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       for (const pl of placements) { const it = (pre.debug?.items || []).find((x) => x.id === pl.objectId); pl.shown = it ? it.state === 'visible' : null; }
       // The protected plan, known before the light department plans (Codex x161 #1): the director's light wishes are
       // resolved against it first; the department gets the resolved intents.
-      const F0 = pre.debug?.F || 0;
-      const lightsBehind0 = (pre.debug?.items || []).some((x) => x.state === 'visible' && x.z?.[0] > F0 && analysis.scene.emitters.some((m) => m.entityId === x.id && m.state === 'on'));
-      const preview = lightPlan(pre.writerView, analysis, { lightsBehind: lightsBehind0, level: director.lightIntents?.overallLevel || null, intents: director.lightIntents || null, authorText: (pre.check.allFacts || []).filter((f) => ['light', 'style'].includes(f.block)).map((f) => `${f.original} ${f.normalized}`).join(' ') });
+      const preview = lightPlan(pre.writerView, analysis, { selection: director.wordingSelection || null });
       const ri = resolveIntents(director.lightIntents, preview);
       director.lightIntents = ri.intents;
       intentConflicts = ri.conflicts;
@@ -538,6 +555,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const OWN = /\b(?:her|his|their)\s+(?:left|right)\s+(?:cheek|cheekbone|brow|temple|jaw|eye)s?\b/i;
       const ownSide = [...pl.contributions.flatMap((c) => (c.targetResults || []).map((t) => t.effect)), ...Object.values(audit || {}).map((a) => a?.result)].find((t) => OWN.test(String(t || '')));
       if (ownSide) throw new ShotMapError(`light plan: "${clean(ownSide, 80)}" names a side of the face by the person's own left or right — say the screen side (screen-left, screen-right) instead`);
+      // The face's shape, written word for word (Codex x230 P4/P5): required where the director wants modelling; the key
+      // comes from a source in front of or beside her, on the side it says.
+      pl.modellingResult = checkModelling(j.modellingResult, { plan: pl, director, analysis });
       // A light the director placed lights the framed face (Denis 10.12, Codex x206 #2): the light department may not
       // say it reaches nothing, and gives at least one result on the framed subject.
       const framedId = analysis.shot?.camera?.lookAtEntityId;
@@ -572,7 +592,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const map = resolveShot(analysis, plan, { look: body.look, userText: typed, family: memo.id, priorScene: prior, measured });
       if (!plan) { map.writerView.style.parameters = Object.fromEntries(Object.entries(director.styleParameters).map(([k, v]) => [k, v.value])); }
       map.warnings.unshift(...warnings0);
-      finishMap(map, merged, director, analysis, { exposure: c1?.audit?.exposure || null });
+      finishMap(map, merged, director, analysis, { exposure: c1?.audit?.exposure || null, modelling: c1?.modellingResult || null });
       mark('D', d0);
       // A light plan never moves or hides a fixture: the source places must be the ones the light department was given.
       for (const [id, a] of Object.entries(preShots || {})) { const b = map.sourceShots?.[id]; if (!b || b.disposition !== a.disposition || b.frameRegion !== a.frameRegion) throw new Error(`source ${id} moved in the shot after the light plan (${a.disposition} → ${b?.disposition})`); }

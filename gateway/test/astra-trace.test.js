@@ -23,7 +23,7 @@ test('attribution: exact protected sentences belong to code; light results to C1
   const prompt = 'Framing: Only the lamps may glow in the frame; no other light source is visible in the frame. Style: Warm light catches her cheek from above. Her coat is green.';
   const a = attribute(prompt, { writerView: wv, retained: [{ id: 'c1', kind: 'direct', emitterId: 'light:x' }], contributions: [{ id: 'c1', role: 'key', hardness: 'soft' }] });
   const [g, l, own] = a.sentences;
-  assert.equal(g.method, 'exact'); assert.equal(g.renderedBy, 'code:light-scheme');
+  assert.equal(g.method, 'exact'); assert.equal(g.renderedBy, 'code:source-guard');
   assert.equal(l.sources[0].owner, 'C1'); assert.equal(l.sources[0].detail.emitterId, 'light:x'); assert.equal(l.sources[0].detail.hardness, 'soft');
   assert.equal(own.method, 'writer-own');
   assert.deepEqual(a.coverage, { method: 'matching', sentences: 3, linked: 2, firm: 2, candidates: 0, writerOwn: 1 });

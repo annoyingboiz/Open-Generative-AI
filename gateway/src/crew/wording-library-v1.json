@@ -1,0 +1,30 @@
+{
+  "version": "wording-library/1",
+  "note": "Tested light wording (Denis 11.12, Codex x231). An entry is used only when the director selects it by id for a scene that matches its selector exactly; code never selects one by time, interior/exterior, a picture or keywords. A new entry needs an owner-approved paid test, the exact prompts and generation ids, and goldens proving no other case selects it.",
+  "entries": [
+    {
+      "id": "g1f-contained-key-dark-v1",
+      "status": "paid-tested",
+      "case": "A dark frame: one contained key on the face, everything behind the subject much darker and only large shapes; no place picture owns the place.",
+      "selector": { "overallLevel": ["low"], "faceOverBackground": ["much-brighter", "brighter"], "backgroundReadability": ["large-shapes-only"], "placePicture": false, "insideOutside": ["interior"] },
+      "texts": {
+        "background": "Everything behind ${who} stays much darker than ${pos} face and falls toward near-black at the frame edges.",
+        "grade": "Deep blacks anchor the frame; only the shadow-side eye and hair edge keep faint detail, the frame edges fall toward black, and ${tail}."
+      },
+      "with": { "replacesLayer": true, "rewriteBokeh": true, "tailNone": "the brightest illuminated areas roll off softly" },
+      "evidence": { "gate": "Gate 1f", "paidClips": 4, "generationIds": ["gen_eqNLE3YihHYXtiK9", "gen_6w29Xxt7welMskmI", "gen_hQ7gocdUx_m80EFf", "gen__huJ6ktSvbBYrnyw"], "result": "4/4 face over background 4.43-4.74 EV, no lamp behind her" }
+    },
+    {
+      "id": "g1d-referenced-place-low-v1",
+      "status": "paid-tested",
+      "case": "A dark frame in a place a place picture owns: its own lamps light it, the place falls darker than her face, only large shapes.",
+      "selector": { "overallLevel": ["low"], "faceOverBackground": ["much-brighter", "brighter"], "backgroundReadability": ["large-shapes-only"], "placePicture": true, "insideOutside": ["interior"] },
+      "texts": {
+        "background": "Behind ${who} the ${place} falls darker than ${pos} face: its light fades from ${patch} behind ${pos} shoulder into near-black edges.",
+        "grade": "Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail, the corners fall toward black, and ${tail}."
+      },
+      "with": { "replacesLayer": true, "rewriteBokeh": false, "tailNone": "the brightest parts roll off softly" },
+      "evidence": { "gate": "Gate 1d", "paidClips": 4, "generationIds": ["gen_ZXt4Xn7D34rGCgHe", "gen_LnYYcTPvGYYHOdzU", "gen_Zbu5Qk-q-1EVeBAp", "gen_6v27g9FFypXCibMU"], "result": "the café kept in 4/4, place likeness 1.0/0.71/1.0/1.0" }
+    }
+  ]
+}

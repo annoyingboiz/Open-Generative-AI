@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { needsPlacement, normalizePlacements, applyPlacements, geometryPortrait, depthLayerOf, checkPlacementView } from '../src/light-placement.js';
-import { lightPlan, placedLight, toneOf } from '../src/crew.js';
+import { lightPlan, placedLight, glowManifest, toneOf } from '../src/crew.js';
 import { ShotMapError } from '../src/shot-map.js';
 import { lightBookFingerprint } from '../src/astra-contract.js';
 
@@ -20,7 +20,7 @@ const PORTRAIT = () => ({
 const REC = (over = {}) => {
   const { frame, ...o } = over;
   const visibility = frame ? (frame.inFrame === true ? { mode: 'visible', region: frame.region } : frame.inFrame === false ? { mode: 'hidden' } : { mode: frame.inFrame, region: frame.region }) : { mode: 'visible', region: 'upper-centre' };
-  return { sourceId: 'lamp', coord: { bearing: 'forward-left', radius: 'near' }, visibility, family: 'shielded-downward-emitter', bodySize: 'head-scale', heightVsHead: 'head-plus-near', reason: 'between the two speakers, a practical in the top of the frame', ...o };
+  return { sourceId: 'lamp', coord: { bearing: 'forward-left', radius: 'near' }, visibility, family: 'shielded-downward-emitter', ...(visibility.mode === 'visible' ? { frameShare: 'small' } : {}), heightVsHead: 'head-plus-near', reason: 'between the two speakers, a practical in the top of the frame', ...o };
 };
 
 test('x187: only an on, height-only, non-directional source needs the director', () => {
@@ -98,17 +98,18 @@ const NIGHT = (emitters, cam = { bearing: 'axis-back', radius: 'mid' }) => ({
 });
 const V = { focus: { target: 'the woman', mode: 'shallow' }, visibleEmitters: [] };
 const L = (id, entityId, colour, kind = 'lamp') => ({ id, entityId, kind, state: 'on', source: 'user-text', colour });
-const PL = (id, entityId, colour, mode, region = null, extra = {}, coord = { bearing: 'back-left', radius: 'near', elevation: 'overhead' }) => ({ ...L(id, entityId, colour), placementId: 'PL1', sceneCoord: coord, placed: { mode, region, family: 'shielded-downward-emitter', bodySize: 'head-scale', heightVsHead: 'head-plus-near', ...extra } });
+const PL = (id, entityId, colour, mode, region = null, extra = {}, coord = { bearing: 'back-left', radius: 'near', elevation: 'overhead' }) => ({ ...L(id, entityId, colour), placementId: 'PL1', sceneCoord: coord, placed: { mode, region, family: 'shielded-downward-emitter', frameShare: 'small', heightVsHead: 'head-plus-near', ...extra } });
 // The night plan plus the placed sources' linked sentences (in every shot, Codex x208 #6).
 // The director decided a low (dark) frame (Denis 11.12, Codex x217): only then the no-picture dark wording.
-const LP = (an, o = {}) => { const pl = placedLight(V, an, o); return { ...(lightPlan(V, an, { level: 'low', intents: { faceOverBackground: 'much-brighter', backgroundReadability: 'large-shapes-only' }, ...o }) || {}), ...(pl ? { linked: pl.sentences, hidden: pl.hidden } : {}) }; };
+// The director selected the Gate 1f library entry (Codex x231): only then the dark wording.
+const LP = (an, o = {}) => { const pl = placedLight(V, an, { ...o, manifest: glowManifest(V, an, o) }); return { ...(lightPlan(V, an, { selection: { entryId: 'g1f-contained-key-dark-v1' }, ...o }) || {}), ...(pl ? { linked: pl.sentences, hidden: pl.hidden } : {}) }; };
 const DARK = 'Everything behind the woman stays much darker than her face and falls toward near-black at the frame edges.';
 const GRADE = 'Deep blacks anchor the frame; only the shadow-side eye and hair edge keep faint detail, the frame edges fall toward black, and the brightest illuminated areas roll off softly.';
 
 test('10.12: a hidden placed lamp is never named — its light comes from beyond the frame edge onto the cheek on its side', () => {
   const p = LP(NIGHT([PL('a', 'f1', 'warm white', 'hidden')]));
   assert.deepEqual(p.linked, ['A warm white pool of light falls from just above the top edge of the frame at screen left onto her screen-left brow and cheek, ending just behind her.']);
-  assert.equal(p.background, `${DARK} Nothing behind her glows.`);
+  assert.equal(p.background, DARK, 'no "Nothing behind her glows" (Codex x231)');
   assert.equal(p.guard, undefined, 'no guard: the linked sentence says the light');
   assert.equal(p.grade, GRADE);
   assert.deepEqual(p.hidden, [{ kind: 'lamp', name: 'lamp', entityId: 'f1' }]);
@@ -117,13 +118,13 @@ test('10.12: a hidden placed lamp is never named — its light comes from beyond
 
 test('10.12: a visible placed lamp is described in the frame with its light on the face in the same sentence', () => {
   const p = LP(NIGHT([PL('a', 'f1', 'warm white', 'visible', 'upper-left')]));
-  assert.deepEqual(p.linked, ['The single lamp with an opaque shade that opens downward hangs between the camera and the woman, above her eye line, fully inside the upper left of the frame, and looks about the size of her head; its open underside points toward her, and its contained warm white pool of light falls on her screen-left brow and cheek, ending just behind her.']);
+  assert.deepEqual(p.linked, ['The single lamp with an opaque shade that opens downward hangs between the camera and the woman, above her eye line, in the upper left of the frame; it is seen whole, its top rim included, with clear space above it, and spans a small part of the frame; its open underside points toward her, and its contained warm white pool of light falls on her screen-left brow and cheek, ending just behind her; no other light source is visible in the frame.']);
   assert.deepEqual(p.hidden, []);
 });
 
 test('10.12: the side, the family, the height and the colour come from the decision; a mirrored place mirrors the cheek', () => {
   const p = LP(NIGHT([PL('a', 'f1', '', 'hidden', null, { family: 'compact-bare-emitter', heightVsHead: 'head-plus-mid' }, { bearing: 'back-right', radius: 'near', elevation: 'overhead' })]));
-  assert.deepEqual(p.linked, ['Light falls from above the top edge of the frame at screen right onto her screen-right brow and cheek, fading quickly into the dark around her.']);
+  assert.deepEqual(p.linked, ['Light falls from above the top edge of the frame at screen right onto her screen-right brow and cheek, falling off quickly around her.']);
 });
 
 test('10.12: shown lamps (the author\'s or a picture\'s) keep their count and colours with no place word; a cool one is never warm', () => {
@@ -144,8 +145,8 @@ test('10.12: the mode follows what the shot map finally shows (x188/x189)', () =
   const an = NIGHT([PL('a', 'f1', 'warm', 'visible', 'upper-left')]);
   assert.match(LP(an, { frameOf: () => ({ state: 'offFrame', region: null }) }).linked[0], /^A warm pool of light falls from/, 'kept out by the resolver or forbidden: hidden');
   const out = NIGHT([PL('a', 'f1', 'warm', 'hidden')]);
-  assert.match(LP(out, { frameOf: () => ({ state: 'visible', region: null }) }).linked[0], /fully inside the frame,/, 'required by the author: visible, no invented region');
-  assert.match(LP(an, { frameOf: () => ({ state: 'visible', region: 'upper-right' }) }).linked[0], /fully inside the upper right of the frame/);
+  assert.match(LP(out, { frameOf: () => ({ state: 'visible', region: null }) }).linked[0], /in the frame; it is seen whole/, 'required by the author: visible, no invented region');
+  assert.match(LP(an, { frameOf: () => ({ state: 'visible', region: 'upper-right' }) }).linked[0], /in the upper right of the frame; it is seen whole/);
 });
 
 test('x188: strict records — one per source, inFrame a boolean, result-only never in frame, uncertain needs none', () => {
@@ -210,6 +211,7 @@ test('x191: an in-frame wish beside or behind the camera is refused; the depth l
   assert.throws(() => checkPlacementView(an(), pl({ bearing: 'axis-back', radius: 'far' }, false)), /straight in front of the subject/, 'a side is needed (x206 #1)');
   assert.throws(() => checkPlacementView(an(), [{ sourceId: 'lamp', coord: { bearing: 'back-right', radius: 'near' }, frame: { inFrame: true, region: 'upper-left' } }]), /other/, 'seen on the left but lighting from the right (x206 #1)');
   assert.doesNotThrow(() => checkPlacementView(an(), pl({ bearing: 'back-left', radius: 'near' })), 'between the camera and her, to one side');
+  assert.throws(() => checkPlacementView(an(), [{ sourceId: 'lamp', coord: { bearing: 'back-left', radius: 'near' }, frame: { inFrame: true, region: 'upper-centre' } }]), /upper centre/, 'a sided key shown in the upper centre (Codex x230 P5)');
   // A shown lamp must stand closer to the camera than her (Codex x224): its sentence says so.
   const vis = (coord) => [{ sourceId: 'lamp', coord, frame: { inFrame: true, region: 'upper-left' }, visibility: { mode: 'visible' } }];
   assert.doesNotThrow(() => checkPlacementView(an(), vis({ bearing: 'back-left', radius: 'near' })), 'shown, between the camera and her');
@@ -304,7 +306,7 @@ test('10.12: the family is the portrait\'s when known; the director gives one on
   assert.equal(normalizePlacements([REC({ family: null })], known)[0].family, null);
   const guessed = PORTRAIT(); guessed.sources[0].family = 'translucent-envelope-emitter'; guessed.sources[0].familyEvidence = 'inferred';
   assert.equal(normalizePlacements([REC()], guessed)[0].family, 'shielded-downward-emitter');
-  assert.throws(() => normalizePlacements([REC({ bodySize: 'huge' })], PORTRAIT()), /needs bodySize and heightVsHead/);
+  assert.throws(() => normalizePlacements([REC({ frameShare: 'huge' })], PORTRAIT()), /frameShare/);
   assert.throws(() => normalizePlacements([REC({ visibility: { mode: 'hidden', region: 'upper-left' } })], PORTRAIT()), /hidden: give no visibility.region/);
   const g = geometryPortrait(PORTRAIT(), normalizePlacements([REC()], PORTRAIT()));
   assert.equal(g.sources[0].family, 'shielded-downward-emitter'); assert.equal(g.sources[0].familyBy, 'director');
@@ -353,7 +355,7 @@ test('x207: author visibility per source; no side without a direction; identical
   const cam = { bearing: 'axis-back', radius: 'mid' };
   const an = { scene: { emitters: [], entities: [{ id: 'her', sceneCoord: { bearing: 'centre' } }] }, shot: { camera: { coord: cam, lookAtEntityId: 'her' }, entities: [] } };
   assert.throws(() => checkPlacementView(an, [{ sourceId: 'lamp', coord: { bearing: 'centre', radius: null }, frame: { inFrame: false } }]), /straight in front/);
-  const two = [{ sourceId: 'a', coord: { bearing: 'back-left', radius: 'near' }, frame: { inFrame: false }, visibility: { mode: 'hidden' }, heightVsHead: 'head-plus-near', bodySize: 'head-scale', fixtureFamily: 'compact-bare-emitter' }, { sourceId: 'b', coord: { bearing: 'back-left', radius: 'mid' }, frame: { inFrame: false }, visibility: { mode: 'hidden' }, heightVsHead: 'head-plus-near', bodySize: 'head-scale', fixtureFamily: 'compact-bare-emitter' }];
+  const two = [{ sourceId: 'a', coord: { bearing: 'back-left', radius: 'near' }, frame: { inFrame: false }, visibility: { mode: 'hidden' }, heightVsHead: 'head-plus-near', frameShare: 'small', fixtureFamily: 'compact-bare-emitter' }, { sourceId: 'b', coord: { bearing: 'back-left', radius: 'mid' }, frame: { inFrame: false }, visibility: { mode: 'hidden' }, heightVsHead: 'head-plus-near', frameShare: 'small', fixtureFamily: 'compact-bare-emitter' }];
   assert.throws(() => checkPlacementView(an, two), /would read as the same light/);
   const known = PORTRAIT(); known.sources[0].family = 'compact-bare-emitter'; known.sources[0].familyEvidence = 'author';
   const [pl] = normalizePlacements([REC({ family: null })], known);
@@ -369,7 +371,7 @@ test('x208: clauses split at "while"; a day shot gets its linked sentence too; h
   assert.deepEqual(placedLight(V, day).sentences, ['A warm white pool of light falls from just above the top edge of the frame at screen left onto her screen-left brow and cheek, ending just behind her.']);
   const cam = { bearing: 'axis-back', radius: 'mid' };
   const an = { scene: { emitters: [], entities: [{ id: 'her', sceneCoord: { bearing: 'centre' } }] }, shot: { camera: { coord: cam, lookAtEntityId: 'her' }, entities: [] } };
-  const h = (id, bodySize) => ({ sourceId: id, coord: { bearing: 'back-left', radius: id === 'a' ? 'near' : 'mid' }, frame: { inFrame: false }, visibility: { mode: 'hidden' }, heightVsHead: 'head-plus-near', bodySize, fixtureFamily: 'shielded-downward-emitter' });
+  const h = (id, frameShare) => ({ sourceId: id, coord: { bearing: 'back-left', radius: id === 'a' ? 'near' : 'mid' }, frame: { inFrame: false }, visibility: { mode: 'hidden' }, heightVsHead: 'head-plus-near', frameShare, fixtureFamily: 'shielded-downward-emitter' });
   assert.throws(() => checkPlacementView(an, [h('a', 'sub-head'), h('b', 'multi-head')]), /would read as the same light/);
 });
 
@@ -384,10 +386,12 @@ test('x209: a thing that is not a person gets its own side, never a cheek; a fam
   assert.equal(normalizePlacements([REC()], guess)[0].family, 'shielded-downward-emitter', 'no evidence: the director may choose');
 });
 
-test('x211: a visible placed lamp is in the guard with the shown sources', () => {
+test('x211 → x231: a visible placed lamp says the other glowing sources in its own sentence; the guard does not name it again', () => {
   const an = NIGHT([PL('a', 'f1', 'warm', 'visible', 'upper-left'), { id: 'w1', entityId: 'w', kind: 'window', state: 'on', source: 'reference-observation', colour: 'cool' }]);
-  assert.equal(LP(an).guard, 'Only the window and lamp may glow in the frame; no other light source is visible in the frame.');
-  assert.equal(LP(NIGHT([PL('a', 'f1', 'warm', 'visible', 'upper-left')])).guard, 'Only the single lamp may glow in the frame; no other light source is visible in the frame.');
+  assert.equal(LP(an).guard, undefined);
+  assert.match(LP(an).linked[0], /; besides it, only the single window may glow in the frame, and no other light source is visible in the frame\.$/);
+  assert.equal(LP(NIGHT([PL('a', 'f1', 'warm', 'visible', 'upper-left')])).guard, undefined);
+  assert.match(LP(NIGHT([PL('a', 'f1', 'warm', 'visible', 'upper-left')])).linked[0], /; no other light source is visible in the frame\.$/);
   assert.equal(LP(NIGHT([PL('a', 'f1', 'warm', 'hidden')])).guard, undefined, 'a hidden one is never named');
 });
 

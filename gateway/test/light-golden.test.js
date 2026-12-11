@@ -2,7 +2,7 @@
 // never silently change another. Every sentence here is compared byte for byte.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lightPlan, placedLight } from '../src/crew.js';
+import { lightPlan, placedLight, glowManifest, LIBRARY, libraryMismatch } from '../src/crew.js';
 
 const V = () => ({ focus: { target: 'the woman', mode: 'shallow' }, visibleEmitters: [] });
 const PEND = (id, ent, colour = 'warm') => ({ id, entityId: ent, kind: 'pendant lamp', state: 'on', source: 'reference-observation', colour });
@@ -20,39 +20,53 @@ const A = ({ references = [{ tag: '@image1', role: 'character' }, { tag: '@image
 const A_BG = 'Behind the woman the café falls darker than her face: its light fades from a faint warm patch behind her shoulder into near-black edges.';
 const A_GUARD = "Only the café's own two pendant lamps may glow in the frame; no other light source is visible in the frame.";
 const A_GRADE = 'Deep blacks anchor the room; only the shadow-side eye and hair edge keep faint detail, the corners fall toward black, and the pendant lamps keep their warm colour through a soft highlight roll-off.';
-const DARK_WISH = { faceOverBackground: 'much-brighter', backgroundReadability: 'large-shapes-only' };
-const plan = (an, o = {}) => { const p = lightPlan(V(), an, { level: 'low', intents: DARK_WISH, ...o }); return p && { ...p }; };
+// The director's selection of a library entry (Codex x231): the tested wording comes only from it.
+const G1D = { entryId: 'g1d-referenced-place-low-v1' };
+const G1F = { entryId: 'g1f-contained-key-dark-v1' };
+const plan = (an, o = {}) => { const p = lightPlan(V(), an, o); return p && { ...p }; };
 
-test('golden A: one place picture, its two pendants → the Gate 1d sentences byte for byte', () => {
-  assert.deepEqual(plan(A()), { scheme: 'night-interior', replacesLayer: true, background: A_BG, guard: A_GUARD, grade: A_GRADE });
+test('golden A: the director selected the Gate 1d entry → its sentences byte for byte', () => {
+  assert.deepEqual(plan(A(), { selection: G1D }), { scheme: 'g1d-referenced-place-low-v1', replacesLayer: true, background: A_BG, guard: A_GUARD, grade: A_GRADE });
 });
 
-test('golden A: a background-piece picture and several place pictures take the same picture wording, never the no-picture night', () => {
-  const bp = plan(A({ references: [{ tag: '@image2', role: 'background-piece', placement: 'the wall behind her' }] }));
-  assert.deepEqual(bp, { scheme: 'night-interior', replacesLayer: true, background: A_BG, guard: A_GUARD, grade: A_GRADE });
-  const several = plan(A({ references: [{ tag: '@image2', role: 'place' }, { tag: '@image3', role: 'place' }, { tag: '@image4', role: 'background-piece' }] }));
-  assert.deepEqual(several, { scheme: 'night-interior', replacesLayer: true, background: A_BG, guard: A_GUARD, grade: A_GRADE });
+test('golden (x231): no selection → only the computed source guard, whatever the time, the interior or the picture', () => {
+  for (const env of [{}, { timeOfDay: 'night' }, { timeOfDay: 'day' }, { insideOutside: 'exterior' }]) assert.deepEqual(plan(A({ env })), { scheme: 'sources', guard: A_GUARD }, JSON.stringify(env));
+  assert.equal(plan(A({ emitters: [] })), null, 'no source on: nothing from our code');
 });
 
-test('golden: the same scene without a place picture keeps the no-picture night byte for byte', () => {
-  const p = plan(A({ references: [{ tag: '@image1', role: 'character' }] }));
+test('golden: a background-piece picture and several place pictures take the same picture entry', () => {
+  const bp = plan(A({ references: [{ tag: '@image2', role: 'background-piece', placement: 'the wall behind her' }] }), { selection: G1D });
+  assert.deepEqual(bp, { scheme: 'g1d-referenced-place-low-v1', replacesLayer: true, background: A_BG, guard: A_GUARD, grade: A_GRADE });
+  const several = plan(A({ references: [{ tag: '@image2', role: 'place' }, { tag: '@image3', role: 'place' }, { tag: '@image4', role: 'background-piece' }] }), { selection: G1D });
+  assert.deepEqual(several, { scheme: 'g1d-referenced-place-low-v1', replacesLayer: true, background: A_BG, guard: A_GUARD, grade: A_GRADE });
+});
+
+test('golden: the same scene without a place picture and the Gate 1f entry keeps its sentences byte for byte', () => {
+  const p = plan(A({ references: [{ tag: '@image1', role: 'character' }] }), { selection: G1F });
   assert.deepEqual(p, {
+    scheme: 'g1f-contained-key-dark-v1',
     replacesLayer: true,
+    background: 'Everything behind the woman stays much darker than her face and falls toward near-black at the frame edges.',
     guard: 'Only the two pendant lamps may glow in the frame; no other light source is visible in the frame.',
     grade: 'Deep blacks anchor the frame; only the shadow-side eye and hair edge keep faint detail, the frame edges fall toward black, and the pendant lamps keep their warm colour through a soft highlight roll-off.',
-    scheme: 'night-interior',
-    background: 'Everything behind the woman stays much darker than her face and falls toward near-black at the frame edges.',
   });
 });
 
-test('golden: an exterior with a place picture keeps the picture-aware night', () => {
+test('golden (x231): an exterior has no library wording — the source guard only', () => {
   const an = A({ env: { placeType: 'street', insideOutside: 'exterior', timeOfDay: 'night' }, entities: [PIC('s1', 'the street lamp')], emitters: [{ id: 'l9', entityId: 's1', kind: 'street lamp', state: 'on', source: 'reference-observation', colour: 'warm' }] });
-  assert.deepEqual(plan(an, { lightsBehind: true }), {
-    scheme: 'night-exterior', replacesLayer: true,
-    background: 'Behind the woman the street falls darker than her face: its lights dissolve into soft glowing shapes in the dark.',
-    guard: "Only the street's own single street lamp may glow in the frame; no other light source is visible in the frame.",
-    grade: 'Deep blacks anchor the night; only the shadow-side eye and hair edge keep faint detail, and the single street lamp keeps its colour through a soft highlight roll-off.',
-  });
+  assert.deepEqual(plan(an), { scheme: 'sources', guard: "Only the street's own single street lamp may glow in the frame; no other light source is visible in the frame." });
+  assert.deepEqual(libraryMismatch(LIBRARY.entries.find((e) => e.id === 'g1d-referenced-place-low-v1'), { intents: { overallLevel: 'low', faceOverBackground: 'much-brighter', backgroundReadability: 'large-shapes-only' }, analysis: an }), ['the entry is for interior']);
+});
+
+test('golden (x231): an entry is refused where the director\'s decision or the scene does not match it exactly', () => {
+  const e1d = LIBRARY.entries.find((e) => e.id === 'g1d-referenced-place-low-v1');
+  const e1f = LIBRARY.entries.find((e) => e.id === 'g1f-contained-key-dark-v1');
+  const dark = { overallLevel: 'low', faceOverBackground: 'much-brighter', backgroundReadability: 'large-shapes-only' };
+  assert.deepEqual(libraryMismatch(e1d, { intents: dark, analysis: A() }), []);
+  assert.deepEqual(libraryMismatch(e1f, { intents: dark, analysis: A({ references: [{ tag: '@image1', role: 'character' }] }) }), []);
+  assert.equal(libraryMismatch(e1f, { intents: dark, analysis: A() }).length, 1, 'a place picture: never the no-picture entry');
+  assert.equal(libraryMismatch(e1d, { intents: dark, analysis: A({ references: [{ tag: '@image1', role: 'character' }] }) }).length, 1);
+  for (const over of [{ overallLevel: 'mid' }, { faceOverBackground: 'similar' }, { backgroundReadability: 'soft-detail' }, { overallLevel: null }]) assert.ok(libraryMismatch(e1d, { intents: { ...dark, ...over }, analysis: A() }).length, JSON.stringify(over));
 });
 
 test('golden: a picture with three kinds of its own sources names all three (no slice to two)', () => {
@@ -61,79 +75,61 @@ test('golden: a picture with three kinds of its own sources names all three (no 
 });
 
 test('golden: a known tone is never lent to a source of unknown colour', () => {
-  assert.match(plan(A({ emitters: [PEND('l1', 'p1', 'warm'), PEND('l2', 'p2', '')] })).grade, /the pendant lamps keep their own colours through a soft highlight roll-off\.$/);
+  assert.match(plan(A({ emitters: [PEND('l1', 'p1', 'warm'), PEND('l2', 'p2', '')] }), { selection: G1D }).grade, /the pendant lamps keep their own colours through a soft highlight roll-off\.$/);
 });
 
-test('golden: a picture plus a lamp the director placed — the linked sentence alone places it; no old where/allOut clauses', () => {
-  const placed = (mode, region = null) => ({ id: 'la', entityId: 'f1', kind: 'ceiling lamp', state: 'on', source: 'user-text', colour: 'warm white', placementId: 'PL1', sceneCoord: { bearing: 'back-left', radius: 'near', elevation: 'overhead' }, placed: { mode, region, family: 'shielded-downward-emitter', bodySize: 'head-scale', heightVsHead: 'head-plus-near' } });
+test('golden (x230 P0/P1): only sources on in this shot are guarded, each with its place in this shot', () => {
+  const anc = A({ emitters: [{ ...PEND('l1', 'p1'), anchor: 'over the counter' }, { ...PEND('l2', 'p2'), anchor: 'over the counter' }] });
+  assert.equal(plan(anc, { frameOf: () => ({ state: 'visible', behind: true }) }).guard, "Only the café's own two pendant lamps, over the counter behind her, far behind the focus, may glow in the frame; no other light source is visible in the frame.");
+  assert.equal(plan(anc, { frameOf: () => ({ state: 'visible', behind: true }), offNames: ['the counter'] }).guard, "Only the café's own two pendant lamps, behind her, far behind the focus, may glow in the frame; no other light source is visible in the frame.", 'an anchor out of frame is never named');
+  assert.equal(plan(anc, { frameOf: () => ({ state: 'offFrame' }) }), null, 'a source out of this frame cannot glow in it');
+  assert.equal(plan(A({ emitters: [{ ...PEND('l1', 'p1'), state: 'off' }, { ...PEND('l2', 'p2'), state: 'off' }] })), null, 'the director turned them off for this shot (a day shot from a night picture)');
+});
+
+test('golden: a picture plus a lamp the director placed — the linked sentence alone places it and says what else may glow', () => {
+  const placed = (mode, region = null) => ({ id: 'la', entityId: 'f1', kind: 'ceiling lamp', state: 'on', source: 'user-text', colour: 'warm white', placementId: 'PL1', sceneCoord: { bearing: 'back-left', radius: 'near', elevation: 'overhead' }, placed: { mode, region, family: 'shielded-downward-emitter', frameShare: 'small', heightVsHead: 'head-plus-near' } });
   const mk = (mode, region) => A({ entities: [{ id: 'f1', name: 'ceiling lamp', kind: 'object', source: 'user-text' }], emitters: [PEND('l1', 'p1'), PEND('l2', 'p2'), placed(mode, region)] });
-  const hid = plan(mk('hidden'));
+  const hid = plan(mk('hidden'), { selection: G1D });
   assert.equal(hid.guard, A_GUARD, 'a hidden placed lamp is not in the guard');
-  assert.doesNotMatch(JSON.stringify(hid), /fully inside the frame|stays outside the frame|ceiling/);
+  assert.doesNotMatch(JSON.stringify(hid), /ceiling/);
   assert.equal(placedLight(V(), mk('hidden')).sentences.length, 1);
-  const vis = plan(mk('visible', 'upper-left'));
-  assert.equal(vis.guard, "Only the café's two pendant lamps and ceiling lamp may glow in the frame; no other light source is visible in the frame.", 'a visible placed lamp may glow; then not all are the picture\'s own');
-  assert.doesNotMatch(JSON.stringify(vis), /fully inside the frame|upper left/);
+  const vis = plan(mk('visible', 'upper-left'), { selection: G1D });
+  assert.equal(vis.guard, undefined, 'the shown lamp\'s own sentence says what else may glow (named once, Codex x231)');
+  const s = placedLight(V(), mk('visible', 'upper-left'), { manifest: glowManifest(V(), mk('visible', 'upper-left')) }).sentences[0];
+  assert.match(s, /; besides it, only the café's own two pendant lamps may glow in the frame, and no other light source is visible in the frame\.$/);
+  assert.equal((s.match(/\blamps?\b/g) || []).length, 2, 'the shown lamp once, the café\'s lamps once');
 });
 
 test('golden (x218): with only placed sources the picture patch has no borrowed tone; a placed picture lamp is not the picture\'s own', () => {
-  const placedPic = (mode) => ({ ...PEND('l1', 'p1', 'warm'), placementId: 'PL1', sceneCoord: { bearing: 'back-left', radius: 'near', elevation: 'overhead' }, placed: { mode, region: mode === 'visible' ? 'upper-left' : null, family: 'shielded-downward-emitter', bodySize: 'head-scale', heightVsHead: 'head-plus-near' } });
-  const hid = plan(A({ emitters: [placedPic('hidden')] }));
+  const placedPic = (mode) => ({ ...PEND('l1', 'p1', 'warm'), placementId: 'PL1', sceneCoord: { bearing: 'back-left', radius: 'near', elevation: 'overhead' }, placed: { mode, region: mode === 'visible' ? 'upper-left' : null, family: 'shielded-downward-emitter', frameShare: 'small', heightVsHead: 'head-plus-near' } });
+  const hid = plan(A({ emitters: [placedPic('hidden')] }), { selection: G1D });
   assert.equal(hid.background, 'Behind the woman the café falls darker than her face: its light fades from a faint patch behind her shoulder into near-black edges.');
   assert.equal(hid.guard, undefined);
-  const vis = plan(A({ emitters: [placedPic('visible')] }));
-  assert.equal(vis.guard, "Only the café's single pendant lamp may glow in the frame; no other light source is visible in the frame.");
+  assert.equal(plan(A({ emitters: [placedPic('visible')] })), null, 'the shown placed lamp is said by its own sentence');
 });
 
 test('golden: the picture flag never reaches the writer', () => {
-  assert.equal(JSON.stringify(lightPlan(V(), A(), { level: 'low', intents: DARK_WISH })).includes('picture'), false);
-});
-
-test('golden (x217): without a place picture the dark wording follows the director\'s level, never the time of day', () => {
-  const noPic = (tod) => A({ references: [{ tag: '@image1', role: 'character' }], env: { timeOfDay: tod } });
-  for (const level of ['mid', 'high', null]) assert.equal(lightPlan(V(), noPic('night'), { level }), null, `night, level ${level}: no dark wording`);
-  const day = lightPlan(V(), noPic('day'), { level: 'low', intents: DARK_WISH });
-  assert.equal(day.background, 'Everything behind the woman stays much darker than her face and falls toward near-black at the frame edges.', 'a dark frame by day when the director decides it');
-});
-
-test('golden (picture rule): a place picture and a mid/high frame, or day → only the picture\'s own sources may glow; no background, no grade', () => {
-  for (const level of ['mid', 'high']) assert.deepEqual(plan(A(), { level }), { scheme: 'picture-own-sources', guard: A_GUARD });
-  assert.deepEqual(plan(A({ env: { timeOfDay: 'day' } })), { scheme: 'picture-own-sources', guard: A_GUARD }, 'day + low: the dark night wording is night only');
-  assert.equal(plan(A({ env: { timeOfDay: 'day' }, emitters: [] })), null, 'no source of its own: nothing from our code');
-  assert.deepEqual(plan(A({ references: [{ tag: '@image2', role: 'place' }] }), { level: null }), { scheme: 'night-interior', replacesLayer: true, background: A_BG, guard: A_GUARD, grade: A_GRADE }, 'an answer with no level keeps the tested night');
-});
-
-test('golden (x219): the dark wording only when the director\'s own wishes agree; a day low frame is not called night', () => {
-  const noPic = (tod = 'night') => A({ references: [{ tag: '@image1', role: 'character' }], env: { timeOfDay: tod } });
-  for (const intents of [{ faceOverBackground: 'darker' }, { faceOverBackground: 'silhouette' }, { faceOverBackground: 'similar' }, { backgroundReadability: 'readable' }]) {
-    assert.equal(lightPlan(V(), noPic(), { level: 'low', intents }), null, JSON.stringify(intents));
-    assert.deepEqual({ ...lightPlan(V(), A(), { level: 'low', intents }) }, { scheme: 'picture-own-sources', guard: A_GUARD }, `picture: ${JSON.stringify(intents)}`);
-  }
-  assert.equal(lightPlan(V(), noPic(), { level: 'low', intents: DARK_WISH }).scheme, 'night-interior');
-  assert.equal(lightPlan(V(), noPic(), { level: 'low', intents: { faceOverBackground: 'brighter', backgroundReadability: 'large-shapes-only' } }).scheme, 'night-interior', 'low + brighter + large shapes: the dark frame (deploy 221 dry runs)');
-  for (const intents of [null, { faceOverBackground: 'much-brighter', backgroundReadability: 'soft-detail' }, { faceOverBackground: 'similar', backgroundReadability: 'large-shapes-only' }]) assert.equal(lightPlan(V(), noPic(), { level: 'low', intents }), null, `only exactly a much brighter face over large shapes (x221): ${JSON.stringify(intents)}`);
-  assert.equal(lightPlan(V(), noPic('day'), { level: 'low', intents: DARK_WISH }).scheme, 'low-interior');
-  // The bright words of the author no longer switch off a director's low frame without a picture (Codex x219 #1).
-  assert.equal(lightPlan(V(), noPic(), { level: 'low', intents: DARK_WISH, authorText: 'soft fill light' }).scheme, 'night-interior');
+  assert.equal(JSON.stringify(lightPlan(V(), A(), { selection: G1D })).includes('picture'), false);
+  assert.deepEqual(Object.keys(lightPlan(V(), A(), { selection: G1D })), ['scheme', 'replacesLayer', 'background', 'guard', 'grade']);
 });
 
 test('golden (x221): a lamp seen only in a character picture is not the place\'s own', () => {
   const an = A({ entities: [{ id: 'c1', name: 'the desk lamp', kind: 'light-fixture', refTag: '@image1', source: 'reference-observation' }], emitters: [{ id: 'lc', entityId: 'c1', kind: 'desk lamp', state: 'on', source: 'reference-observation', colour: 'warm' }] });
-  assert.equal(plan(an).guard, "Only the café's single desk lamp may glow in the frame; no other light source is visible in the frame.");
+  assert.equal(plan(an).guard, 'Only the single desk lamp may glow in the frame; no other light source is visible in the frame.');
 });
 
-test('golden (x224): a shown lamp hangs between the camera and her, by her eye line; the automatic top edge gives it headroom', async () => {
+test('golden (x224/x231 P3): a shown lamp hangs between the camera and her, by her eye line, seen whole with its share of the frame — never sized against the head', async () => {
   const { placedLight: PLx } = await import('../src/crew.js');
-  const vis = { ...PEND('l1', 'p1'), source: 'user-text', placementId: 'PL1', sceneCoord: { bearing: 'back-left', radius: 'near', elevation: 'overhead' }, placed: { mode: 'visible', region: 'upper-centre', family: 'shielded-downward-emitter', bodySize: 'head-scale', heightVsHead: 'head-plus-near' } };
+  const vis = { ...PEND('l1', 'p1'), source: 'user-text', placementId: 'PL1', sceneCoord: { bearing: 'back-left', radius: 'near', elevation: 'overhead' }, placed: { mode: 'visible', region: 'upper-left', family: 'shielded-downward-emitter', frameShare: 'quarter', heightVsHead: 'head-plus-near' } };
   const s = PLx(V(), A({ references: [{ tag: '@image1', role: 'character' }], emitters: [vis] })).sentences[0];
-  assert.match(s, /^The single lamp with an opaque shade that opens downward hangs between the camera and the woman, above her eye line, fully inside the upper centre of the frame, and looks about the size of her head;/);
-  assert.doesNotMatch(s, /above her head|just above/);
+  assert.equal(s, 'The single lamp with an opaque shade that opens downward hangs between the camera and the woman, above her eye line, in the upper left of the frame; it is seen whole, its top rim included, with clear space above it, and spans about a quarter of the frame; its open underside points toward her, and its contained warm pool of light falls on her screen-left brow and cheek, ending just behind her.');
+  assert.doesNotMatch(s, /above her head|just above|size of her head/);
 });
 
 test('golden (x224): a lamp shown whole in the upper frame with a top edge just above the head is a hard problem', async () => {
   const { validateCrew, isHardProblem } = await import('../src/crew.js');
   const map = { check: { allFacts: [], facts: [], lightPlan: [], placeTags: [], layerNames: [], emitterNames: [], quietNames: [], lightResults: [], keyResults: [], offNames: [], anchors: [] }, writerView: {} };
-  const res = validateCrew('Framing: Waist-up shot. Top edge of the frame just above the head, bottom edge at the waist. The single lamp hangs between the camera and the woman, above her eye line, fully inside the upper centre of the frame.', map);
+  const res = validateCrew('Framing: Waist-up shot. Top edge of the frame just above the head, bottom edge at the waist. The single lamp hangs between the camera and the woman, above her eye line, in the upper left of the frame; it is seen whole, its top rim included.', map);
   const hits = [...(res.hard || []), ...(res.soft || []), ...(Array.isArray(res) ? res : [])].filter((p) => /lamp shown whole/.test(p));
   assert.ok(hits.length && hits.every(isHardProblem), JSON.stringify(res).slice(0, 300));
 });
@@ -154,4 +150,35 @@ test('golden (x226): plural display cases stay lightboxes', async () => {
   const { canonicalKind } = await import('../src/scene-portrait.js');
   assert.equal(canonicalKind('display cases'), 'lightbox');
   assert.equal(canonicalKind('display-cases'), 'lightbox');
+});
+
+test('x231 P4/P5: the modelling sentence is required, the director\'s degree, by screen side, from a key in front of or beside her', async () => {
+  const { checkModelling } = await import('../src/crew.js');
+  const an = A(); an.scene.emitters = [{ id: 'k', entityId: 'p1', kind: 'pendant lamp', state: 'on', sceneCoord: { bearing: 'back-left', radius: 'near', elevation: 'high' } }, { id: 'b', entityId: 'p2', kind: 'pendant lamp', state: 'on', sceneCoord: { bearing: 'axis-forward', radius: 'far', elevation: 'high' } }];
+  an.shot.camera.coord = { bearing: 'axis-back', radius: 'mid', elevation: 'level' };
+  const plan = { contributions: [{ id: 'c1', kind: 'direct', role: 'key', emitterId: 'k' }, { id: 'c2', kind: 'direct', role: 'back', emitterId: 'b' }] };
+  const dir = (modelling = 'strong') => ({ lightIntents: { modelling, faceOverBackground: 'brighter' } });
+  const ok = (side, over = {}) => ({ keyContributionId: 'c1', litScreenSide: side, degree: 'strong', text: `Warm light from screen-${side} lights her screen-${side} brow and cheek; the other side stays clearly darker.`, ...over });
+  const side = ['left', 'right'].find((s) => { try { checkModelling(ok(s), { plan, director: dir(), analysis: an }); return true; } catch { return false; } });
+  assert.ok(side, 'one side is the key\'s');
+  const other = side === 'left' ? 'right' : 'left';
+  assert.throws(() => checkModelling(ok(other), { plan, director: dir(), analysis: an }), /lights her from screen-/);
+  assert.throws(() => checkModelling(null, { plan, director: dir(), analysis: an }), /missing/);
+  assert.throws(() => checkModelling(ok(side, { degree: 'gentle' }), { plan, director: dir(), analysis: an }), /director's: strong/);
+  assert.throws(() => checkModelling(ok(side, { keyContributionId: 'c2' }), { plan, director: dir(), analysis: an }), /behind her/);
+  assert.throws(() => checkModelling(ok(side, { text: 'The pendant lamp lights her screen-' + side + ' cheek; the other side stays darker.' }), { plan, director: dir(), analysis: an }), /lamp or fixture/);
+  assert.throws(() => checkModelling(ok(side, { text: `Light lights her ${side} cheek; screen-${side} brow; her other side darker.` }), { plan, director: dir(), analysis: an }), /own left or right/);
+  assert.equal(checkModelling(null, { plan, director: dir('flat'), analysis: an }), null, 'flat: none');
+});
+
+test('x231 P2: the place signature names two or three large parts of the place picture, where they sit — never a lamp, a small thing or a person', async () => {
+  const { placeSignature } = await import('../src/crew.js');
+  const an = A({ entities: [{ id: 'ww', name: 'the window wall', kind: 'architecture', refTag: '@image2' }, { id: 'sh', name: 'the shelves', kind: 'architecture', refTag: '@image2' }, { id: 'ct', name: 'the counter', kind: 'architecture', refTag: '@image2' }, { id: 'cup', name: 'the cups', kind: 'prop', refTag: '@image2' }] });
+  const map = { debug: { F: 100, items: ['ww', 'sh', 'ct', 'cup', 'p1'].map((id) => ({ id, state: 'visible', z: [400, 600] })) } };
+  const sig = (anchors) => placeSignature({ anchors }, an, map, V());
+  assert.deepEqual(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'sh', screenRegion: 'centre' }, { objectId: 'ct', screenRegion: 'right' }]), { sentence: 'Behind her, the café keeps its layout: the window wall at frame left, the shelves in the middle of the frame and the counter at frame right.', names: ['the window wall', 'the shelves', 'the counter'] });
+  assert.equal(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'cup', screenRegion: 'right' }]), null, 'a small thing');
+  assert.equal(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'p1', screenRegion: 'right' }]), null, 'a lamp');
+  assert.equal(sig([{ objectId: 'ww', screenRegion: 'left' }]), null, 'one part is not a layout');
+  assert.equal(placeSignature({ anchors: [{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'sh', screenRegion: 'centre' }] }, A({ references: [{ tag: '@image1', role: 'character' }] }), map, V()), null, 'no place picture');
 });

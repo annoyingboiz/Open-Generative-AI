@@ -215,3 +215,13 @@ test('dry run 11.12: a sun with no direction gets the director\'s direction for 
   const q = { sources: [{ ...p.sources[0], sceneCoord: { bearing: 'axis-left', radius: 'infinite', elevation: 'high' } }] };
   assert.throws(() => withShotStates(q, [{ sourceId: 'sun', state: 'on', direction: { bearing: 'forward-left' } }]), /only for a sun or sky with none/);
 });
+
+test('dry run 11.12: no other sentence lights the darker cheek of the modelling sentence', async () => {
+  const { validateCrew, isHardProblem } = await import('../src/crew.js');
+  const M = 'Light from screen-left lights her screen-left cheek, while her screen-right cheek stays clearly darker.';
+  const map = { check: { allFacts: [], facts: [], lightPlan: [M], placeTags: [], layerNames: [], emitterNames: [], quietNames: [], lightResults: [], keyResults: [], offNames: [], anchors: [], modelling: { text: M, lit: 'left' } }, writerView: {} };
+  const hits = (t) => { const r = validateCrew(t, map); return [...(r.hard || []), ...(Array.isArray(r) ? r : [])].filter((p) => /darker cheek/.test(p)); };
+  assert.ok(hits(`Style: ${M} Soft daylight from the right shapes her screen-right cheek with a broad edge.`).every(isHardProblem));
+  assert.equal(hits(`Style: ${M} Soft daylight from the right shapes her screen-right cheek with a broad edge.`).length, 1);
+  assert.equal(hits(`Style: ${M} Her screen-right cheek keeps detail in the shadow.`).length, 0);
+});

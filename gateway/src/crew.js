@@ -354,6 +354,16 @@ export function finishMap(map, merged, director, analysis, { exposure = null, mo
   // the first is a hard error in the check, the second breaks the byColour rule (8.12).
   // Whole words only ("door" is not in "outdoor"); no atmosphere word unless the atmosphere was kept (Codex x116).
   const hidden = [...(map.check.offNames || []), ...(map.check.quietNames || []), ...(v.layers || []).filter((l) => l.byColour).flatMap((l) => l.names)].map((n) => String(n).toLowerCase().replace(/^(?:the|a|an) /, '')).filter((n) => n.length > 1);
+  // A thing out of frame is not named by its head noun either ("the counter" for an off-frame "service counter", dry run
+  // 11.12), unless something the shot shows, or the place itself, goes by that word.
+  {
+    const shownNames = (map.debug?.items || []).filter((x) => x.state === 'visible').map((x) => String(analysis.scene.entities.find((e) => e.id === x.id)?.name || '').toLowerCase());
+    const placeWord = String(analysis.scene.environment?.placeType || '').toLowerCase();
+    for (const nm of map.check.offNames || []) {
+      const head = String(nm).toLowerCase().replace(/^(?:the|a|an) /, '').split(/\s+/).pop();
+      if (head && head.length > 3 && head !== String(nm).toLowerCase().replace(/^(?:the|a|an) /, '') && !hasWord(placeWord, head) && !shownNames.some((n) => hasWord(n, head)) && !hidden.includes(head)) hidden.push(head);
+    }
+  }
   const air = merged.atmosphere ? null : /\b(?:haze|hazy|mist|misty|fog|foggy|smoke|smoky|dust|dusty|steam|rain)\b/i;
   const dropped = merged.dropped || (merged.dropped = []);
   const pass = (t, by, k) => {
@@ -427,7 +437,7 @@ export function finishMap(map, merged, director, analysis, { exposure = null, mo
     map.check.lightPlan = [lk.background, lk.guard, lk.grade].filter(Boolean);
   }
   // The face's shape, the light department's one sentence (Codex x230 P4): word for word, once; nothing removes it.
-  if (modelling?.text) { v.modellingResult = modelling.text; map.check.lightPlan = [...(map.check.lightPlan || []), modelling.text]; }
+  if (modelling?.text) { v.modellingResult = modelling.text; map.check.lightPlan = [...(map.check.lightPlan || []), modelling.text]; map.check.modelling = { text: modelling.text, lit: modelling.litScreenSide }; }
   if (v.placeSignature) map.check.lightPlan = [...(map.check.lightPlan || []), v.placeSignature];
   // The director's placed sources, in every shot (night or not, Codex x208 #6): one linked sentence each (Denis 10.12),
   // said by it only — not again as a visible emitter; a hidden one is never named — the author's words say "the light
@@ -857,6 +867,13 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
   for (const t of map.check.lightPlan || []) if (!text.includes(t)) { hard.push('a light-plan sentence is not written word for word'); break; }
   // ... and exactly once (Codex x206 #6).
   for (const t of map.check.lightPlan || []) if (text.split(t).length > 2) { hard.push('a light-plan sentence is written more than once'); break; }
+  // The face's sides are the modelling sentence's (dry run 11.12): no other sentence may light its darker cheek.
+  if (map.check.modelling?.lit) {
+    const dark = map.check.modelling.lit === 'left' ? 'right' : 'left';
+    const rest = prose.split(map.check.modelling.text).join(' ');
+    const bad = rest.split(/(?<=[.;])\s+/).find((t) => new RegExp(`\\b(?:screen|frame)[- ]${dark}\\s+(?:cheek|cheekbone|brow|side of (?:her|his) face)\\b`, 'i').test(t) && /\b(?:lights?|lit|brightens?|glows?|catches|picks out|lifts?|shapes?|warms?)\b/i.test(t) && !/\b(?:dark|darker|shadow|shade|dim)\w*\b/i.test(t));
+    if (bad) hard.push(`a sentence lights the darker cheek against the modelling sentence: "${bad.slice(0, 80)}"`);
+  }
   // A hidden source is never named (Denis 10.12): no fixture word anywhere outside the author's dialogue.
   // The author's verbatim words are theirs (Codex x211 #1): only the rest of the prompt may not name the hidden fixture.
   const proseNoVerbatim = (map.check.allFacts || []).filter((f) => f.verbatim && f.original).reduce((t, f) => t.split(f.original).join(' '), prose);
@@ -892,7 +909,7 @@ export function validateCrew(prompt, map, { userText = '' } = {}) {
 }
 // Which of the shot map's own problems are hard (spec §1.1): the author's facts and tags, out-of-frame names,
 // equipment, numbers; the rest (length, counts) are soft.
-export const isHardProblem = (p) => /writer gave no sentence map|writer's map|lifts the protected background|^place tag|no light result is written|key light result is missing|light-plan sentence|hidden light source is named|a lamp shown whole in the upper frame|person's own left or right|as in the picture|equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
+export const isHardProblem = (p) => /writer gave no sentence map|lights the darker cheek|writer's map|lifts the protected background|^place tag|no light result is written|key light result is missing|light-plan sentence|hidden light source is named|a lamp shown whole in the upper frame|person's own left or right|as in the picture|equipment word|is not kept|author's words|out of frame|^tag @|millimetre|contrast ratio|the author said|not in the author's scene|focus sentence|^length \d+ words/.test(p);
 
 // The author's facts come from the director pass: a fact whose "original" words are not in what the author typed
 // (or a picture tag's label) is not the author's — a picture's text cannot make itself an author fact.

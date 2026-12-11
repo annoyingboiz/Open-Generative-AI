@@ -15,9 +15,11 @@ import { validateContract } from '../src/astra-contract.js';
 const audit = (dept) => Object.fromEntries(AUDIT_ITEMS[dept].map((k) => [k, { status: 'use', result: 'ok' }]));
 export const MODEL = (degree = 'strong') => ({ keyContributionId: 'c2', litScreenSide: 'left', degree, text: 'Cool light from screen-left lights her screen-left brow and cheek; her screen-right cheek stays clearly darker.' });
 const C1 = () => ({ ...planOf(), audit: audit('C1'), modellingResult: MODEL(), sourceCoverage: [{ emitterId: 'lamp', noReachReason: null }, { emitterId: 'win', noReachReason: 'its daylight only motivates the added key from that side' }] });
+// The pendant lamp is the only light (x187): the key is the lamp's own, on her face; the modelling sentence names it.
+const LAMP_KEY = () => ({ ...C1(), contributions: [{ id: 'k', kind: 'direct', role: 'key', emitterId: 'lamp', targetResults: [{ entityId: 'woman', surfaceId: 'face', effect: 'warm light picks out her brow and cheek' }] }], modellingResult: { keyContributionId: 'k', litScreenSide: 'left', degree: 'strong', text: 'Warm light from screen-left lights her screen-left brow and cheek; her screen-right cheek stays clearly darker.' }, sourceCoverage: [{ emitterId: 'lamp', noReachReason: null }, { emitterId: 'win', noReachReason: 'the author says the lamp is the only light' }] });
 const C3 = (over = {}) => ({ audit: audit('C3'), medium: 'steam', motivation: 'the hot coffee steams', revealedByEmitterId: 'lamp', zones: { near: null, middle: null, far: 'the far shelves soften in a light haze' }, physics: [], result: 'faint warm beams from the lamp behind her', ...over });
 const C4 = (over = {}) => ({ audit: audit('C4'), paletteUse: ['warm amber', 'cool blue'], curve: 'contrast in the mids, soft toe', blacks: 'deep but detailed', highlights: 'soft roll-off on the lamp', skin: 'natural warm skin', finish: 'fine grain', ...over });
-const DIRECTOR = (over = {}) => ({ ...cafe(), authorFacts: [...cafe().authorFacts, { id: 'u9', block: 'action', original: 'sips her steaming coffee', normalized: 'She sips her steaming coffee.', terms: ['steaming', 'coffee'] }], factPolarity: [], intent: { beat: 'she takes a sip', notice: 'the woman', change: 'she relaxes' }, archetypes: ['restaurant-caf'], lightingSchool: 'motivated', lightIntents: { overallLevel: 'low', faceOverBackground: 'much-brighter', backgroundReadability: 'large-shapes-only', modelling: 'strong' }, styles: ['drama'], styleParameters: { contrast: { value: 'medium to high', authority: 'style', sourceStyle: 'drama', operation: 'select' } }, blocking: { subjectSpotEntityId: 'table' }, productionBrief: { valueRelation: 'darker', palette: { physical: ['warm amber', 'dark wood', 'cool blue'], protected: ['skin'] }, practicals: { existing: ['pendant'], candidates: [] }, atmosphereIntent: { allowed: true, motivations: ['coffee machine'] }, surfaces: { wallValue: 'mid' } }, ...over });
+const DIRECTOR = (over = {}) => ({ ...cafe(), authorFacts: [...cafe().authorFacts, { id: 'u9', block: 'action', original: 'sips her steaming coffee', normalized: 'She sips her steaming coffee.', terms: ['steaming', 'coffee'] }], factPolarity: [], intent: { beat: 'she takes a sip', notice: 'the woman', change: 'she relaxes' }, archetypes: ['restaurant-caf'], lightingSchool: 'motivated', lightIntents: { overallLevel: 'low', faceOverBackground: 'much-brighter', backgroundReadability: 'large-shapes-only', modelling: 'strong' }, shotSourceStates: [{ sourceId: 'lamp', state: 'on' }, { sourceId: 'win', state: 'on' }], styles: ['drama'], styleParameters: { contrast: { value: 'medium to high', authority: 'style', sourceStyle: 'drama', operation: 'select' } }, blocking: { subjectSpotEntityId: 'table' }, productionBrief: { valueRelation: 'darker', palette: { physical: ['warm amber', 'dark wood', 'cool blue'], protected: ['skin'] }, practicals: { existing: ['pendant'], candidates: [] }, atmosphereIntent: { allowed: true, motivations: ['coffee machine'] }, surfaces: { wallValue: 'mid' } }, ...over });
 
 // Writes a prompt that carries everything the view gives (like a good writer would).
 function writeFromView(view) {
@@ -663,7 +665,7 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
   db.prepare("INSERT INTO users (id, username, display_name, pw_hash, created_at) VALUES (1, 'u', 'U', 'x', 1)").run();
   const traces = createTraceStore(db);
   const run = async (dir) => {
-    const llm = crewLlm(ANSWERS({ 'crew-portrait': unplaced(), 'crew-director': dir }));
+    const llm = crewLlm(ANSWERS({ 'crew-portrait': unplaced(), 'crew-director': dir, 'crew-light': LAMP_KEY() }));
     const r = await createPromptAdapter({ crewSurveys: true, llm, traces }).adapt({ id: 1 }, BODY({ debug: true, prompt: typed }));
     return { llm, r, t: traces.get(1, r.shotMap.traceId) };
   };
@@ -689,7 +691,7 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
   // A writer that names the hidden lamp, or names a cheek by her own left, is refused (hard): asked again, then fails.
   const naming = (word) => (b) => { const o = JSON.parse(writeFromView(b.prompt.replace(/^WRITER VIEW \(data\):\n/, ''))); o.prompt = o.prompt.replace(/^Style: /m, `Style: ${word} `); return JSON.stringify(o); };
   for (const word of ['The lamp glows softly.', 'Her left cheekbone catches the light.']) {
-    const llmN = crewLlm(ANSWERS({ 'crew-portrait': unplaced(), 'crew-director': D({ lightPlacements: [rec({ inFrame: false })] }), 'adapt-prompt': naming(word) }));
+    const llmN = crewLlm(ANSWERS({ 'crew-portrait': unplaced(), 'crew-director': D({ lightPlacements: [rec({ inFrame: false })] }), 'adapt-prompt': naming(word) , 'crew-light': LAMP_KEY() }));
     await assert.rejects(createPromptAdapter({ crewSurveys: true, llm: llmN }).adapt({ id: 1 }, BODY({ debug: true, prompt: typed })), (e) => /hidden light source is named|person's own left or right/.test(JSON.stringify(e.details || e.message)), word);
   }
   // The author's verbatim words keep "lamp" even when the lamp is hidden (Codex x210).
@@ -698,11 +700,11 @@ test('x187: the director places a lamp the author and pictures left unplaced; no
     IDS_TYPED = typed2;
     const D2 = { ...D({ lightPlacements: [rec({ inFrame: false })] }) };
     D2.authorFacts = [...D2.authorFacts, { id: 'u11', block: 'dialogue', original: 'The lamp makes me feel safe.', normalized: 'The lamp makes me feel safe.', verbatim: true }];
-    const llmV = crewLlm(ANSWERS({ 'crew-portrait': unplaced(), 'crew-director': D2 }));
+    const llmV = crewLlm(ANSWERS({ 'crew-portrait': unplaced(), 'crew-director': D2 , 'crew-light': LAMP_KEY() }));
     const rv = await createPromptAdapter({ crewSurveys: true, llm: llmV }).adapt({ id: 1 }, BODY({ debug: true, prompt: typed2 }));
     assert.ok(rv.prompt.includes('The lamp makes me feel safe.'), 'dialogue kept word for word');
     // ... and the writer still may not name the hidden lamp anywhere else (Codex x211 #1).
-    const llmW = crewLlm(ANSWERS({ 'crew-portrait': unplaced(), 'crew-director': D2, 'adapt-prompt': naming('The lamp glows softly.') }));
+    const llmW = crewLlm(ANSWERS({ 'crew-portrait': unplaced(), 'crew-director': D2, 'adapt-prompt': naming('The lamp glows softly.') , 'crew-light': LAMP_KEY() }));
     await assert.rejects(createPromptAdapter({ crewSurveys: true, llm: llmW }).adapt({ id: 1 }, BODY({ debug: true, prompt: typed2 })), (e) => /hidden light source is named/.test(JSON.stringify(e.details || e.message)));
     IDS_TYPED = typed;
   }

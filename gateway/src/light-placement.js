@@ -51,6 +51,11 @@ const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 
 // The sources that need the director's place: on (not uncertain, Codex x188), placed by nothing but their height, not a
 // sun or sky direction.
+// Every source the director could have to place in some shot, whatever its state (Codex x232: the state of THIS shot is
+// the director's, decided in the same answer as the placement).
+export function placementCandidates(portrait) {
+  return needsPlacement({ ...portrait, sources: (portrait?.sources || []).map((s) => (s.state === 'off' && !s.excludedByAuthor && s.stateAuthority !== 'author' ? { ...s, state: 'on' } : s)) });
+}
 export function needsPlacement(portrait) {
   // Only a thing in the place (a fixture object) is placed: the sun, the sky or the moon have no object (Codex x195).
   // ... and only a fixture a crew hangs or mounts (Codex x212): a window, screen, sign or fire is not placed by the
@@ -72,7 +77,8 @@ export function normalizePlacements(raw, portrait, { typed = '' } = {}) {
   const problems = [];
   // A record for any other source is refused too (Codex x206 #7): the instruction says "and for no other source".
   const needIds = new Set(need.map((x) => x.id));
-  for (const r of list) if (!needIds.has(String(r?.sourceId || ''))) problems.push(`${String(r?.sourceId || '?').slice(0, 40)} is not marked needsPlacement: give no record for it`);
+  const offIds = new Set(placementCandidates(portrait).map((x) => x.id).filter((id) => !needIds.has(id)));
+  for (const r of list) if (!needIds.has(String(r?.sourceId || '')) && !offIds.has(String(r?.sourceId || ''))) problems.push(`${String(r?.sourceId || '?').slice(0, 40)} is not marked needsPlacement: give no record for it`);
   need.forEach((src, k) => {
     const recs = list.filter((x) => String(x?.sourceId || '') === src.id);
     if (!recs.length) { problems.push(`${src.id} (${src.kind}) has no record`); return; }
@@ -186,6 +192,9 @@ export function checkPlacementView(an, placements) {
   const shownNow = (pl) => { const sh = shotOf(pl); if (sh?.presence === 'forbidden') return false; return sh?.presence === 'required' || pl.visibility?.mode === 'visible' || Boolean(pl.frame?.inFrame); };
   // An author-required fixture keeps the region the shot gives it (Codex x229 #2).
   const regionOf = (pl) => { const sh = shotOf(pl); return sh?.presence === 'required' ? sh.screenRegion || pl.frame?.region || null : pl.frame?.region || sh?.screenRegion || null; };
+  // One shown placed fixture at most (Codex x232): its sentence says what else may glow; two would each claim "the single".
+  const shownAll = (placements || []).filter(shownNow);
+  if (shownAll.length > 1) throw new ShotMapError(`lightPlacements: ${shownAll.map((pl) => pl.sourceId).join(', ')} are all shown in the frame — show at most one placed light and keep the others hidden`);
   const bad = (placements || []).filter((pl) => shownNow(pl) && inView(pl.coord, cam, subj, 90, 0) === false);
   if (bad.length) throw new ShotMapError(`lightPlacements: ${bad.map((pl) => pl.sourceId).join(', ')} is marked in the frame but stands beside or behind the camera — place it in front of the camera or keep it outside the frame`);
   // Never behind the person it lights (Denis 10.12): from behind it lights only an edge, the face stays dark.

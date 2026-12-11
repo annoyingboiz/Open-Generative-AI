@@ -156,9 +156,10 @@ test('x231 P4/P5: the modelling sentence is required, the director\'s degree, by
   const { checkModelling } = await import('../src/crew.js');
   const an = A(); an.scene.emitters = [{ id: 'k', entityId: 'p1', kind: 'pendant lamp', state: 'on', sceneCoord: { bearing: 'back-left', radius: 'near', elevation: 'high' } }, { id: 'b', entityId: 'p2', kind: 'pendant lamp', state: 'on', sceneCoord: { bearing: 'axis-forward', radius: 'far', elevation: 'high' } }];
   an.shot.camera.coord = { bearing: 'axis-back', radius: 'mid', elevation: 'level' };
-  const plan = { contributions: [{ id: 'c1', kind: 'direct', role: 'key', emitterId: 'k' }, { id: 'c2', kind: 'direct', role: 'back', emitterId: 'b' }] };
+  const face = [{ entityId: 'woman', surfaceId: 'face', effect: 'warm light on her brow and cheek' }];
+  const plan = { contributions: [{ id: 'c1', kind: 'direct', role: 'key', emitterId: 'k', targetResults: face }, { id: 'c2', kind: 'direct', role: 'key', emitterId: 'b', targetResults: face }, { id: 'c3', kind: 'direct', role: 'fill', emitterId: 'k', targetResults: face }] };
   const dir = (modelling = 'strong') => ({ lightIntents: { modelling, faceOverBackground: 'brighter' } });
-  const ok = (side, over = {}) => ({ keyContributionId: 'c1', litScreenSide: side, degree: 'strong', text: `Warm light from screen-${side} lights her screen-${side} brow and cheek; the other side stays clearly darker.`, ...over });
+  const ok = (side, over = {}) => ({ keyContributionId: 'c1', litScreenSide: side, degree: 'strong', text: `Warm light from screen-${side} lights her screen-${side} brow and cheek; her screen-${side === 'left' ? 'right' : 'left'} cheek stays clearly darker.`, ...over });
   const side = ['left', 'right'].find((s) => { try { checkModelling(ok(s), { plan, director: dir(), analysis: an }); return true; } catch { return false; } });
   assert.ok(side, 'one side is the key\'s');
   const other = side === 'left' ? 'right' : 'left';
@@ -166,19 +167,25 @@ test('x231 P4/P5: the modelling sentence is required, the director\'s degree, by
   assert.throws(() => checkModelling(null, { plan, director: dir(), analysis: an }), /missing/);
   assert.throws(() => checkModelling(ok(side, { degree: 'gentle' }), { plan, director: dir(), analysis: an }), /director's: strong/);
   assert.throws(() => checkModelling(ok(side, { keyContributionId: 'c2' }), { plan, director: dir(), analysis: an }), /behind her/);
-  assert.throws(() => checkModelling(ok(side, { text: 'The pendant lamp lights her screen-' + side + ' cheek; the other side stays darker.' }), { plan, director: dir(), analysis: an }), /lamp or fixture/);
+  assert.throws(() => checkModelling(ok(side, { text: 'The pendant lamp lights her screen-' + side + ' cheek; her screen-' + (side === 'left' ? 'right' : 'left') + ' cheek stays darker.' }), { plan, director: dir(), analysis: an }), /lamp or fixture/);
   assert.throws(() => checkModelling(ok(side, { text: `Light lights her ${side} cheek; screen-${side} brow; her other side darker.` }), { plan, director: dir(), analysis: an }), /own left or right/);
   assert.equal(checkModelling(null, { plan, director: dir('flat'), analysis: an }), null, 'flat: none');
+  assert.throws(() => checkModelling(ok(side, { keyContributionId: 'c3' }), { plan, director: dir(), analysis: an }), /is not the key/);
+  assert.throws(() => checkModelling(ok(side, { text: `Warm light from screen-${side} lights her screen-${side} brow and cheek, softly and warmly.` }), { plan, director: dir(), analysis: an }), /darker screen side/);
+  const back = { ...an, shot: { ...an.shot, entities: [{ entityId: 'woman', faceOrientation: 'back to camera' }] } };
+  assert.equal(checkModelling(null, { plan, director: dir(), analysis: back }), null, 'her back: no face to shape');
 });
 
 test('x231 P2: the place signature names two or three large parts of the place picture, where they sit — never a lamp, a small thing or a person', async () => {
   const { placeSignature } = await import('../src/crew.js');
   const an = A({ entities: [{ id: 'ww', name: 'the window wall', kind: 'architecture', refTag: '@image2' }, { id: 'sh', name: 'the shelves', kind: 'architecture', refTag: '@image2' }, { id: 'ct', name: 'the counter', kind: 'architecture', refTag: '@image2' }, { id: 'cup', name: 'the cups', kind: 'prop', refTag: '@image2' }] });
-  const map = { debug: { F: 100, items: ['ww', 'sh', 'ct', 'cup', 'p1'].map((id) => ({ id, state: 'visible', z: [400, 600] })) } };
+  const REG = { ww: 'left', sh: 'centre', ct: 'upper-right', cup: 'right', p1: 'upper-right' };
+  const map = { debug: { F: 100, items: ['ww', 'sh', 'ct', 'cup', 'p1'].map((id) => ({ id, state: 'visible', z: [400, 600], region: REG[id] })) } };
   const sig = (anchors) => placeSignature({ anchors }, an, map, V());
   assert.deepEqual(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'sh', screenRegion: 'centre' }, { objectId: 'ct', screenRegion: 'right' }]), { sentence: 'Behind her, the café keeps its layout: the window wall at frame left, the shelves in the middle of the frame and the counter at frame right.', names: ['the window wall', 'the shelves', 'the counter'] });
   assert.equal(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'cup', screenRegion: 'right' }]), null, 'a small thing');
   assert.equal(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'p1', screenRegion: 'right' }]), null, 'a lamp');
   assert.equal(sig([{ objectId: 'ww', screenRegion: 'left' }]), null, 'one part is not a layout');
+  assert.equal(sig([{ objectId: 'ww', screenRegion: 'right' }, { objectId: 'sh', screenRegion: 'centre' }]), null, 'a side the shot does not give');
   assert.equal(placeSignature({ anchors: [{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'sh', screenRegion: 'centre' }] }, A({ references: [{ tag: '@image1', role: 'character' }] }), map, V()), null, 'no place picture');
 });

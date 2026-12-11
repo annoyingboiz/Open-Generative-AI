@@ -9,7 +9,7 @@ import { writerPrompt } from './shot-map-prompts.js';
 import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, validateCrew, isHardProblem, lightPlan, LIBRARY, libraryMismatch, checkModelling } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
 import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak, withShotStates } from './scene-portrait.js';
-import { needsPlacement, normalizePlacements, applyPlacements, checkPlacementView, geometryPortrait } from './light-placement.js';
+import { needsPlacement, placementCandidates, normalizePlacements, applyPlacements, checkPlacementView, geometryPortrait } from './light-placement.js';
 import { SIDED_RESULT, userShot, frameDirection } from './shot-map.js';
 import { createTrace, addPass, attribute, finishTrace, claimRegistry, applyWriterMap, checkWriterMap, writerMapCoverage } from './astra-trace.js';
 import { buildLightBook, statementsOf, contributionEdge, EDGE_WORDS, viewStatements, enforceByPath, accumulate, resolveIntents } from './astra-light.js';
@@ -366,7 +366,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const crewHits = crewTermsIn([typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n'));
     const { optics: _o, ...ctxA } = ctx;
     const surveyJson = surveys.filter((x) => x.survey).map((x) => x.survey);
-    const placeIds = new Set(needsPlacement(portrait).map((x) => x.id));
+    // Every source that may need the director's place in this shot, whatever the picture showed (its state is B's).
+    const placeIds = new Set(placementCandidates(portrait).map((x) => x.id));
     const needPlace = placeIds.size > 0;
     const bMsg = () => `PROMPT:\n${typed}\n\nCONTEXT (data):\n${JSON.stringify(contextBlock(ctxA, tags, false), null, 2)}${prior ? `\n\nSCENE MAP FROM THE PREVIOUS SHOT (data):\n${JSON.stringify(prior)}` : ''}\n\nPICTURE SURVEYS (data):\n${JSON.stringify(surveyJson)}\n\nAPP LOOK (data):\n${JSON.stringify(panel)}\n\nSCENE PORTRAIT (immutable data): the complete inventory of the place and its light sources, with durable ids. Use these ids unchanged for every object and source you mention (shot.entities, focus, blocking, references). Do not copy the portrait's objects or sources into scene.entities or scene.emitters — the app adds them; scene.entities lists only things the author names that the portrait lacks, scene.emitters stays []. Do not add, remove, merge, rename or re-anchor a light source; its state in THIS shot is yours to give in shotSourceStates only where the author\'s time or light differs from what the pictures show. shot.entities stays as lean as without the portrait: a record for the subject(s) and what the author names, the subject's support, EVERY light-source object of the portrait (visible or offFrame), and at most the one or two large background planes this shot needs; other portrait objects get no record (small place contents are never listed). A source with renderPolicy \"result-only\" is never a visible fixture.\n${JSON.stringify(portraitForDirector(portrait, { placement: needPlace, placeIds }))}${crewHits.some((h) => h.ambiguous) ? `\n\nCREW WORDS, ambiguous (data):\n${JSON.stringify(crewHits.filter((h) => h.ambiguous).map((h) => ({ term: h.term, said: h.alias })))}` : ''}`;
     let need = crewSurveys ? picturesNeeded(surveys) : pics.map((p) => p.tag);
@@ -607,10 +608,21 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // (Codex x141 blocker 3).
     const lostSources = (pl, mp) => portrait.sources.filter((p) => (p.state === 'on' || p.state === 'uncertain') && !p.excludedByAuthor && !pl?.sourceCoverage?.[p.id]
       && !(mp?.retainedContributions || []).some((r) => r.emitterId === p.id || r.motivationEmitterId === p.id));
+    // The key the modelling sentence rests on must survive the placing of the shot (Codex x232).
+    const lostKey = (pl, mp) => Boolean(pl?.modellingResult && !(mp?.retainedContributions || []).some((r) => r.id === pl.modellingResult.keyContributionId));
     try {
       ({ merged, plan, map } = await runD());
       departments.D = { state: 'ok' };
       const lost = lostSources(c1, map);
+      if (!lost.length && lostKey(c1, map)) {
+        const r0 = Date.now();
+        const why = (map.warnings || []).map((w) => w.note).slice(0, 4).join(' ');
+        c1 = (await c1Once(`\n\nYOUR PREVIOUS PLAN'S KEY ${c1.modellingResult.keyContributionId} WAS DROPPED WHEN THE SHOT WAS PLACED. Why: ${why || 'its target or path is not in this shot'}. Give a key whose source, target and path are things of this shot, and a modellingResult that names it.`)).value;
+        timings.C1retry = { start: r0 - t0, end: Date.now() - t0 };
+        ({ merged, plan, map } = await runD());
+        addPass(trace, 'C1:output', { status: lostKey(c1, map) ? 'invalid (the key was dropped again)' : 'ok (accepted after the dropped-key correction)', output: c1 });
+        if (lostKey(c1, map)) { departments.C1 = { state: 'invalid', reason: 'the modelling key was dropped when the shot was placed' }; fail('the light plan\'s key was dropped when the shot was placed'); }
+      }
       if (lost.length) {
         const r0 = Date.now();
         const why = (map.warnings || []).map((w) => w.note).slice(0, 4).join(' ');

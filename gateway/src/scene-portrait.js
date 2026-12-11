@@ -501,6 +501,12 @@ export const internalTokens = (p) => [...new Set([
 // place never change; the author's own state never changes; what the picture showed is kept as observedState.
 export function withShotStates(p, raw) {
   const list = (Array.isArray(raw) ? raw : []).filter((r) => r && typeof r === 'object');
+  // One record for every source seen or named (Codex x232): an omission cannot keep a picture's state by silence.
+  const due = (p.sources || []).filter((s) => s.renderPolicy !== 'result-only' && s.state !== 'uncertain');
+  const given = new Set(list.map((r) => str(r.sourceId, 80)));
+  const missing = due.filter((s) => !given.has(s.id));
+  if (missing.length) throw new ShotMapError(`shotSourceStates: give the state in this shot of every source — missing ${missing.slice(0, 6).map((s) => `${s.id} (${s.kind})`).join(', ')}`);
+  if (given.size !== list.length) throw new ShotMapError('shotSourceStates: one record per source');
   if (!list.length) return { portrait: p, changed: [] };
   const g = JSON.parse(JSON.stringify(p));
   const changed = [];
@@ -508,6 +514,8 @@ export function withShotStates(p, raw) {
     const id = str(r.sourceId, 80);
     const s = g.sources.find((x) => x.id === id);
     if (!s) throw new ShotMapError(`shotSourceStates: ${id || '(no id)'} is not a SCENE PORTRAIT source — use the portrait's source ids`);
+    // A result-only (uncertain) source has no state of its own to give: its record is ignored.
+    if (s.renderPolicy === 'result-only' || s.state === 'uncertain') continue;
     const st = String(r.state || '').trim();
     if (!['on', 'off'].includes(st)) throw new ShotMapError(`shotSourceStates: ${id} state must be on or off`);
     const colour = str(r.colour, 40);
@@ -518,7 +526,6 @@ export function withShotStates(p, raw) {
     s.state = st;
     if (colour) s.colour = colour;
     s.stateAuthority = 'director-shot';
-    s.renderPolicy = s.renderPolicy === 'result-only' && st === 'on' ? s.renderPolicy : s.renderPolicy;
     s.shotStateReason = str(r.reason, 140) || null;
     if (st === 'off') s.noReachReason = 'off';
     changed.push({ id, kind: s.displayKind || s.kind, from: s.observedState, to: st, colour: colour || null });

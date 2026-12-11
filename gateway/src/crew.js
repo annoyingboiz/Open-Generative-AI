@@ -735,7 +735,10 @@ const FIXTURE_NOUN = new RegExp(`\\b(?:${HIDDEN_FIXTURE_WORDS.join('|')})\\b`, '
 export function checkModelling(raw, { plan, director, analysis }) {
   const want = director?.lightIntents?.modelling;
   const framed = analysis.scene.entities.find((e) => e.id === analysis.shot?.camera?.lookAtEntityId);
-  const needed = Boolean(want && want !== 'flat' && director?.lightIntents?.faceOverBackground !== 'silhouette' && framed?.kind === 'person');
+  // A face the camera sees (Codex x232): not a back or a face turned away.
+  const facing = String((analysis.shot?.entities || []).find((x) => x.entityId === framed?.id)?.faceOrientation || '');
+  const faceSeen = !/\b(?:back|away|behind|rear)\b/i.test(facing);
+  const needed = Boolean(want && want !== 'flat' && director?.lightIntents?.faceOverBackground !== 'silhouette' && framed?.kind === 'person' && faceSeen);
   const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
   const text = typeof r?.text === 'string' ? r.text.trim().replace(/\s+/g, ' ') : '';
   if (!needed) return null;
@@ -743,21 +746,30 @@ export function checkModelling(raw, { plan, director, analysis }) {
   if (!text) throw E(`is missing — the director wants ${want} modelling: give one sentence with the key's screen side, the lit side and the darker side of her face`);
   if (r.degree !== want) throw E(`degree is ${r.degree ?? 'not given'} — it is the director's: ${want}`);
   if (!['left', 'right'].includes(r.litScreenSide)) throw E('litScreenSide must be left or right');
-  if (text.split(' ').length > 30) throw E('is longer than 25 words');
+  if (text.split(' ').length > 25) throw E('is longer than 25 words');
   if (/\b(?:her|his|their)\s+(?:left|right)\b/i.test(text)) throw E('names a side by the person\'s own left or right — use screen-left or screen-right');
   if (!new RegExp(`\\b(?:screen|frame)[- ]${r.litScreenSide}\\b`, 'i').test(text)) throw E(`does not say the lit screen side (screen-${r.litScreenSide})`);
+  const opp = r.litScreenSide === 'left' ? 'right' : 'left';
+  if (!new RegExp(`\\b(?:screen|frame)[- ]${opp}\\b`, 'i').test(text)) throw E(`does not say the darker screen side (screen-${opp})`);
+  if (!/\b(?:darker|shadow|shade|falls? off|dim(?:mer)?)\b/i.test(text)) throw E('does not say that the other side stays darker');
   if (FIXTURE_NOUN.test(text)) throw E('names a lamp or fixture — say only the light');
   if (!/[.!]$/.test(text)) throw E('must be one full sentence');
   const key = (plan.contributions || []).find((c) => c.id === r.keyContributionId);
   if (!key) throw E(`keyContributionId ${r.keyContributionId ?? 'not given'} is not a contribution`);
-  const em = analysis.scene.emitters.find((m) => m.id === key.emitterId);
+  if (key.role !== 'key') throw E(`keyContributionId ${key.id} is not the key (role ${key.role || 'none'})`);
+  if (!(key.targetResults || []).some((t) => t.entityId === framed.id && /face|cheek|brow/i.test(`${t.surfaceId || ''} ${t.effect || ''}`))) throw E(`key ${key.id} gives no result on her face`);
+  if (key.kind === 'bounce' && !(key.pathSurfaceIds || []).length) throw E(`key ${key.id} is a bounce with no surface it bounces off`);
+  // Where the key comes from (x232): its own source, or the source a created light repeats; else its scene direction.
+  const em = analysis.scene.emitters.find((m) => m.id === (key.kind === 'creative-unseen' ? key.motivationEmitterId || key.emitterId : key.emitterId));
   const cam = analysis.shot?.camera?.coord;
   const subjectAt = framed?.sceneCoord || null;
-  if (em?.sceneCoord && cam?.bearing && key.kind === 'direct') {
-    const rel = frameDirection(em.sceneCoord, cam, { subject: subjectAt, mode: em.coordMode }).rel;
-    if (rel != null && Math.abs(rel) < 67.5) throw E(`keys her face from ${key.emitterId}, which is behind her — from behind it lights only an edge; key from a source in front of or beside her`);
+  const from = em?.sceneCoord ? { coord: em.sceneCoord, mode: em.coordMode } : key.sceneDirection ? { coord: key.sceneDirection, mode: 'position' } : null;
+  if (['direct', 'creative-unseen'].includes(key.kind) && cam?.bearing) {
+    const rel = from ? frameDirection(from.coord, cam, { subject: subjectAt, mode: from.mode }).rel : null;
+    if (rel == null) throw E(`key ${key.id}: where its light comes from is unknown — key from a source with a place, or give its sceneDirection`);
+    if (Math.abs(rel) < 67.5) throw E(`keys her face from ${em?.id || key.id}, which is behind her — from behind it lights only an edge; key from a source in front of or beside her`);
     const side = rel == null || Math.abs(rel) < 22.5 || Math.abs(rel) > 157.5 ? null : rel > 0 ? 'right' : 'left';
-    if (side && side !== r.litScreenSide) throw E(`says screen-${r.litScreenSide}, but ${key.emitterId} lights her from screen-${side}`);
+    if (side && side !== r.litScreenSide) throw E(`says screen-${r.litScreenSide}, but ${em?.id || key.id} lights her from screen-${side}`);
   }
   return { text, degree: r.degree, litScreenSide: r.litScreenSide, keyContributionId: r.keyContributionId };
 }
@@ -779,8 +791,12 @@ export function placeSignature(sig, analysis, map, v) {
     const e = analysis.scene.entities.find((x) => x.id === a.objectId);
     const it = items.get(a.objectId);
     if (!e || !a.screenRegion || seen.has(e.id) || e.kind === 'person' || emitterEnt.has(e.id)) return null;
-    const pic = [e.refTag, ...(e.referenceTags || [])].some((t) => t && placeTags.has(String(t).toLowerCase())) || e.source === 'reference-observation';
+    // Of the place picture itself, seen behind the focus in this shot; its side is the shot's, never the answer's (x232).
+    const pic = [e.refTag, ...(e.referenceTags || [])].some((t) => t && placeTags.has(String(t).toLowerCase()));
     if (!pic || !it || it.state !== 'visible' || !(it.z?.[0] > F)) return null;
+    const rg = String(it.region || '');
+    const side = /left/.test(rg) ? 'left' : /right/.test(rg) ? 'right' : rg ? 'centre' : null;
+    if (!side || side !== a.screenRegion) return null;
     const nm = String(e.name || '').toLowerCase().replace(/^(?:the|a|an) /, '').trim();
     if (!nm || SMALL_THING.test(nm) || new RegExp(`\\b(?:${HIDDEN_FIXTURE_WORDS.join('|')})\\b`, 'i').test(nm)) return null;
     seen.add(e.id); names.push(String(e.name).toLowerCase());

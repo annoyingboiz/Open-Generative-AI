@@ -516,6 +516,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const sourcesMatch = () => { const a = new Map(analysis.scene.emitters.map((m) => [m.id, m])); return portrait.sources.length === a.size && portrait.sources.every((p) => { const m = a.get(p.id); return m && (p.state === 'off' || Boolean(p.excludedByAuthor)) === (m.state === 'off') && (m.entityId || null) === (p.renderPolicy === 'result-only' ? null : p.objectId || null); }); };
     if (!sourcesMatch()) { departments.B = { state: 'invalid', reason: 'the scene sources differ from the portrait' }; fail('the scene sources differ from the portrait'); }
     const director = normalizeDirector(raw, analysis, { surveys, crewHits });
+    if (!kb) { director.lightIdea = null; director.placeLayout = null; } // KB-mode fields only (Codex x239)
     if (director.blocking.subjectSpotEntityId) analysis.shot.supportEntityId = director.blocking.subjectSpotEntityId;
     // Where every source is in this shot, from the same geometry the resolver uses (spec step 2): computed once now for
     // the light department, and checked again after the light plan (a plan never moves or hides a fixture).

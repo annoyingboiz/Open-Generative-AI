@@ -771,3 +771,13 @@ test('KB mode: an objective problem (an equipment word, a lost author word) is s
   assert.equal(n, 2);
   assert.match(r.prompt, /centred and flat by choice/);
 });
+
+test('KB mode (Codex x239): a light source the scene does not have is sent back; a source said to be off is not a claim', async () => {
+  const KB_C1 = () => { const c = C1(); delete c.modellingResult; return { ...c, lightingIntent: 'Soft side light.' }; };
+  let n = 0;
+  const specialist = () => { n += 1; const bad = n === 1; return JSON.stringify({ prompt: `Subject: The woman from @image1 in a light linen shirt.\nAction: She sips her steaming coffee. {Ещё кофе?}\nReferences: @image2 is the café.\nStyle: ${bad ? 'Cold moonlight from the left shapes her face.' : 'Soft light from the left shapes her face. No candles are lit.'}\nCamera: Locked-off camera.`, map: [], kbGaps: [] }); };
+  const llm = crewLlm(ANSWERS({ 'crew-director': SEEN(DIRECTOR()), 'crew-light': KB_C1(), 'adapt-prompt': specialist }));
+  const r = await createPromptAdapter({ crewSurveys: true, llm, astraKb: true }).adapt({ id: 1 }, BODY());
+  assert.equal(n, 2, 'moonlight in an evening café with no moon is sent back once');
+  assert.match(r.prompt, /No candles are lit/);
+});

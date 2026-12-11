@@ -394,9 +394,8 @@ export function finishMapKb(map, merged, director, analysis, { exposure = null, 
   map.check.negatives = analysis.facts.filter((f) => f.polarity === 'negative');
   map.check.sceneNames = analysis.scene.entities.map((e) => e.name.toLowerCase());
   map.check.lightPlan = [];
-  map.check.sourceVocab = [analysis.facts.map((f) => `${f.original} ${f.normalized}`).join(' '), ...analysis.scene.entities.map((e) => `${e.name} ${e.kind || ''}`), ...analysis.scene.emitters.map((m) => `${m.kind || ''} ${m.family || ''}`), ...(v.sources || []).map((x) => `${x.name} ${x.kind}`)].join(' ');
-  if (/\b(?:phone|laptop|tablet|computer|tv|television|monitor)\b/i.test(map.check.sourceVocab)) map.check.sourceVocab += ' screen';
-  if (/\b(?:sky|daylight|day ?light|outdoor|sunny|noon|midday|morning|afternoon)\b/i.test(map.check.sourceVocab)) map.check.sourceVocab += ' sun';
+  // Only what backs a light claim: the author's words and the sources on (or uncertain) in this shot (Codex x239).
+  map.check.sourceVocab = [analysis.facts.map((f) => `${f.original} ${f.normalized}`).join(' '), ...analysis.scene.emitters.filter((m) => m.state !== 'off').map((m) => { const e = m.entityId ? analysis.scene.entities.find((x) => x.id === m.entityId) : null; return `${e?.name || ''} ${m.kind || ''} ${m.family || ''}`; }), ...(v.sources || []).filter((x) => x.state !== 'off').map((x) => `${x.name} ${x.kind}`)].join(' ');
   map.crew = { archetypes: director.archetypes, school: director.lightingSchool, surfaces: merged.surfaces, atmosphere: merged.atmosphere, colour: merged.colour, dropped: merged.dropped, advisories };
   return map;
 }
@@ -407,13 +406,31 @@ const OBJECTIVE = /^invented light source|^equipment word|^tag @.* missing|over 
 export function objectiveCheck(prompt, map, { tags = [], userText = '' } = {}) {
   const okWords = new Set(map.check.allowedWords || []);
   const all = [...validateWritten(prompt, map, { tags }).filter((p) => { const m = /^equipment word "(.+)"$/.exec(p); return !m || !okWords.has(m[1].toLowerCase()); }), ...(() => { const r = validateCrew(prompt, map, { userText }); return [...r.hard, ...r.soft]; })()];
-  // No light source the scene does not have (Codex x238): a named source must be in the author's words, the scene's
-  // things or the sources of this shot.
+  // No light source the scene does not have (Codex x238, x239): a light claim of a kind of source must be backed by the
+  // author's words or a source that is on in this shot; a sentence that says a source is off or absent is not a claim.
   const vocab = String(map.check.sourceVocab || '').toLowerCase();
-  if (vocab) for (const [root, re] of SOURCE_NOUNS) { const m = re.exec(prompt); if (m && !vocab.includes(root)) all.push(`invented light source "${m[0]}": no such source in the author's words, the pictures or the scene — use only the scene's sources`); }
+  if (vocab) for (const sn of String(prompt).split(/(?<=[.!?;])\s+|\n+/)) {
+    if (/\b(?:off|unlit|not|no|never|without|nor)\b/i.test(sn)) continue;
+    for (const [claim, allow] of SOURCE_CLASSES) { const m = claim.exec(sn); if (m && !allow.test(vocab)) all.push(`invented light source "${m[0]}": no such source is on in this shot (author words, pictures, scene) — use only the scene's sources`); }
+  }
   return { hard: [...new Set(all.filter((p) => OBJECTIVE.test(p)))], soft: [...new Set(all.filter((p) => !OBJECTIVE.test(p)))] };
 }
-const SOURCE_NOUNS = [['moon', /\bmoon(?:light|lit)?\b/i], ['sun', /\bsun(?:light|lit|shine|beams?)?\b/i], ['window', /\bwindows?(?: light)?\b/i], ['neon', /\bneon\b/i], ['candle', /\bcandle(?:s|light|lit)?\b/i], ['fire', /\b(?:fire(?:light|place)?|flames?)\b/i], ['lamp', /\blamps?(?:light)?\b/i], ['lantern', /\blanterns?\b/i], ['headlight', /\bheadlights?\b/i], ['street', /\bstreet ?(?:lights?|lamps?)\b/i], ['screen', /\bscreens?\b/i], ['sign', /\b(?:neon )?signs?\b/i], ['chandelier', /\bchandeliers?\b/i], ['sconce', /\bsconces?\b/i], ['bulb', /\bbulbs?\b/i], ['torch', /\btorch(?:es|light)?\b/i], ['spotlight', /\bspot ?lights?\b/i], ['skylight', /\bsky ?lights?\b/i], ['tv', /\b(?:tv|television)\b/i], ['monitor', /\bmonitors?\b/i]];
+const SOURCE_CLASSES = [
+  [/\bmoon(?:light|lit|beams?)?\b/i, /\bmoon/],
+  [/\bsun(?:light|lit|shine|beams?|rays?)?\b/i, /\b(?:sun\w*|day|days|daytime|daylight|noon|midday|morning|afternoon|sky|outdoor\w*|exterior)\b/],
+  [/\bwindow ?light\b|\blight (?:through|from|of) the windows?\b|\bwindows? (?:glow|light)s?\b/i, /\bwindows?\b/],
+  [/\bneon\b/i, /\bneon\b/],
+  [/\bcandle(?:s|light|lit)?\b/i, /\bcandle/],
+  [/\bfire(?:light|place)?\b|\bflames?\b/i, /\b(?:fire\w*|flames?|campfire|bonfire|hearth|stove)\b/],
+  [/\blamps?\b|\blamplight\b/i, /\b(?:lamps?|lamplight|pendants?|fixtures?|bulbs?|sconces?|chandeliers?|lanterns?|light fittings?|ceiling lights?)\b/],
+  [/\blanterns?\b/i, /\blanterns?\b/],
+  [/\bheadlights?\b|\bheadlamps?\b/i, /\b(?:headlights?|headlamps?|cars?|vehicles?|trucks?|motorbikes?)\b/],
+  [/\bstreet ?(?:lights?|lamps?)\b/i, /\bstreet ?(?:lights?|lamps?)\b/],
+  [/\bscreen (?:glow|light)\b|\blight (?:from|of) the (?:phone|screen|monitor|tv|laptop)\b|\b(?:phone|screen|monitor|tv|laptop)(?:'s)? glow\b/i, /\b(?:phones?|smartphones?|laptops?|tablets?|computers?|tv|television|monitors?|screens?)\b/],
+  [/\b(?:neon|lit|glowing|illuminated) signs?\b/i, /\bsigns?\b/],
+  [/\bchandeliers?\b/i, /\bchandeliers?\b/], [/\bsconces?\b/i, /\bsconces?\b/], [/\b(?:bare )?bulbs?\b/i, /\b(?:bulbs?|lamps?|fixtures?|pendants?)\b/],
+  [/\btorch(?:es|light)?\b|\bflashlights?\b/i, /\b(?:torch\w*|flashlights?)\b/], [/\bspot ?lights?\b/i, /\bspot ?lights?\b/], [/\bsky ?lights?\b/i, /\bsky ?lights?\b/],
+];
 
 export function finishMap(map, merged, director, analysis, { exposure = null, modelling = null } = {}) {
   const v = map.writerView;

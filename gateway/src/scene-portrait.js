@@ -519,6 +519,17 @@ export function withShotStates(p, raw) {
     if (!s) throw new ShotMapError(`shotSourceStates: ${id || '(no id)'} is not a SCENE PORTRAIT source — use the portrait's source ids`);
     // A result-only (uncertain) source has no state of its own to give: its record is ignored.
     if (s.renderPolicy === 'result-only' || s.state === 'uncertain') continue;
+    // The sun, sky or moon with no direction gets the director's direction for this shot (dry run 11.12: "noon on a
+    // sunny street" had no side for its light at all). Never over a direction the author or a picture gave.
+    const skyLike = s.coordMode === 'incoming-direction' && /\b(?:sun|sky|moon|daylight)\b/i.test(s.kind);
+    if (skyLike && !s.sceneCoord?.bearing && String(r.state || '').trim() === 'on') {
+      const d = r.direction && typeof r.direction === 'object' ? r.direction : null;
+      const b = BEARINGS.includes(d?.bearing) && d.bearing !== 'centre' ? d.bearing : null;
+      if (!b) throw new ShotMapError(`shotSourceStates: ${id} (${s.kind}) has no direction in this scene — give "direction": {"bearing": one of ${BEARINGS.filter((x) => x !== 'centre').join(', ')}, "elevation": "low|level|high"} for this shot`);
+      s.sceneCoord = { ...(s.sceneCoord || {}), bearing: b, radius: s.sceneCoord?.radius || 'infinite', elevation: ['low', 'level', 'high'].includes(d.elevation) ? d.elevation : s.sceneCoord?.elevation || 'high' };
+      s.directionBy = 'director-shot';
+      s.directionNote = `${s.displayKind || s.kind} from ${b}`;
+    } else if (r.direction) throw new ShotMapError(`shotSourceStates: ${id} — a direction only for a sun or sky with none`);
     const st = String(r.state || '').trim();
     if (!['on', 'off'].includes(st)) throw new ShotMapError(`shotSourceStates: ${id} state must be on or off`);
     const colour = str(r.colour, 40);

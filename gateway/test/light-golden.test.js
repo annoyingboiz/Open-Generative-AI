@@ -204,3 +204,13 @@ test('x233: an author-set state keeps its authority; the signature takes two or 
   assert.equal(placeSignature({ anchors: four }, an, map({ a: 'left', b: 'left', c: 'left', d: 'left' }), V()), null, 'four parts');
   assert.equal(placeSignature({ anchors: [{ objectId: 'a', screenRegion: 'left' }, { objectId: 'b', screenRegion: 'centre' }] }, an, map({ a: 'left', b: 'edge' }), V()), null, 'edge is not the middle');
 });
+
+test('dry run 11.12: a sun with no direction gets the director\'s direction for the shot; never over a given one', async () => {
+  const { withShotStates } = await import('../src/scene-portrait.js');
+  const p = { sources: [{ id: 'sun', kind: 'sun', coordMode: 'incoming-direction', state: 'on', stateAuthority: 'author', renderPolicy: 'source-and-results', sceneCoord: { bearing: null, radius: null, elevation: 'high' } }] };
+  assert.throws(() => withShotStates(p, [{ sourceId: 'sun', state: 'on' }]), /has no direction/);
+  const r = withShotStates(p, [{ sourceId: 'sun', state: 'on', direction: { bearing: 'forward-left', elevation: 'high' } }]);
+  assert.equal(r.portrait.sources[0].sceneCoord.bearing, 'forward-left'); assert.equal(r.portrait.sources[0].stateAuthority, 'author');
+  const q = { sources: [{ ...p.sources[0], sceneCoord: { bearing: 'axis-left', radius: 'infinite', elevation: 'high' } }] };
+  assert.throws(() => withShotStates(q, [{ sourceId: 'sun', state: 'on', direction: { bearing: 'forward-left' } }]), /only for a sun or sky with none/);
+});

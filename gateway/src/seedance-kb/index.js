@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TOPICS } from './topics.js';
+import { TOPICS, topicsOf } from './topics.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let KB = null;
@@ -51,7 +51,9 @@ export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3,
   const scored = INDEX.docs.filter((d) => !exclude.includes(d.r.id) && (!want.length || d.r.topics.some((t) => want.includes(t))))
     .map((d) => ({ d, s: bm25(qt, d) * (WEIGHT[d.r.status] || 1) * (1 + 0.15 * d.r.topics.filter((t) => want.includes(t)).length) }))
     .filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
-  const lane = (st) => scored.filter((x) => st(x.d.r.status));
+  // Only records near the best of their lane: a long query shares common words (face, light, shoulder) with many
+  // unrelated official prompts (dry-run audit 11.12).
+  const lane = (st) => { const l = scored.filter((x) => st(x.d.r.status)); const top = l[0]?.s || 0; return l.filter((x) => x.s >= 0.3 * top); };
   const pick = (list, per) => {
     const out = []; const used = new Map();
     for (const x of list) {
@@ -62,7 +64,18 @@ export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3,
     }
     return out;
   };
-  const view = (r) => ({ id: r.id, status: r.status, topics: r.topics.filter((t) => !want.length || want.includes(t)).slice(0, 4), text: r.text.slice(0, 450),
+  // A long record is shown by its most relevant sentences, not its first 450 characters (a whole official prompt is
+  // mostly dialogue and story; the craft is in one or two of its sentences).
+  const qset = new Set(qt);
+  const snippet = (t) => {
+    if (t.length <= 320) return t;
+    const sn = t.split(/(?<=[.!?。])\s*/).filter((x) => x.trim());
+    const sc = sn.map((x) => tokens(x).filter((w) => qset.has(w)).length + 2 * topicsOf(x).filter((k) => want.includes(k)).length);
+    let best = 0; for (let i = 1; i < sn.length; i++) if (sc[i] > sc[best]) best = i;
+    let out = sn[best]; if (best + 1 < sn.length && out.length + sn[best + 1].length < 380 && sc[best + 1] > 0) out += ` ${sn[best + 1]}`;
+    return `${best > 0 ? '… ' : ''}${out.slice(0, 450)}${best + 1 < sn.length ? ' …' : ''}`;
+  };
+  const view = (r) => ({ id: r.id, status: r.status, topics: r.topics.filter((t) => !want.length || want.includes(t)).slice(0, 4), text: ['tested-ok', 'tested-weak', 'tested-fail'].includes(r.status) ? r.text.slice(0, 450) : snippet(r.text),
     ...(r.conditions ? { when: r.conditions } : {}), ...(r.evidence ? { evidence: r.evidence.map((e) => ({ gate: e.gate, cells: e.cells || e.cell, measurements: e.measurements, verdict: e.verdict })) } : {}), source: `${r.source.file} (${r.source.locator})` });
   // Our tests and the others' guidance are picked apart, so neither crowds the other out.
   const positive = [...pick(lane((s) => s === 'tested-ok'), positivePerTopic), ...pick(lane((s) => ['official', 'community', 'atlas-idea'].includes(s)), positivePerTopic)].map(view);

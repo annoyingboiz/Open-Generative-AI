@@ -440,8 +440,10 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         // x225 #3): hidden then, unless the author requires the fixture seen.
         const lockedShot = userShot(typed) || (an.shot?.camera?.shotSizeSource === 'user-text' ? an.shot.camera.shotSize : null) || (lk.on !== false ? lk.shot || null : null);
         const pls = normalizePlacements(j?.lightPlacements ?? j?.director?.lightPlacements, portrait, { typed });
-        const requiredSeen = (pl) => pl.visibility.by === 'author' || (an.shot?.entities || []).some((x) => x.entityId === pl.objectId && x.presence === 'required');
-        const tight = lockedShot ? pls.filter((pl) => pl.visibility.mode === 'visible' && !requiredSeen(pl) && /^upper/.test(pl.frame.region || '')) : [];
+        const shotOfP = (pl) => (an.shot?.entities || []).find((x) => x.entityId === pl.objectId) || null;
+        const requiredSeen = (pl) => pl.visibility.by === 'author' || shotOfP(pl)?.presence === 'required';
+        // The author's "forbidden" hides it anyway: nothing to refuse (Codex x229 #1).
+        const tight = lockedShot ? pls.filter((pl) => shotOfP(pl)?.presence !== 'forbidden' && pl.visibility.mode === 'visible' && !requiredSeen(pl) && /^upper/.test(pl.frame.region || '')) : [];
         if (tight.length) throw new ShotMapError(`lightPlacements: ${tight.map((pl) => pl.sourceId).join(', ')} is shown in the upper frame, but the shot size (${lockedShot}) is fixed and leaves no room above the head — choose hidden`);
         applyPlacements(an, pls);
         checkPlacementView(an, pls);

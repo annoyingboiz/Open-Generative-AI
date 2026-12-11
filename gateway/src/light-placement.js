@@ -182,7 +182,8 @@ export function checkPlacementView(an, placements) {
   // The author's "forbidden" wins: never shown (Codex x228 #1).
   const shotOf = (pl) => (an.shot?.entities || []).find((x) => x.entityId === pl.objectId) || null;
   const shownNow = (pl) => { const sh = shotOf(pl); if (sh?.presence === 'forbidden') return false; return sh?.presence === 'required' || pl.visibility?.mode === 'visible' || Boolean(pl.frame?.inFrame); };
-  const regionOf = (pl) => pl.frame?.region || shotOf(pl)?.screenRegion || null;
+  // An author-required fixture keeps the region the shot gives it (Codex x229 #2).
+  const regionOf = (pl) => { const sh = shotOf(pl); return sh?.presence === 'required' ? sh.screenRegion || pl.frame?.region || null : pl.frame?.region || sh?.screenRegion || null; };
   const bad = (placements || []).filter((pl) => shownNow(pl) && inView(pl.coord, cam, subj, 90, 0) === false);
   if (bad.length) throw new ShotMapError(`lightPlacements: ${bad.map((pl) => pl.sourceId).join(', ')} is marked in the frame but stands beside or behind the camera — place it in front of the camera or keep it outside the frame`);
   // Never behind the person it lights (Denis 10.12): from behind it lights only an edge, the face stays dark.

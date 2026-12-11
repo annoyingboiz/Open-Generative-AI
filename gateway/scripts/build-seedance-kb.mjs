@@ -137,6 +137,15 @@ if (RUNS && fs.existsSync(RUNS)) for (const r of JSON.parse(read(RUNS))) {
   if (!r.prompt) continue;
   add({ ns: `run-${r.cmp}`, kind: 'test-run', text: r.prompt, topics: [], source: { file: 'generations', locator: `${r.cmp}/${r.cell} ${r.id}`, class: 'local-test' }, status: 'tested-run', evidence: [{ gate: r.cmp, cell: r.cell, generationIds: [r.id] }], notes: r.from ? `Author text: ${r.from}` : '' });
 }
+// Wordings mined from our paid gate prompts with their verdicts (Codex x245, checked by Claude, 11-12.12): the specialist
+// reuses the ok ones verbatim with only the slot words swapped, and avoids the failed ones.
+const MINED = path.join(path.dirname(CURATION), 'mined-gates.json');
+if (fs.existsSync(MINED)) for (const m of JSON.parse(read(MINED)).records || []) {
+  const status = { ok: 'tested-ok', weak: 'tested-weak', fail: 'tested-fail' }[m.status];
+  if (!status) continue;
+  add({ ns: 'gate', kind: m.status === 'fail' ? 'avoid' : 'phrase', status, topics: m.topics, text: m.text, conditions: m.when ? [m.when] : [], evidence: [{ verdict: m.evidence }],
+    notes: `purpose: ${m.purpose}${m.slots?.length ? `; swap only: ${m.slots.join(', ')}` : ''}`, source: { file: 'scripts/seedance-kb/mined-gates.json', locator: 'gate', class: 'local-test' } });
+}
 if (fs.existsSync(CURATION)) for (const c of JSON.parse(read(CURATION)).records || []) add({ ns: c.ns || 'curated', ...c, source: c.source || { file: 'scripts/seedance-kb/curation.json', locator: c.ns || 'curated', class: 'local-test' } });
 
 // Audit and write.

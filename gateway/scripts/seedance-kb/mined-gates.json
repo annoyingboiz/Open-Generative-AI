@@ -1,0 +1,1017 @@
+{
+ "source": "Codex x245 mining of gate1–gate1h prompts and READMEs, checked by Claude 12.12",
+ "records": [
+  {
+   "text": "The woman from @Image1 faces the camera in a light linen shirt; only her identity comes from the picture, not her clothes or setting.",
+   "status": "ok",
+   "purpose": "limit character reference to identity",
+   "when": "",
+   "slots": [
+    "The woman",
+    "@Image1",
+    "a light linen shirt"
+   ],
+   "topics": [
+    "reference-roles",
+    "continuity-realism"
+   ],
+   "evidence": "Gate1 fidelity 4/4: heroine and intended clothing held; Gate1h A_1/A_2 also retained identity and linen shirt."
+  },
+  {
+   "text": "@Image2 is the café: it keeps its layout, materials and colours, but in this shot it is the out-of-focus background.",
+   "status": "ok",
+   "purpose": "use picture for place identity",
+   "when": "with a place picture",
+   "slots": [
+    "@Image2",
+    "the café"
+   ],
+   "topics": [
+    "reference-roles",
+    "place-from-picture"
+   ],
+   "evidence": "Gate1c: 8/9 café clips retained the pictured café; Gate1d: place likeness 1.0/0.71/1.0/1.0; Gate1h retained it in A, AD and AN."
+  },
+  {
+   "text": "but in this shot it is the out-of-focus background.",
+   "status": "weak",
+   "purpose": "keep the place behind focal plane",
+   "when": "with a sharp place picture",
+   "slots": [],
+   "topics": [
+    "reference-roles",
+    "optics-dof",
+    "place-copy-risk"
+   ],
+   "evidence": "Gate1h A_1 kept shelves almost sharp; A_2 was softer. AD and AN were soft, so compliance varied."
+  },
+  {
+   "text": "Its light and time of day come from this shot.",
+   "status": "ok",
+   "purpose": "override pictured lighting and time",
+   "when": "pictured sources are not separately allowed to glow",
+   "slots": [],
+   "topics": [
+    "reference-roles",
+    "time-of-day",
+    "place-copy-risk"
+   ],
+   "evidence": "Gate1h AD_1 rendered real day and AN_1 relit a night picture to morning; both retained the café."
+  },
+  {
+   "text": "Inside the café, evening.",
+   "status": "weak",
+   "purpose": "establish an evening café",
+   "when": "",
+   "slots": [
+    "the café",
+    "evening"
+   ],
+   "topics": [
+    "time-of-day",
+    "atmosphere"
+   ],
+   "evidence": "Gate1 A_1 read as evening, but A_2's evening was weaker because the background stayed bright; Gate1h A retained credible warm evening colour."
+  },
+  {
+   "text": "Café interior, late morning.",
+   "status": "ok",
+   "purpose": "establish a morning café",
+   "when": "night-picture glows are suppressed",
+   "slots": [
+    "Café",
+    "late morning"
+   ],
+   "topics": [
+    "time-of-day",
+    "daylight"
+   ],
+   "evidence": "Gate1h AD_1 was real day with no evening look; AN_1 converted the night café picture into believable morning."
+  },
+  {
+   "text": "Kitchen interior at night.",
+   "status": "ok",
+   "purpose": "establish a night kitchen",
+   "when": "",
+   "slots": [
+    "Kitchen",
+    "at night"
+   ],
+   "topics": [
+    "time-of-day",
+    "night-interior"
+   ],
+   "evidence": "Gate1c E was a dark night kitchen in all four clips; Gate1h EV_1 also had a clear contained night interior."
+  },
+  {
+   "text": "Exterior city street corner at noon, sunny.",
+   "status": "weak",
+   "purpose": "establish a sunny noon exterior",
+   "when": "",
+   "slots": [
+    "city street corner",
+    "noon",
+    "sunny"
+   ],
+   "topics": [
+    "time-of-day",
+    "exterior-sun"
+   ],
+   "evidence": "Gate1h ST_1 delivered strong sun, but the measured review found its golden backlight read more like morning or late afternoon than noon."
+  },
+  {
+   "text": "She faces the man and speaks to him.",
+   "status": "ok",
+   "purpose": "hold the speaking action",
+   "when": "over-the-shoulder kitchen shot",
+   "slots": [
+    "She",
+    "the man"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "evidence": "Gate1c scene check: over his shoulder, she talks, and close-up framing held in all 13 E clips."
+  },
+  {
+   "text": "Locked-off camera.",
+   "status": "ok",
+   "purpose": "prevent camera movement",
+   "when": "",
+   "slots": [],
+   "topics": [
+    "motion-camera",
+    "continuity-realism"
+   ],
+   "evidence": "Gate1c: all 12 new clips had no cuts and background scale 1.000; Gate1d also reports the camera still."
+  },
+  {
+   "text": "Frame the shot exactly as the prompt describes: keep its camera angle, camera height and shot size for the whole clip, unless the prompt asks for a camera move.",
+   "status": "ok",
+   "purpose": "preserve framing through the clip",
+   "when": "",
+   "slots": [],
+   "topics": [
+    "motion-camera",
+    "framing-shot-size",
+    "continuity-realism"
+   ],
+   "evidence": "Gate1c: all 12 new clips were stable, with no cuts, background scale 1.000 and brightness range at most 0.29 EV."
+  },
+  {
+   "text": "In the near right foreground, a man faces away from the camera toward her.",
+   "status": "ok",
+   "purpose": "create over-the-shoulder foreground depth",
+   "when": "conversation shot",
+   "slots": [
+    "right",
+    "a man",
+    "her"
+   ],
+   "topics": [
+    "composition-depth",
+    "framing-shot-size"
+   ],
+   "evidence": "Gate1c scene check: shoulder at frame right and the over-the-shoulder shot held in all 13 E clips."
+  },
+  {
+   "text": "It is in the frame from the first frame to the last.",
+   "status": "ok",
+   "purpose": "keep the foreground shoulder continuous",
+   "when": "over-the-shoulder shot",
+   "slots": [],
+   "topics": [
+    "continuity-realism",
+    "composition-depth"
+   ],
+   "evidence": "Gate1c reports stable shots with no cuts in all 12 new clips; the over-the-shoulder construction held in all 13 E clips."
+  },
+  {
+   "text": "Close-up.",
+   "status": "weak",
+   "purpose": "hold close-up shot size",
+   "when": "kitchen over-the-shoulder shot",
+   "slots": [],
+   "topics": [
+    "framing-shot-size"
+   ],
+   "evidence": "Gate1 E_1 was explicitly judged wider than the requested close-up; the later Gate1c scene check says close-up held in all 13 E clips."
+  },
+  {
+   "text": "Waist-up shot.",
+   "status": "ok",
+   "purpose": "set a waist-up portrait",
+   "when": "café portrait",
+   "slots": [],
+   "topics": [
+    "framing-shot-size"
+   ],
+   "evidence": "Gate1 A_1/A_2 had stable head/frame ratios 0.28/0.27; subsequent A and Gate1h café verdicts report no shot-size failure."
+  },
+  {
+   "text": "Top edge of the frame just above the head, bottom edge at the waist.",
+   "status": "ok",
+   "purpose": "set portrait crop and headroom",
+   "when": "waist-up portrait without a shown overhead lamp",
+   "slots": [
+    "the head",
+    "the waist"
+   ],
+   "topics": [
+    "framing-headroom",
+    "framing-shot-size"
+   ],
+   "evidence": "Gate1 A_1/A_2 produced consistent 0.28/0.27 head/frame ratios; no café README attributes a framing failure to this line."
+  },
+  {
+   "text": "Her phone is clearly readable in focus at lower centre.",
+   "status": "fail",
+   "purpose": "keep the phone fully visible",
+   "when": "waist-up street shot",
+   "slots": [
+    "Her phone",
+    "lower centre"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "composition-balance"
+   ],
+   "evidence": "Gate1h ST_1 review: the phone was cramped against or partly below the lower edge despite this instruction."
+  },
+  {
+   "text": "Behind her, the café keeps its layout: the back-wall shelves in the middle of the frame and the counter shelves at frame right.",
+   "status": "ok",
+   "purpose": "retain two pictured place anchors",
+   "when": "place picture contains these anchors",
+   "slots": [
+    "the café",
+    "the back-wall shelves",
+    "the middle of the frame",
+    "the counter shelves",
+    "frame right"
+   ],
+   "topics": [
+    "place-layout",
+    "place-from-picture",
+    "composition-balance"
+   ],
+   "evidence": "Gate1h AN_1 retained shelves, counter and pastries; the café was explicitly judged kept after relighting the night picture to day."
+  },
+  {
+   "text": "Behind her, the café keeps its layout: the rear wall shelves in the middle of the frame.",
+   "status": "weak",
+   "purpose": "retain a pictured shelf-wall anchor",
+   "when": "the shelves are the only serialized anchor",
+   "slots": [
+    "the café",
+    "the rear wall shelves",
+    "the middle of the frame"
+   ],
+   "topics": [
+    "place-layout",
+    "place-from-picture"
+   ],
+   "evidence": "Gate1h A_1/A_2 kept the café, but A_1 retained only the shelf wall while A_2 also recovered a right-side grinder/counter mass."
+  },
+  {
+   "text": "Behind the woman the café falls darker than her face: its light fades from a faint warm patch behind her shoulder into near-black edges.",
+   "status": "ok",
+   "purpose": "darken a pictured café without discarding it",
+   "when": "evening café with a place picture",
+   "slots": [
+    "the woman",
+    "the café",
+    "her face",
+    "her shoulder"
+   ],
+   "topics": [
+    "background-darkness",
+    "separation",
+    "place-from-picture"
+   ],
+   "evidence": "Gate1f old arm kept the café better than the replacement wording and measured 3.22/2.51/2.35 EV face over background."
+  },
+  {
+   "text": "Everything behind the woman stays much darker than her face and falls toward near-black at the frame edges.",
+   "status": "ok",
+   "purpose": "separate the face from a dark room",
+   "when": "low night interior without a place picture",
+   "slots": [
+    "the woman",
+    "her face"
+   ],
+   "topics": [
+    "background-darkness",
+    "separation",
+    "night-interior"
+   ],
+   "evidence": "Gate1f E_h1/E_h2 reached 4.43/4.50 EV face over background; Gate1h EV_1 reached 3.38 EV with a good dark background."
+  },
+  {
+   "text": "Across the background, the kitchen blurs into unreadable shapes of its own colours.",
+   "status": "fail",
+   "purpose": "keep kitchen colour while making it dark",
+   "when": "low night kitchen",
+   "slots": [
+    "the kitchen"
+   ],
+   "topics": [
+    "background-darkness",
+    "night-interior"
+   ],
+   "evidence": "Gate1b E regressed to 1.68/0.69/1.31/-0.23 EV; README identifies the named kitchen layer beside the dark plan as the cause."
+  },
+  {
+   "text": "The café dissolves into large, unreadable wood-brown and warm-cream shapes with round bokeh.",
+   "status": "weak",
+   "purpose": "blur pictured café detail",
+   "when": "sharp café reference",
+   "slots": [
+    "The café",
+    "wood-brown",
+    "warm-cream"
+   ],
+   "topics": [
+    "optics-dof",
+    "place-copy-risk",
+    "place-from-picture"
+   ],
+   "evidence": "Gate1h A_1 resolved individual shelves and objects despite this line; A_2 produced a softer background."
+  },
+  {
+   "text": "At frame left, the city street corner dissolves into large, unreadable soft shapes of neutral white and cool blue with round bokeh.",
+   "status": "ok",
+   "purpose": "soften street detail behind the subject",
+   "when": "sunny street portrait",
+   "slots": [
+    "frame left",
+    "the city street corner",
+    "neutral white",
+    "cool blue"
+   ],
+   "topics": [
+    "optics-dof",
+    "composition-depth",
+    "exterior-sun"
+   ],
+   "evidence": "Gate1h ST_1 verdict: soft street bokeh with strong subject/background separation and no distracting street detail."
+  },
+  {
+   "text": "Very close to the camera, the back of his head and his left shoulder fill about a third of the frame, out of focus, a soft shape of his own colours.",
+   "status": "ok",
+   "purpose": "create a soft foreground depth layer",
+   "when": "over-the-shoulder conversation",
+   "slots": [
+    "his head",
+    "his left shoulder",
+    "a third of the frame"
+   ],
+   "topics": [
+    "composition-depth",
+    "optics-dof",
+    "framing-shot-size"
+   ],
+   "evidence": "Gate1c scene check says the shoulder-at-right over-the-shoulder shot held in all 13 E clips."
+  },
+  {
+   "text": "Only the café's own two pendant lamps may glow in the frame;",
+   "status": "ok",
+   "purpose": "keep glowing lamps owned by the pictured café",
+   "when": "evening café with a place picture",
+   "slots": [
+    "the café",
+    "two pendant lamps"
+   ],
+   "topics": [
+    "source-logic",
+    "place-layout",
+    "place-from-picture"
+   ],
+   "evidence": "Gate1f old arm retained pictured counter-side pendants; removing “café's own” made Anew invent and relocate lamps."
+  },
+  {
+   "text": "Only the two pendant lamps may glow in the frame;",
+   "status": "fail",
+   "purpose": "limit glow without losing place ownership",
+   "when": "place picture supplies the pendants",
+   "slots": [
+    "two pendant lamps"
+   ],
+   "topics": [
+    "source-logic",
+    "place-layout",
+    "place-copy-risk"
+   ],
+   "evidence": "Gate1f Anew_1..3 moved or invented pendants and lost the café; README identifies lost ownership as a direct cause."
+  },
+  {
+   "text": "no other light source is visible in the frame.",
+   "status": "weak",
+   "purpose": "suppress extra visible lights",
+   "when": "",
+   "slots": [],
+   "topics": [
+    "negative-control",
+    "source-logic"
+   ],
+   "evidence": "Gate1f Anew had 0/0/0 stray emitters, but Aold had 5/7/9; Gate1c also found stray lights in several E clips."
+  },
+  {
+   "text": "Only the café's own two windows, two pendant lamps and street lamp may glow in the frame; no other light source is visible in the frame.",
+   "status": "fail",
+   "purpose": "control glows in a daytime café",
+   "when": "late morning with a night place picture",
+   "slots": [
+    "the café",
+    "two windows",
+    "two pendant lamps",
+    "street lamp"
+   ],
+   "topics": [
+    "negative-control",
+    "daylight",
+    "time-of-day",
+    "place-copy-risk"
+   ],
+   "evidence": "Gate1g AD_1 rendered as warm evening with both pendants and street lights glowing; the corrected verdict attributes it to this guard."
+  },
+  {
+   "text": "The kitchen's single ceiling lamp stays outside the frame; no light source is visible in the frame.",
+   "status": "fail",
+   "purpose": "keep the ceiling lamp offscreen",
+   "when": "night kitchen, lamp intended hidden",
+   "slots": [
+    "The kitchen",
+    "single ceiling lamp"
+   ],
+   "topics": [
+    "negative-control",
+    "practical-in-frame",
+    "night-interior"
+   ],
+   "evidence": "Gate1e: a lamp edge or patch appeared in 6–7 of 8 clips against this guard."
+  },
+  {
+   "text": "Only the kitchen's ceiling lamp may glow in the frame; no other light source is visible in the frame.",
+   "status": "weak",
+   "purpose": "permit one kitchen practical only",
+   "when": "night kitchen",
+   "slots": [
+    "the kitchen",
+    "ceiling lamp"
+   ],
+   "topics": [
+    "negative-control",
+    "source-logic",
+    "night-interior"
+   ],
+   "evidence": "Gate1c found extra background lights in G1B_E_1, G1B_E_2 and G1C_E_1; later Gate1d E_2–E_4 had zero stray light."
+  },
+  {
+   "text": "Nothing behind her glows.",
+   "status": "weak",
+   "purpose": "prevent rear background emitters",
+   "when": "offscreen or shown ceiling lamp",
+   "slots": [
+    "her"
+   ],
+   "topics": [
+    "negative-control",
+    "background-darkness"
+   ],
+   "evidence": "Gate1f E_h2 had zero stray light, but E_h1 had one faint strip; Gate1g EV clips also showed extra lit shapes or dots."
+  },
+  {
+   "text": "The single light from beyond the frame alone lights the scene.",
+   "status": "weak",
+   "purpose": "enforce one offscreen source",
+   "when": "hidden-light night kitchen",
+   "slots": [],
+   "topics": [
+    "source-logic",
+    "negative-control",
+    "night-interior"
+   ],
+   "evidence": "Gate1f E_h1/E_h2 both achieved 4.4–4.5 EV separation and no lamp, but E_h1 retained one faint background light strip."
+  },
+  {
+   "text": "Light from above makes her forehead and cheekbones glow above the shadow beneath her chin; his blurred shoulder stays darker than her face at frame right.",
+   "status": "weak",
+   "purpose": "light the face from an overhead lamp",
+   "when": "ceiling lamp truly overhead",
+   "slots": [
+    "her forehead",
+    "her chin",
+    "his blurred shoulder",
+    "frame right"
+   ],
+   "topics": [
+    "key-direction",
+    "face-modelling",
+    "source-logic"
+   ],
+   "evidence": "Gate1c E_2 reached 5.00 EV; Gate1d overhead wording yielded 4.25/3.81/4.04 EV in three clips, but E_3 failed at -1.36 EV."
+  },
+  {
+   "text": "Light from high behind her at frame left brightens her forehead and cheekbones; shadow gathers beneath her lower lip.",
+   "status": "fail",
+   "purpose": "brighten the face from a rear source",
+   "when": "ceiling lamp was placed behind her",
+   "slots": [
+    "her",
+    "frame left",
+    "her forehead",
+    "her lower lip"
+   ],
+   "topics": [
+    "key-direction",
+    "source-logic",
+    "face-modelling"
+   ],
+   "evidence": "Gate1c rear-left E_1/E_3/E_4 reached only 1.15/0.93/2.17 EV; README says the face sat mostly in its own shadow."
+  },
+  {
+   "text": "Warm white light from high in front, frame left, picks out one cheekbone; her jaw stays darker.",
+   "status": "fail",
+   "purpose": "model and separate the face",
+   "when": "Gate1e hidden ceiling-lamp placement",
+   "slots": [
+    "Warm white",
+    "frame left",
+    "her jaw"
+   ],
+   "topics": [
+    "face-modelling",
+    "key-direction",
+    "separation"
+   ],
+   "evidence": "Gate1e variants of this wording produced only -1.09 to 1.74 EV face over background, about 3.5 EV below Gate1d."
+  },
+  {
+   "text": "A warm white pool of light falls from above the top edge of the frame at screen left onto her screen-left brow and cheek, ending just behind her.",
+   "status": "ok",
+   "purpose": "place an offscreen key on one cheek",
+   "when": "hidden lamp above frame",
+   "slots": [
+    "warm white",
+    "screen left",
+    "her screen-left brow and cheek"
+   ],
+   "topics": [
+    "key-direction",
+    "face-modelling",
+    "source-logic"
+   ],
+   "evidence": "Gate1f E_h1 measured 4.43 EV face/background and +0.58 EV left-side bias, both matching the written placement."
+  },
+  {
+   "text": "Light from screen-right picks out her screen-right brow and cheekbone, while her screen-left cheek stays clearly darker.",
+   "status": "weak",
+   "purpose": "create strong right-side facial modelling",
+   "when": "frontal evening café portrait",
+   "slots": [
+    "screen-right",
+    "her screen-right brow and cheekbone",
+    "her screen-left cheek"
+   ],
+   "topics": [
+    "face-modelling",
+    "key-direction"
+   ],
+   "evidence": "Gate1h A_1 was flat at -0.13 EV; A_2 followed the right-side bias at -0.74 EV but remained weaker than “strong”."
+  },
+  {
+   "text": "Light from screen-left brightens her screen-left cheek, while her screen-right cheek stays softly but distinctly darker, with detail in shadow.",
+   "status": "ok",
+   "purpose": "create gentle left-side facial modelling",
+   "when": "morning café portrait; gives strong modelling (+1.8 to +2.4 EV), not gentle",
+   "slots": [
+    "screen-left",
+    "her screen-left cheek",
+    "her screen-right cheek"
+   ],
+   "topics": [
+    "face-modelling",
+    "key-direction",
+    "daylight"
+   ],
+   "evidence": "Gate1h AD_1/AN_1 followed the side at +2.40/+1.83 EV, but both were much stronger than the requested gentle modelling. Claude 12.12: the side was followed in both clips; the modelling came out stronger than asked, which suits a cinematic face."
+  },
+  {
+   "text": "Light from screen-left catches her screen-left brow and cheekbone, while her screen-right cheek stays clearly darker.",
+   "status": "ok",
+   "purpose": "create strong left-side facial modelling",
+   "when": "shown-lamp kitchen shot",
+   "slots": [
+    "screen-left",
+    "her screen-left brow and cheekbone",
+    "her screen-right cheek"
+   ],
+   "topics": [
+    "face-modelling",
+    "key-direction",
+    "source-logic"
+   ],
+   "evidence": "Gate1h EV_1 measured +2.24 EV between face halves and was explicitly judged strongly modelled."
+  },
+  {
+   "text": "Light from screen-right lifts her screen-right cheek, while her screen-left cheek stays softly darker and her smile remains readable.",
+   "status": "fail",
+   "purpose": "model the face from screen-right",
+   "when": "floor lamp remains behind the subject",
+   "slots": [
+    "screen-right",
+    "her screen-right cheek",
+    "her screen-left cheek"
+   ],
+   "topics": [
+    "face-modelling",
+    "key-direction",
+    "source-logic"
+   ],
+   "evidence": "Gate1h BR_1 measured only -0.19 EV between halves and was judged flat and dim."
+  },
+  {
+   "text": "One cheek stays lit while the other falls into gentle shade.",
+   "status": "fail",
+   "purpose": "retain cheek-to-cheek modelling",
+   "when": "bright wall behind the subject",
+   "slots": [],
+   "topics": [
+    "face-modelling"
+   ],
+   "evidence": "Gate1g BR_1 was judged flattish and front-lit despite this instruction."
+  },
+  {
+   "text": "The floor lamp behind her brightly illuminates the wall.",
+   "status": "ok",
+   "purpose": "light the wall with a rear practical",
+   "when": "floor lamp behind subject",
+   "slots": [
+    "The floor lamp",
+    "her",
+    "the wall"
+   ],
+   "topics": [
+    "source-logic",
+    "practical-in-frame",
+    "night-interior"
+   ],
+   "evidence": "Gate1h BR_1 rendered the floor lamp and brightly lit wall exactly as authored."
+  },
+  {
+   "text": "The wall glows brightest toward screen-right, noticeably brighter than her face.",
+   "status": "ok",
+   "purpose": "make the practical-lit wall dominate exposure",
+   "when": "floor lamp on screen-right",
+   "slots": [
+    "The wall",
+    "screen-right",
+    "her face"
+   ],
+   "topics": [
+    "separation",
+    "source-logic",
+    "contrast-blacks"
+   ],
+   "evidence": "Gate1h BR_1 showed a bright lamp patch and wall while the face remained dim; the owner verdict confirms the authored wall lighting."
+  },
+  {
+   "text": "The wall glows brightest near the lamp; its light traces the top of her screen-right shoulder and catches her screen-right cheek and brow, dimmer than the wall.",
+   "status": "fail",
+   "purpose": "use a rear lamp to light a frontal cheek",
+   "when": "lamp remains behind the subject",
+   "slots": [
+    "The wall",
+    "the lamp",
+    "her screen-right shoulder",
+    "her screen-right cheek and brow"
+   ],
+   "topics": [
+    "source-logic",
+    "face-modelling",
+    "key-direction"
+   ],
+   "evidence": "Gate1g BR_2 lit the face from the other side; the corrected verdict calls the face flat and directionally wrong."
+  },
+  {
+   "text": "A highlight follows the outer curve of her screen-right shoulder.",
+   "status": "ok",
+   "purpose": "separate the shoulder from the bright wall",
+   "when": "floor lamp behind on screen-right",
+   "slots": [
+    "her screen-right shoulder"
+   ],
+   "topics": [
+    "separation",
+    "source-logic"
+   ],
+   "evidence": "Gate1h BR_1 retained clear hair/coat separation against the practical-lit wall despite its flat face."
+  },
+  {
+   "text": "Light from screen-left shapes her screen-left cheek while her screen-right cheek stays clearly darker.",
+   "status": "fail",
+   "purpose": "light the street portrait from screen-left",
+   "when": "sun is also described behind frame right",
+   "slots": [
+    "screen-left",
+    "her screen-left cheek",
+    "her screen-right cheek"
+   ],
+   "topics": [
+    "face-modelling",
+    "key-direction",
+    "exterior-sun"
+   ],
+   "evidence": "Gate1h ST_1 measured -0.25 EV: screen-right was brighter, so the model followed the later rear-right direction instead."
+  },
+  {
+   "text": "Hard, sharp-edged neutral daylight from above and behind at frame right crisply rims her hair and brightens the near corner.",
+   "status": "ok",
+   "purpose": "create a hard sunlight hair rim",
+   "when": "sunny exterior",
+   "slots": [
+    "neutral daylight",
+    "frame right",
+    "her hair",
+    "the near corner"
+   ],
+   "topics": [
+    "exterior-sun",
+    "key-direction",
+    "separation"
+   ],
+   "evidence": "Gate1h ST_1 verdict: strong sun backlight rim, soft street bokeh and cinematic subject separation."
+  },
+  {
+   "text": "Softer neutral daylight from that direction shapes her cheek with a broad, gradual edge.",
+   "status": "fail",
+   "purpose": "shape the frontal cheek from rear sunlight",
+   "when": "the named direction is above and behind frame right",
+   "slots": [
+    "neutral daylight",
+    "her cheek"
+   ],
+   "topics": [
+    "source-logic",
+    "face-modelling",
+    "exterior-sun"
+   ],
+   "evidence": "Gate1h ST_1 face remained in even shade with only -0.25 EV side difference; rear light produced the rim, not the requested facial modelling."
+  },
+  {
+   "text": "The single lamp with an opaque shade that opens downward hangs just above her head, fully visible at the top centre of the frame, and looks about the size of her head;",
+   "status": "fail",
+   "purpose": "show a complete head-sized overhead lamp",
+   "when": "shown-lamp kitchen shot",
+   "slots": [
+    "The single lamp",
+    "her head",
+    "the top centre of the frame"
+   ],
+   "topics": [
+    "practical-in-frame",
+    "lamp-size-position",
+    "framing-headroom"
+   ],
+   "evidence": "Gate1f E_v1/E_v2 both cut the lamp at the top edge and placed it directly over her head."
+  },
+  {
+   "text": "Top edge of the frame above the whole lamp, with clear space around it, bottom edge at the waist.",
+   "status": "fail",
+   "purpose": "reserve headroom around the whole lamp",
+   "when": "shown-lamp kitchen shot",
+   "slots": [
+    "the whole lamp",
+    "the waist"
+   ],
+   "topics": [
+    "framing-headroom",
+    "practical-in-frame"
+   ],
+   "evidence": "Gate1g EV_1/EV_2 still cut the lamp at the top edge despite this instruction."
+  },
+  {
+   "text": "Top edge of the frame well above the head, with room for the whole hanging light and clear space above it, bottom edge at the waist.",
+   "status": "fail",
+   "purpose": "reserve space above a hanging lamp",
+   "when": "shown-lamp kitchen shot",
+   "slots": [
+    "the head",
+    "the whole hanging light",
+    "the waist"
+   ],
+   "topics": [
+    "framing-headroom",
+    "practical-in-frame"
+   ],
+   "evidence": "Gate1h EV_1 again cropped the lamp's top edge."
+  },
+  {
+   "text": "it is seen whole, its top rim included, with clear space above it, and spans a small part of the frame;",
+   "status": "fail",
+   "purpose": "keep the lamp complete and small",
+   "when": "shown-lamp kitchen shot",
+   "slots": [
+    "its top rim"
+   ],
+   "topics": [
+    "practical-in-frame",
+    "lamp-size-position",
+    "framing-headroom"
+   ],
+   "evidence": "Gate1h EV_1 lamp was moderate-sized but its top was still cut by the frame edge."
+  },
+  {
+   "text": "The single lamp with an opaque shade that opens downward hangs between the camera and the woman, above her eye line, in the upper left of the frame;",
+   "status": "weak",
+   "purpose": "place the lamp off-axis in the upper-left",
+   "when": "shown-lamp kitchen shot",
+   "slots": [
+    "The single lamp",
+    "the camera",
+    "the woman",
+    "her eye line",
+    "the upper left of the frame"
+   ],
+   "topics": [
+    "lamp-size-position",
+    "optics-perspective",
+    "practical-in-frame"
+   ],
+   "evidence": "Gate1h EV_1 reached upper-left at moderate size, but Gate1g says “between camera and woman” repeatedly made the lamp foreground-large and top-cropped."
+  },
+  {
+   "text": "its contained warm white pool of light falls on her screen-left brow and cheek, ending just behind her.",
+   "status": "weak",
+   "purpose": "connect the shown lamp to the left cheek",
+   "when": "shown-lamp kitchen shot",
+   "slots": [
+    "warm white",
+    "her screen-left brow and cheek",
+    "her"
+   ],
+   "topics": [
+    "source-logic",
+    "key-direction",
+    "face-modelling"
+   ],
+   "evidence": "Gate1f visible clips were wrong/weak in side sign; Gate1g was wrong/neutral; Gate1h EV_1 finally achieved +2.24 EV on screen-left."
+  },
+  {
+   "text": "Her bright face stands apart from the dim kitchen and his dim, blurred shoulder.",
+   "status": "ok",
+   "purpose": "separate face from both depth layers",
+   "when": "low night over-the-shoulder shot",
+   "slots": [
+    "Her bright face",
+    "the dim kitchen",
+    "his dim, blurred shoulder"
+   ],
+   "topics": [
+    "separation",
+    "composition-depth",
+    "night-interior"
+   ],
+   "evidence": "Gate1h EV_1 measured +3.38 EV face over background and was judged to have a good dark background."
+  },
+  {
+   "text": "Soft-edged neutral daylight keeps her face brighter than the background, highlights linen folds and shades the rising cup underneath.",
+   "status": "fail",
+   "purpose": "keep the daylight face above background",
+   "when": "late-morning café",
+   "slots": [
+    "neutral daylight",
+    "her face",
+    "the background",
+    "linen folds",
+    "the rising cup"
+   ],
+   "topics": [
+    "separation",
+    "daylight",
+    "face-modelling"
+   ],
+   "evidence": "Gate1h AD_1 measured only +0.07 EV face over background; bright wall and shelf patches competed with the face."
+  },
+  {
+   "text": "Soft neutral daylight, wide-edged, lifts her face above the background and highlights shirt folds.",
+   "status": "fail",
+   "purpose": "lift the face above the café",
+   "when": "night café picture relit to morning",
+   "slots": [
+    "neutral daylight",
+    "her face",
+    "the background",
+    "shirt folds"
+   ],
+   "topics": [
+    "separation",
+    "daylight",
+    "place-from-picture"
+   ],
+   "evidence": "Gate1h AN_1 measured -0.62 EV: the background was brighter than the face despite successful morning relighting."
+  },
+  {
+   "text": "Wood brown, warm cream, moderate midtone contrast, soft tonal extremes, naturally warm skin.",
+   "status": "weak",
+   "purpose": "give the café a soft warm finish",
+   "when": "mid-level evening café",
+   "slots": [
+    "Wood brown",
+    "warm cream",
+    "naturally warm skin"
+   ],
+   "topics": [
+    "colour-grade",
+    "contrast-blacks",
+    "skin-texture"
+   ],
+   "evidence": "Gate1h A_1 was flat with +0.36 EV separation; A_2 improved to +0.72 EV, so the same finish produced mixed hierarchy."
+  },
+  {
+   "text": "Deep blacks anchor the frame; only the shadow-side eye and hair edge keep faint detail, the frame edges fall toward black, and the brightest illuminated areas roll off softly.",
+   "status": "ok",
+   "purpose": "finish a low-key night interior",
+   "when": "low night plan without a place picture",
+   "slots": [
+    "the shadow-side eye",
+    "hair edge"
+   ],
+   "topics": [
+    "contrast-blacks",
+    "background-darkness",
+    "night-interior"
+   ],
+   "evidence": "Gate1h EV_1 had a good dark background and +3.38 EV separation; its measured black floor was about 1/255."
+  },
+  {
+   "text": "Against neutral white and black, her skin keeps its natural colour, with gentle midtone contrast tapering smoothly into shadows and highlights.",
+   "status": "fail",
+   "purpose": "finish a wall portrait without flattening it",
+   "when": "bright practical-lit wall",
+   "slots": [
+    "neutral white",
+    "black",
+    "her skin"
+   ],
+   "topics": [
+    "colour-grade",
+    "contrast-blacks",
+    "skin-texture"
+   ],
+   "evidence": "Gate1h BR_1 was explicitly flat and dim, measuring only -0.19 EV between face halves."
+  },
+  {
+   "text": "Only the deepest recess reaches true black; bright sunlight tapers to neutral white without losing her lit cheek’s natural colour.",
+   "status": "fail",
+   "purpose": "protect sunlight highlights from clipping",
+   "when": "sunny exterior",
+   "slots": [
+    "bright sunlight",
+    "neutral white",
+    "her lit cheek"
+   ],
+   "topics": [
+    "contrast-blacks",
+    "colour-grade",
+    "exterior-sun",
+    "skin-texture"
+   ],
+   "evidence": "Gate1h ST_1 review measured about 1.33% clipped pixels, visibly concentrated in the hair rim and background whites."
+  },
+  {
+   "text": "Behind her, the white wall fills the background with soft, blurry white shapes; details are unreadable.",
+   "status": "ok",
+   "purpose": "keep a white wall soft and continuous",
+   "when": "floor-lamp wall portrait",
+   "slots": [
+    "the white wall",
+    "white"
+   ],
+   "topics": [
+    "place-layout",
+    "optics-dof",
+    "background-darkness"
+   ],
+   "evidence": "Gate1h BR_1 kept the wall as a continuous softly defocused plane with the authored practical lighting."
+  },
+  {
+   "text": "Only the single floor lamp, behind her, far behind the focus, may glow in the frame; no other light source is visible in the frame.",
+   "status": "ok",
+   "purpose": "show one soft rear floor lamp",
+   "when": "floor-lamp wall portrait",
+   "slots": [
+    "the single floor lamp",
+    "her"
+   ],
+   "topics": [
+    "practical-in-frame",
+    "negative-control",
+    "source-logic"
+   ],
+   "evidence": "Gate1h BR_1 showed the intended floor lamp and lit wall with no reported extra fixture or clipping problem."
+  }
+ ]
+}

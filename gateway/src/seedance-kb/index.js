@@ -100,7 +100,7 @@ export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3,
   const wording = (t) => String(t).replace(/\s*\([^()]{3,}\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
   const notesOf = (t) => (String(t).match(/\(([^()]{3,})\)/g) || []).map((x) => x.slice(1, -1)).join('; ');
   const view = (r) => ({ id: r.id, status: r.status, topics: r.topics.filter((t) => !want.length || want.includes(t)).slice(0, 4), text: ['tested-ok', 'tested-weak', 'tested-fail'].includes(r.status) ? wording(r.text).slice(0, 450) : snippet(r.text), ...(['tested-ok', 'tested-weak', 'tested-fail'].includes(r.status) && notesOf(r.text) ? { context: notesOf(r.text) } : {}),
-    ...(r.conditions ? { when: r.conditions } : {}), ...(r.evidence ? { evidence: r.evidence.map((e) => ({ gate: e.gate, cells: e.cells || e.cell, measurements: e.measurements, verdict: e.verdict })) } : {}), source: `${r.source.file} (${r.source.locator})` });
+    ...(r.conditions ? { when: r.conditions } : {}), ...(r.source?.locator === 'gate' && r.notes ? { use: r.notes } : {}), ...(r.evidence ? { evidence: r.evidence.map((e) => ({ gate: e.gate, cells: e.cells || e.cell, measurements: e.measurements, verdict: e.verdict })) } : {}), source: `${r.source.file} (${r.source.locator})` });
   // Our tests and the others' guidance are picked apart, so neither crowds the other out.
   const positive = [...pick(lane((s) => s === 'tested-ok'), positivePerTopic + 3), ...pick(lane((s) => ['official', 'community', 'atlas-idea'].includes(s)), positivePerTopic)].map(view);
   const caution = pick(lane((s) => s === 'tested-weak'), cautionPerTopic).map(view);

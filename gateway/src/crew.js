@@ -366,11 +366,11 @@ export function finishMapKb(map, merged, director, analysis, { exposure = null, 
   // The light sources of this shot as facts: state, colour, where they are, whether the frame shows them.
   const F = map.debug?.F || 0;
   const states = new Map((map.debug?.items || []).map((x) => [x.id, { state: x.state, region: x.region || null, behind: Boolean(x.z?.[0] > F) }]));
-  v.sources = analysis.scene.emitters.map((m) => {
+  v.sources = analysis.scene.emitters.map((m, i) => {
     const e = m.entityId ? analysis.scene.entities.find((x) => x.id === m.entityId) : null;
     const st = m.entityId ? states.get(m.entityId) : null;
     const placed = m.placed ? { by: 'director', visibility: m.placed.mode, region: m.placed.region || null, heightVsHead: m.placed.heightVsHead || null, frameShare: m.placed.frameShare || null } : null;
-    return { name: e?.name || m.kind, kind: m.kind, state: m.state, colour: m.colour || null, ...(m.anchor ? { where: m.anchor } : {}),
+    return { id: `S${i + 1}`, name: e?.name || m.kind, kind: m.kind, state: m.state, colour: m.colour || null, ...(m.anchor ? { where: m.anchor } : {}),
       inThisFrame: !m.entityId ? 'light only, never drawn' : st ? (st.state === 'visible' ? `visible${st.region ? ` at ${st.region}` : ''}${st.behind ? ', behind the focus' : ''}` : 'out of frame (estimate)') : 'unknown',
       from: m.source === 'user-text' ? 'author' : m.source === 'reference-observation' ? 'place picture' : m.placementId ? 'director' : 'inferred', ...(placed ? { placed } : {}) };
   });
@@ -397,23 +397,41 @@ export function finishMapKb(map, merged, director, analysis, { exposure = null, 
   map.check.sceneNames = analysis.scene.entities.map((e) => e.name.toLowerCase());
   map.check.lightPlan = [];
   // Only what backs a light claim: the author's words and the sources on (or uncertain) in this shot (Codex x239).
-  map.check.sourceVocab = [analysis.facts.map((f) => `${f.original} ${f.normalized}`).join(' '), ...analysis.scene.emitters.filter((m) => m.state !== 'off').map((m) => { const e = m.entityId ? analysis.scene.entities.find((x) => x.id === m.entityId) : null; return `${e?.name || ''} ${m.kind || ''} ${m.family || ''}`; }), ...(v.sources || []).filter((x) => x.state !== 'off').map((x) => `${x.name} ${x.kind}`)].join(' ');
+  const OFF_WORDS = /\b(?:off|unlit|switched off|turned off|dark|not lit|no light)\b/i;
+  map.check.sourceVocab = [analysis.facts.filter((f) => f.polarity !== 'negative' && !OFF_WORDS.test(`${f.original} ${f.normalized}`)).map((f) => `${f.original} ${f.normalized}`).join(' '), ...analysis.scene.emitters.filter((m) => m.state !== 'off').map((m) => { const e = m.entityId ? analysis.scene.entities.find((x) => x.id === m.entityId) : null; return `${e?.name || ''} ${m.kind || ''} ${m.family || ''}`; }), ...(v.sources || []).filter((x) => x.state !== 'off').map((x) => `${x.name} ${x.kind}`)].join(' ');
+  map.check.sourceList = (v.sources || []).map((x) => ({ id: x.id, state: x.state, text: `${x.name} ${x.kind}`.toLowerCase() }));
   map.crew = { archetypes: director.archetypes, school: director.lightingSchool, surfaces: merged.surfaces, atmosphere: merged.atmosphere, colour: merged.colour, dropped: merged.dropped, advisories };
   return map;
 }
 
 // Only objective problems stop a prompt (Codex x237 §5): the author's facts and words, picture tags, equipment words,
 // internal ids, the length limit and the author's negatives. Everything else the old checks found is an advisory.
-const OBJECTIVE = /^invented light source|^equipment word|^tag @.* missing|over the 500 limit|the author's words are not kept|the author's [a-z]+ is not kept|^the author said|^internal id|^no JSON answer/;
-export function objectiveCheck(prompt, map, { tags = [], userText = '' } = {}) {
+const OBJECTIVE = /^invented light source|^light from a source that is off|^unknown source id|^equipment word|^tag @.* missing|over the 500 limit|the author's words are not kept|the author's [a-z]+ is not kept|^the author said|^internal id|^no JSON answer/;
+export function objectiveCheck(prompt, map, { tags = [], userText = '', sentenceMap = null } = {}) {
   const okWords = new Set(map.check.allowedWords || []);
   const all = [...validateWritten(prompt, map, { tags }).filter((p) => { const m = /^equipment word "(.+)"$/.exec(p); return !m || !okWords.has(m[1].toLowerCase()); }), ...(() => { const r = validateCrew(prompt, map, { userText }); return [...r.hard, ...r.soft]; })()];
-  // No light source the scene does not have (Codex x238, x239): a light claim of a kind of source must be backed by the
-  // author's words or a source that is on in this shot; a sentence that says a source is off or absent is not a claim.
+  // No light source the scene does not have (Codex x238-x240): every light claim of a kind of source must be backed by
+  // the author's positive words or a source that is on in this shot; a sentence's cited sources (map[].sources) must
+  // exist and not be off. Absence is read only next to the matched phrase ("no candles", "the lamps are off").
   const vocab = String(map.check.sourceVocab || '').toLowerCase();
-  if (vocab) for (const sn of String(prompt).split(/(?<=[.!?;])\s+|\n+/)) {
-    if (/\b(?:off|unlit|not|no|never|without|nor)\b/i.test(sn)) continue;
-    for (const [claim, allow] of SOURCE_CLASSES) { const m = claim.exec(sn); if (m && !allow.test(vocab)) all.push(`invented light source "${m[0]}": no such source is on in this shot (author words, pictures, scene) — use only the scene's sources`); }
+  const list = map.check.sourceList || [];
+  const norm = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const entries = (sentenceMap || []).map((m) => ({ key: norm(m.sentence), sources: Array.isArray(m.sources) ? m.sources : [] }));
+  if (vocab) for (const sn of String(prompt).replace(/^[A-Z][a-z]+:\s*/gm, '').split(/(?<=[.!?;])\s+|\n+/)) {
+    const entry = entries.find((m) => m.key && (norm(sn).includes(m.key) || m.key.includes(norm(sn))));
+    const cited = (entry?.sources || []).map((id) => list.find((x) => x.id === String(id)));
+    for (const id of entry?.sources || []) if (!list.some((x) => x.id === String(id))) all.push(`unknown source id "${String(id).slice(0, 12)}" in the map: cite only FACTS sources ids`);
+    for (const [claim, allow] of SOURCE_CLASSES) {
+      const re = new RegExp(claim.source, 'gi');
+      for (const m of sn.matchAll(re)) {
+        const before = sn.slice(Math.max(0, m.index - 40), m.index); const after = sn.slice(m.index + m[0].length, m.index + m[0].length + 40);
+        if (/\b(?:no|not|never|without|nor|any)\s+(?:[\w-]+\s+){0,2}$/i.test(before) || /^\W*(?:[\w-]+\s+){0,3}(?:is|are|stays?|remains?)\s+(?:off|unlit|dark|out)\b/i.test(after) || /^\s*(?:is|are)\s+not\b/i.test(after)) continue;
+        const offCited = cited.find((x) => x && x.state === 'off' && allow.test(x.text));
+        if (offCited) all.push(`light from a source that is off: "${m[0]}" cites ${offCited.id}, which is off in this shot`);
+        else if (!allow.test(vocab) && !cited.some((x) => x && x.state !== 'off' && allow.test(x.text))) all.push(`invented light source "${m[0]}": no such source is on in this shot (author words, pictures, scene) — use only the scene's sources`);
+        else if (!entry || !cited.length) all.push(`the sentence with "${m[0]}" cites no source in the map (map[].sources)`);
+      }
+    }
   }
   return { hard: [...new Set(all.filter((p) => OBJECTIVE.test(p)))], soft: [...new Set(all.filter((p) => !OBJECTIVE.test(p)))] };
 }

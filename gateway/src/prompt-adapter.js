@@ -774,7 +774,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const kbIds = new Set([...knowledge.positive, ...knowledge.caution, ...knowledge.avoid].map((r) => r.id));
       const check = (out) => {
         if (!out?.prompt) return { hard: ['no JSON answer'], soft: [] };
-        const r = objectiveCheck(out.prompt, map, { tags, userText: typed });
+        const r = objectiveCheck(out.prompt, map, { tags, userText: typed, sentenceMap: out.kbMap || [] });
         const leak = internalLeak(out.prompt, portrait);
         if (leak) r.hard.push(`internal id "${leak}" in the prompt`);
         if (/\bsd25:/.test(out.prompt)) r.hard.push('internal id "sd25:" in the prompt');
@@ -782,7 +782,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         if (unknown.length) r.soft.push(`cites records it was not given: ${unknown.slice(0, 3).join(', ')}`);
         return r;
       };
-      const parse = (text) => { const o = parseWriter(text); if (!o) return null; try { const j = strictJson(text); o.kbMap = Array.isArray(j.map) ? j.map.slice(0, 60).map((m) => ({ sentence: clean(m?.sentence, 600), kb: Array.isArray(m?.kb) ? m.kb.map((x) => clean(x, 60)).slice(0, 8) : [], from: Array.isArray(m?.from) ? m.from.map((x) => clean(x, 20)).slice(0, 6) : [] })) : []; o.kbGaps = Array.isArray(j.kbGaps) ? j.kbGaps.map((x) => clean(x, 200)).slice(0, 8) : []; } catch { /* parsed above */ } return o; };
+      const parse = (text) => { const o = parseWriter(text); if (!o) return null; try { const j = strictJson(text); o.kbMap = Array.isArray(j.map) ? j.map.slice(0, 60).map((m) => ({ sentence: clean(m?.sentence, 600), kb: Array.isArray(m?.kb) ? m.kb.map((x) => clean(x, 60)).slice(0, 8) : [], from: Array.isArray(m?.from) ? m.from.map((x) => clean(x, 20)).slice(0, 6) : [], sources: Array.isArray(m?.sources) ? m.sources.map((x) => clean(x, 12)).slice(0, 6) : [] })) : []; o.kbGaps = Array.isArray(j.kbGaps) ? j.kbGaps.map((x) => clean(x, 200)).slice(0, 8) : []; } catch { /* parsed above */ } return o; };
       const write = (notes = '') => call('E', specialistPrompt({ modelName, notes }), packet, 'adapt-prompt', [], 5000);
       let rw = await write();
       let outW = parse(rw.text);

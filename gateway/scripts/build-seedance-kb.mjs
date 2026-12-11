@@ -60,7 +60,7 @@ function segments(text) {
 
 // 1. Official and provider guides (never 01b, 05*, 06 notes).
 const SRC = path.join(ROOT, 'seedance-2.5', 'sources');
-const STATUS = { '01-': 'official', '01a-': 'official', '02a-': 'official', '02b-': 'official', '02c-': 'official', '04-': 'official', '07-': 'official', '01c-': 'community', '03a-': 'community', '03b-': 'community', '03c-': 'community', '08-': 'community', '09-': 'community', '10-': 'community' };
+const STATUS = { '01-': 'official', '01a-': 'official', '02a-': 'official', '02b-': 'official', '02c-': 'official', '04-': 'official', '07-': 'official', '11-': 'official', '12-': 'official', '19-': 'official', '22-': 'community', '01c-': 'community', '03a-': 'community', '03b-': 'community', '03c-': 'community', '08-': 'community', '09-': 'community', '10-': 'community' };
 for (const f of fs.existsSync(SRC) ? fs.readdirSync(SRC).sort() : []) {
   const pre = Object.keys(STATUS).find((p) => f.startsWith(p));
   if (!pre || EXCLUDED.test(`sources/${f}`)) continue;

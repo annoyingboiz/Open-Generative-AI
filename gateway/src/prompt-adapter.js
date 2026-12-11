@@ -761,7 +761,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const faceShot = analysis.scene.entities.find((e) => e.id === analysis.shot.camera?.lookAtEntityId)?.kind === 'person';
       const topics = [...new Set([...topicsOf(kbQuery), ...(faceShot ? ['face-modelling', 'skin-texture'] : []), 'key-direction', 'separation', 'contrast-blacks', 'optics-dof', 'reference-roles', 'time-of-day', ...(hasPlacePic ? ['place-from-picture', 'place-copy-risk', 'place-layout'] : []), ...(shownLamp ? ['practical-in-frame', 'lamp-size-position'] : [])])];
       const knowledge = searchSeedanceKb({ text: kbQuery, topics });
-      addPass(trace, 'K:knowledge', { output: { topics, positive: knowledge.positive.map((r) => r.id), caution: knowledge.caution.map((r) => r.id), avoid: knowledge.avoid.map((r) => r.id) } });
+      addPass(trace, 'K:knowledge', { output: { topics, positive: knowledge.positive.map((r) => r.id), caution: knowledge.caution.map((r) => r.id), avoid: knowledge.avoid.map((r) => r.id), texts: Object.fromEntries([...knowledge.positive, ...knowledge.caution, ...knowledge.avoid].map((r) => [r.id, r.text])) } });
       const { director: dirView, lightingIntent, advisories: adv0, colour, atmosphere, exposure, lightingResults, surfaces, ...facts } = v;
       const advisories = [...new Set(adv0 || [])];
       const packet = [

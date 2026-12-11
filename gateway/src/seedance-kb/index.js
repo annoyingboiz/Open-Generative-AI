@@ -16,7 +16,17 @@ const WEIGHT = { 'tested-ok': 3, official: 1.6, community: 1, 'atlas-idea': 0.8,
 export function loadKb(file = path.join(HERE, 'kb.json')) {
   if (KB && !file) return KB;
   KB = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const docs = KB.records.filter((r) => r.kind !== 'test-run').map((r) => {
+  // Others' long prompts are indexed by their craft sentences (dry-run audit 11.12): a whole story prompt matched a light
+  // query by its dialogue ("pinches her cheeks") and showed none of its craft.
+  const CRAFT = /\b(?:light\w*|lit|lamp\w*|shadow\w*|sun\w*|daylight|backlight\w*|rim|silhouette\w*|glow\w*|contrast|expos\w*|highlight\w*|key|fill|bounce\w*|bokeh|focus\w*|depth of field|lens|aperture|shot|close-up|framing|frame\w*|camera|angle|eye level|composition|colou?r\w*|grade|tone\w*|haze|fog|mist|atmosphere|warm|cool|cinematic|film)\b/i;
+  const units = KB.records.filter((r) => r.kind !== 'test-run').flatMap((r) => {
+    if (['tested-ok', 'tested-weak', 'tested-fail'].includes(r.status) || r.text.length <= 320) return [r];
+    const sn = r.text.split(/(?<=[.!?。])\s*/).filter((x) => x.trim().length > 20);
+    const out = [];
+    for (let i = 0; i < sn.length; i += 1) { const t = sn[i] + (sn[i + 1] && sn[i].length + sn[i + 1].length < 300 ? ` ${sn[i + 1]}` : ''); if (!CRAFT.test(t)) continue; const topics = topicsOf(t).filter((k) => r.topics.includes(k) || TOPICS.includes(k)); if (!topics.length) continue; out.push({ ...r, id: `${r.id}#${i + 1}`, text: t, topics }); }
+    return out;
+  });
+  const docs = units.map((r) => {
     const tf = new Map();
     for (const w of tokens(`${r.text} ${(r.conditions || []).join(' ')} ${r.notes || ''} ${r.topics.join(' ')}`)) tf.set(w, (tf.get(w) || 0) + 1);
     let len = 0; for (const v of tf.values()) len += v;
@@ -53,13 +63,15 @@ export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3,
     .filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
   // Only records near the best of their lane: a long query shares common words (face, light, shoulder) with many
   // unrelated official prompts (dry-run audit 11.12).
-  const lane = (st) => { const l = scored.filter((x) => st(x.d.r.status)); const top = l[0]?.s || 0; return l.filter((x) => x.s >= 0.3 * top); };
+  const lane = (st) => { const l = scored.filter((x) => st(x.d.r.status)); const top = l[0]?.s || 0; return l.filter((x) => x.s >= 0.45 * top); };
   const pick = (list, per) => {
     const out = []; const used = new Map();
+    const parents = new Set();
     for (const x of list) {
+      const parent = x.d.r.id.split('#')[0]; if (parents.has(parent)) continue;
       const t = x.d.r.topics.find((k) => want.includes(k)) || x.d.r.topics[0];
       if ((used.get(t) || 0) >= per) continue;
-      used.set(t, (used.get(t) || 0) + 1); out.push(x.d.r);
+      used.set(t, (used.get(t) || 0) + 1); out.push(x.d.r); parents.add(parent);
       if (out.length >= per * Math.max(1, want.length)) break;
     }
     return out;

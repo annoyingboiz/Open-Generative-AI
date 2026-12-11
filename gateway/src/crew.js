@@ -218,7 +218,7 @@ export function productionBrief(analysis, director, { surveys = [], look = {}, a
     authorLocks: locks,
     continuity: { timeOfDay: analysis.scene.environment.timeOfDay, weather: analysis.scene.environment.weather, era: analysis.scene.environment.era || look.era || null, insideOutside: analysis.scene.environment.insideOutside, placeType: analysis.scene.environment.placeType },
     sourceGraph: analysis.scene.emitters.map((m) => ({ id: m.id, kind: m.kind, entity: m.entityId ? analysis.scene.entities.find((e) => e.id === m.entityId)?.name : null, sceneCoord: m.sceneCoord, coordMode: m.coordMode, state: m.state, colour: m.colour, ...(m.colourBy ? { colourBy: m.colourBy } : {}), size: m.size, authorLocked: m.source === 'user-text' , ...sourceExtra(m, portrait, sourceShots, subjectAt)})),
-    entities: analysis.scene.entities.map((e) => { const s = analysis.shot.entities.find((x) => x.entityId === e.id); return { id: e.id, name: e.name, kind: e.kind, layer: s?.depthLayer || null, region: s?.screenRegion || null, inFrame: visibleIds.has(e.id), finish: e.finish || null, value: e.value || null, surfaceIds: e.surfaceIds }; }),
+    entities: analysis.scene.entities.map((e) => { const s = analysis.shot.entities.find((x) => x.entityId === e.id); return { id: e.id, name: e.name, kind: e.kind, layer: s?.depthLayer || null, region: s?.screenRegion || null, inFrame: visibleIds.has(e.id), ...(s?.faceOrientation ? { faceOrientation: s.faceOrientation } : {}), finish: e.finish || null, value: e.value || null, surfaceIds: e.surfaceIds }; }),
     camera: analysis.shot.camera, focus: analysis.shot.focus, ...(aspect ? { frameFormat: aspect } : {}),
     valueRelation: director.brief.valueRelation,
     palette: { physical: palette, protected: director.brief.palette.protected },
@@ -760,12 +760,15 @@ export function checkModelling(raw, { plan, director, analysis }) {
   if (!(key.targetResults || []).some((t) => t.entityId === framed.id && /face|cheek|brow/i.test(`${t.surfaceId || ''} ${t.effect || ''}`))) throw E(`key ${key.id} gives no result on her face`);
   if (key.kind === 'bounce' && !(key.pathSurfaceIds || []).length) throw E(`key ${key.id} is a bounce with no surface it bounces off`);
   // Where the key comes from (x232): its own source, or the source a created light repeats; else its scene direction.
-  const em = analysis.scene.emitters.find((m) => m.id === (key.kind === 'creative-unseen' ? key.motivationEmitterId || key.emitterId : key.emitterId));
+  // Its own source for a direct key; for a created light the source it repeats, else its own scene direction — never an
+  // invented direction where a real source has no place (Codex x233).
+  const srcId = key.kind === 'direct' ? key.emitterId : key.kind === 'creative-unseen' ? key.motivationEmitterId || null : null;
+  const em = srcId ? analysis.scene.emitters.find((m) => m.id === srcId) : null;
   const cam = analysis.shot?.camera?.coord;
   const subjectAt = framed?.sceneCoord || null;
-  const from = em?.sceneCoord ? { coord: em.sceneCoord, mode: em.coordMode } : key.sceneDirection ? { coord: key.sceneDirection, mode: 'position' } : null;
-  if (['direct', 'creative-unseen'].includes(key.kind) && cam?.bearing) {
-    const rel = from ? frameDirection(from.coord, cam, { subject: subjectAt, mode: from.mode }).rel : null;
+  const from = srcId ? (em?.sceneCoord?.bearing ? { coord: em.sceneCoord, mode: em.coordMode } : null) : key.sceneDirection?.bearing ? { coord: key.sceneDirection, mode: 'position' } : null;
+  if (['direct', 'creative-unseen'].includes(key.kind)) {
+    const rel = from && cam?.bearing ? frameDirection(from.coord, cam, { subject: subjectAt, mode: from.mode }).rel : null;
     if (rel == null) throw E(`key ${key.id}: where its light comes from is unknown — key from a source with a place, or give its sceneDirection`);
     if (Math.abs(rel) < 67.5) throw E(`keys her face from ${em?.id || key.id}, which is behind her — from behind it lights only an edge; key from a source in front of or beside her`);
     const side = rel == null || Math.abs(rel) < 22.5 || Math.abs(rel) > 157.5 ? null : rel > 0 ? 'right' : 'left';
@@ -780,7 +783,7 @@ export function checkModelling(raw, { plan, director, analysis }) {
 const SMALL_THING = /\b(?:cups?|mugs?|glass(?:es)?|plants?|flowers?|books?|bottles?|plates?|vases?|candles?|signs?|menus?|jars?|frames?|pictures?|posters?|ornaments?|boxes|box|bags?|chairs?|stools?)\b/i;
 export function placeSignature(sig, analysis, map, v) {
   const anchors = sig?.anchors || [];
-  if (anchors.length < 2) return null;
+  if (anchors.length < 2 || anchors.length > 3) return null;
   const placeTags = new Set((analysis.scene.references || []).filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => String(r.tag || '').toLowerCase()));
   if (!placeTags.size) return null;
   const items = new Map((map.debug?.items || []).map((x) => [x.id, x]));
@@ -795,7 +798,7 @@ export function placeSignature(sig, analysis, map, v) {
     const pic = [e.refTag, ...(e.referenceTags || [])].some((t) => t && placeTags.has(String(t).toLowerCase()));
     if (!pic || !it || it.state !== 'visible' || !(it.z?.[0] > F)) return null;
     const rg = String(it.region || '');
-    const side = /left/.test(rg) ? 'left' : /right/.test(rg) ? 'right' : rg ? 'centre' : null;
+    const side = /^(?:upper-|lower-)?left$/.test(rg) ? 'left' : /^(?:upper-|lower-)?right$/.test(rg) ? 'right' : /^(?:upper-|lower-)?centre$/.test(rg) ? 'centre' : null;
     if (!side || side !== a.screenRegion) return null;
     const nm = String(e.name || '').toLowerCase().replace(/^(?:the|a|an) /, '').trim();
     if (!nm || SMALL_THING.test(nm) || new RegExp(`\\b(?:${HIDDEN_FIXTURE_WORDS.join('|')})\\b`, 'i').test(nm)) return null;

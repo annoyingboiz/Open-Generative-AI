@@ -614,25 +614,23 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       ({ merged, plan, map } = await runD());
       departments.D = { state: 'ok' };
       const lost = lostSources(c1, map);
-      if (!lost.length && lostKey(c1, map)) {
+      // Lost sources and a dropped key are corrected together, once (Codex x233).
+      if (lost.length || lostKey(c1, map)) {
         const r0 = Date.now();
         const why = (map.warnings || []).map((w) => w.note).slice(0, 4).join(' ');
-        c1 = (await c1Once(`\n\nYOUR PREVIOUS PLAN'S KEY ${c1.modellingResult.keyContributionId} WAS DROPPED WHEN THE SHOT WAS PLACED. Why: ${why || 'its target or path is not in this shot'}. Give a key whose source, target and path are things of this shot, and a modellingResult that names it.`)).value;
-        timings.C1retry = { start: r0 - t0, end: Date.now() - t0 };
-        ({ merged, plan, map } = await runD());
-        addPass(trace, 'C1:output', { status: lostKey(c1, map) ? 'invalid (the key was dropped again)' : 'ok (accepted after the dropped-key correction)', output: c1 });
-        if (lostKey(c1, map)) { departments.C1 = { state: 'invalid', reason: 'the modelling key was dropped when the shot was placed' }; fail('the light plan\'s key was dropped when the shot was placed'); }
-      }
-      if (lost.length) {
-        const r0 = Date.now();
-        const why = (map.warnings || []).map((w) => w.note).slice(0, 4).join(' ');
-        const again = await c1Once(`\n\nYOUR PREVIOUS PLAN LOST ALL LIGHT (ITS OWN, OR AN ADDED LIGHT IT MOTIVATES) OF: ${lost.map((p) => `${p.id} (${p.kind})`).join(', ')}. Why: ${why || 'its targets or paths are not in this shot'}. Give each of them a contribution whose targets and path are things of this shot (an uncertain source that is not the sky only motivates an added light), or a specific noReachReason.`).catch((error) => { departments.C1 = { state: stateOf(error), reason: clean(error.message, 160) }; fail(`the light department: ${error.message}`); });
+        const keyId = lostKey(c1, map) ? c1.modellingResult.keyContributionId : null;
+        const keyWhy = keyId ? (map.warnings || []).filter((w) => String(w.id || '').includes(keyId)).map((w) => w.note).join(' ') : '';
+        const msgLost = lost.length ? `\n\nYOUR PREVIOUS PLAN LOST ALL LIGHT (ITS OWN, OR AN ADDED LIGHT IT MOTIVATES) OF: ${lost.map((p) => `${p.id} (${p.kind})`).join(', ')}. Why: ${why || 'its targets or paths are not in this shot'}. Give each of them a contribution whose targets and path are things of this shot (an uncertain source that is not the sky only motivates an added light), or a specific noReachReason.` : '';
+        const msgKey = keyId ? `\n\nYOUR PREVIOUS PLAN'S KEY ${keyId} WAS DROPPED WHEN THE SHOT WAS PLACED. Why: ${keyWhy || why || 'its target or path is not in this shot'}. Give a key whose source, target and path are things of this shot, and a modellingResult that names it.` : '';
+        const again = await c1Once(`${msgLost}${msgKey}`).catch((error) => { departments.C1 = { state: stateOf(error), reason: clean(error.message, 160) }; fail(`the light department: ${error.message}`); });
         c1 = again.value;
         timings.C1retry = { start: r0 - t0, end: Date.now() - t0 };
         ({ merged, plan, map } = await runD());
         // The trace keeps the corrected plan with its verdict (Codex x158, x160).
-        addPass(trace, 'C1:output', { status: lostSources(c1, map).length ? 'invalid (the correction still lost a source)' : 'ok (accepted after the lost-source correction; supersedes the first C1 output)', output: c1 });
-        if (lostSources(c1, map).length) { departments.C1 = { state: 'invalid', reason: 'a source lost all its results when the shot was placed' }; fail(`the light plan lost every result of ${lostSources(c1, map).map((p) => p.kind).join(', ')} when the shot was placed`); }
+        const stillLost = lostSources(c1, map); const stillKey = lostKey(c1, map);
+        addPass(trace, 'C1:output', { status: stillLost.length ? 'invalid (the correction still lost a source)' : stillKey ? 'invalid (the key was dropped again)' : 'ok (accepted after the correction; supersedes the first C1 output)', output: c1 });
+        if (stillLost.length) { departments.C1 = { state: 'invalid', reason: 'a source lost all its results when the shot was placed' }; fail(`the light plan lost every result of ${stillLost.map((p) => p.kind).join(', ')} when the shot was placed`); }
+        if (stillKey) { departments.C1 = { state: 'invalid', reason: 'the modelling key was dropped when the shot was placed' }; fail('the light plan\'s key was dropped when the shot was placed'); }
       }
     } catch (error) {
       if (error instanceof AdaptError) throw error;

@@ -71,7 +71,6 @@ export function needsPlacement(portrait) {
 // only its light is said — Denis 10.12). The author's words about seeing it win.
 export function normalizePlacements(raw, portrait, { typed = '' } = {}) {
   const need = needsPlacement(portrait);
-  if (!need.length) return [];
   const list = Array.isArray(raw) ? raw : [];
   const out = [];
   const problems = [];
@@ -79,6 +78,8 @@ export function normalizePlacements(raw, portrait, { typed = '' } = {}) {
   const needIds = new Set(need.map((x) => x.id));
   const offIds = new Set(placementCandidates(portrait).map((x) => x.id).filter((id) => !needIds.has(id)));
   for (const r of list) if (!needIds.has(String(r?.sourceId || '')) && !offIds.has(String(r?.sourceId || ''))) problems.push(`${String(r?.sourceId || '?').slice(0, 40)} is not marked needsPlacement: give no record for it`);
+  // Nothing to place: a stray record is still refused (Codex x233), else none.
+  if (!need.length) { if (problems.length) throw new ShotMapError(`lightPlacements: give a record only for a source marked needsPlacement true — ${problems.slice(0, 4).join('; ')}`); return []; }
   need.forEach((src, k) => {
     const recs = list.filter((x) => String(x?.sourceId || '') === src.id);
     if (!recs.length) { problems.push(`${src.id} (${src.kind}) has no record`); return; }

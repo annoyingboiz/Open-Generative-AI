@@ -519,8 +519,9 @@ export function withShotStates(p, raw) {
     const st = String(r.state || '').trim();
     if (!['on', 'off'].includes(st)) throw new ShotMapError(`shotSourceStates: ${id} state must be on or off`);
     const colour = str(r.colour, 40);
+    // The author's own state never changes, nor its authority (Codex x233): a row for it only repeats it.
+    if (s.stateAuthority === 'author') { if (st !== s.state) throw new ShotMapError(`shotSourceStates: ${id} (${s.kind}) — the author set its state; it cannot change`); continue; }
     if (st === s.state && !colour) continue;
-    if (s.stateAuthority === 'author' && st !== s.state) throw new ShotMapError(`shotSourceStates: ${id} (${s.kind}) — the author set its state; it cannot change`);
     if (s.excludedByAuthor && st === 'on') throw new ShotMapError(`shotSourceStates: ${id} (${s.kind}) is kept out of this shot by the author`);
     s.observedState = s.state;
     s.state = st;

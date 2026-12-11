@@ -189,3 +189,18 @@ test('x231 P2: the place signature names two or three large parts of the place p
   assert.equal(sig([{ objectId: 'ww', screenRegion: 'right' }, { objectId: 'sh', screenRegion: 'centre' }]), null, 'a side the shot does not give');
   assert.equal(placeSignature({ anchors: [{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'sh', screenRegion: 'centre' }] }, A({ references: [{ tag: '@image1', role: 'character' }] }), map, V()), null, 'no place picture');
 });
+
+test('x233: an author-set state keeps its authority; the signature takes two or three parts and only a sided or centre region', async () => {
+  const { withShotStates } = await import('../src/scene-portrait.js');
+  const { placeSignature } = await import('../src/crew.js');
+  const p = { sources: [{ id: 's1', kind: 'pendant lamp', state: 'on', stateAuthority: 'author', renderPolicy: 'source-and-results' }] };
+  const r = withShotStates(p, [{ sourceId: 's1', state: 'on', colour: 'cool' }]);
+  assert.equal(r.portrait.sources[0].stateAuthority, 'author'); assert.equal(r.changed.length, 0);
+  assert.throws(() => withShotStates(p, [{ sourceId: 's1', state: 'off' }]), /author set its state/);
+  assert.throws(() => withShotStates(p, []), /missing s1/);
+  const an = A({ entities: ['a', 'b', 'c', 'd'].map((id) => ({ id, name: `the ${id} wall`, kind: 'architecture', refTag: '@image2' })) });
+  const map = (rg) => ({ debug: { F: 100, items: ['a', 'b', 'c', 'd'].map((id) => ({ id, state: 'visible', z: [400, 600], region: rg[id] })) } });
+  const four = ['a', 'b', 'c', 'd'].map((id) => ({ objectId: id, screenRegion: 'left' }));
+  assert.equal(placeSignature({ anchors: four }, an, map({ a: 'left', b: 'left', c: 'left', d: 'left' }), V()), null, 'four parts');
+  assert.equal(placeSignature({ anchors: [{ objectId: 'a', screenRegion: 'left' }, { objectId: 'b', screenRegion: 'centre' }] }, an, map({ a: 'left', b: 'edge' }), V()), null, 'edge is not the middle');
+});

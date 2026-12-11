@@ -391,6 +391,8 @@ export function finishMapKb(map, merged, director, analysis, { exposure = null, 
   const crewWords = new Set(director.crewTerms.flatMap((c) => [c.alias, ...c.forbidden]).map((w) => w.toLowerCase()));
   const authorAll = (map.check.allFacts || []).map((f) => `${f.original} ${f.normalized}`).join(' ');
   map.check.allowedWords = FORBIDDEN.filter((w) => !crewWords.has(w) && hasWord(authorAll, w));
+  // "Close to the lens", "looks into the lens": camera words the official Seedance guides use, not equipment (EV dry run 11.12).
+  map.check.allowedWords.push('lens', 'lenses');
   map.check.negatives = analysis.facts.filter((f) => f.polarity === 'negative');
   map.check.sceneNames = analysis.scene.entities.map((e) => e.name.toLowerCase());
   map.check.lightPlan = [];

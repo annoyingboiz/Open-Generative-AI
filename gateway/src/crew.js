@@ -605,7 +605,9 @@ export function lightPlan(v, analysis, { authorText = '', lightsBehind = true, f
   // The dark wording says the background is much darker than the face and only large shapes: only when the director
   // said exactly that (Codex x219 #3, x221 #1); any other wish gets no fixed sentence — the departments light it. The
   // director's level is required, so no author word list switches anything here any more (Codex x221 #2).
-  const fits = intents?.faceOverBackground === 'much-brighter' && intents?.backgroundReadability === 'large-shapes-only';
+  // Dry runs on deploy 221: for the night kitchen the director answers low + brighter + large shapes; the tested low
+  // wording is the dark frame it asks for (the light book records the face relation it states, nothing is rewritten).
+  const fits = ['much-brighter', 'brighter'].includes(intents?.faceOverBackground) && intents?.backgroundReadability === 'large-shapes-only';
   const placeRaw = String(env.placeType || '').trim().replace(/^(?:the|a|an) /i, '');
   if (!placeRaw) return null;
   const target = analysis.scene.entities.find((e) => e.name === v.focus?.target);

@@ -110,7 +110,8 @@ test('golden (x219): the dark wording only when the director\'s own wishes agree
     assert.deepEqual({ ...lightPlan(V(), A(), { level: 'low', intents }) }, { scheme: 'picture-own-sources', guard: A_GUARD }, `picture: ${JSON.stringify(intents)}`);
   }
   assert.equal(lightPlan(V(), noPic(), { level: 'low', intents: DARK_WISH }).scheme, 'night-interior');
-  for (const intents of [null, { faceOverBackground: 'brighter', backgroundReadability: 'large-shapes-only' }, { faceOverBackground: 'much-brighter', backgroundReadability: 'soft-detail' }]) assert.equal(lightPlan(V(), noPic(), { level: 'low', intents }), null, `only exactly a much brighter face over large shapes (x221): ${JSON.stringify(intents)}`);
+  assert.equal(lightPlan(V(), noPic(), { level: 'low', intents: { faceOverBackground: 'brighter', backgroundReadability: 'large-shapes-only' } }).scheme, 'night-interior', 'low + brighter + large shapes: the dark frame (deploy 221 dry runs)');
+  for (const intents of [null, { faceOverBackground: 'much-brighter', backgroundReadability: 'soft-detail' }, { faceOverBackground: 'similar', backgroundReadability: 'large-shapes-only' }]) assert.equal(lightPlan(V(), noPic(), { level: 'low', intents }), null, `only exactly a much brighter face over large shapes (x221): ${JSON.stringify(intents)}`);
   assert.equal(lightPlan(V(), noPic('day'), { level: 'low', intents: DARK_WISH }).scheme, 'low-interior');
   // The bright words of the author no longer switch off a director's low frame without a picture (Codex x219 #1).
   assert.equal(lightPlan(V(), noPic(), { level: 'low', intents: DARK_WISH, authorText: 'soft fill light' }).scheme, 'night-interior');

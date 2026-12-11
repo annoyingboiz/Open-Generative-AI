@@ -766,7 +766,7 @@ export function checkModelling(raw, { plan, director, analysis }) {
   const em = srcId ? analysis.scene.emitters.find((m) => m.id === srcId) : null;
   const cam = analysis.shot?.camera?.coord;
   const subjectAt = framed?.sceneCoord || null;
-  const from = srcId ? (em?.sceneCoord?.bearing ? { coord: em.sceneCoord, mode: em.coordMode } : null) : key.sceneDirection?.bearing ? { coord: key.sceneDirection, mode: 'position' } : null;
+  const from = srcId ? (em?.sceneCoord?.bearing ? { coord: em.sceneCoord, mode: em.coordMode } : null) : key.kind === 'creative-unseen' && key.sceneDirection?.bearing ? { coord: key.sceneDirection, mode: 'position' } : null;
   if (['direct', 'creative-unseen'].includes(key.kind)) {
     const rel = from && cam?.bearing ? frameDirection(from.coord, cam, { subject: subjectAt, mode: from.mode }).rel : null;
     if (rel == null) throw E(`key ${key.id}: where its light comes from is unknown — key from a source with a place, or give its sceneDirection`);

@@ -417,12 +417,15 @@ export function objectiveCheck(prompt, map, { tags = [], userText = '', sentence
   const list = map.check.sourceList || [];
   const norm = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const entries = (sentenceMap || []).map((m) => ({ key: norm(m.sentence), sources: Array.isArray(m.sources) ? m.sources : [] }));
+  // Every cited id, matched to a prompt sentence or not (Codex x242).
+  for (const m of sentenceMap || []) for (const id of Array.isArray(m.sources) ? m.sources : []) {
+    const x = list.find((y) => y.id === String(id));
+    if (!x) all.push(`unknown source id "${String(id).slice(0, 12)}" in the map: cite only FACTS sources ids`);
+    else if (x.state === 'off' && !/\b(?:off|unlit|dark|not lit|switched off|turned off)\b/i.test(String(m.sentence || ''))) all.push(`light from a source that is off: the map sentence "${String(m.sentence || '').slice(0, 60)}" cites ${x.id}, which is off in this shot`);
+  }
   for (const sn of String(prompt).replace(/^[A-Z][a-z]+:\s*/gm, '').split(/(?<=[.!?;])\s+|\n+/)) {
     const entry = entries.find((m) => m.key && (norm(sn).includes(m.key) || m.key.includes(norm(sn))));
     const cited = (entry?.sources || []).map((id) => list.find((x) => x.id === String(id)));
-    for (const id of entry?.sources || []) if (!list.some((x) => x.id === String(id))) all.push(`unknown source id "${String(id).slice(0, 12)}" in the map: cite only FACTS sources ids`);
-    // A cited source that is off gives this sentence's light only if the sentence does not say it is off (Codex x241).
-    for (const x of cited) if (x && x.state === 'off' && !/\b(?:off|unlit|dark|not lit|switched off|turned off)\b/i.test(sn)) all.push(`light from a source that is off: the sentence "${sn.slice(0, 60)}" cites ${x.id}, which is off in this shot`);
     if (!vocab) continue;
     for (const [claim, allow] of SOURCE_CLASSES) {
       const re = new RegExp(claim.source, 'gi');

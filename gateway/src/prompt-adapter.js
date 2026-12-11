@@ -361,7 +361,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // B — the director pass from the surveys; pictures only where the surveys are not enough.
     const prior = ctx0.sceneMap && typeof ctx0.sceneMap === 'object' ? ctx0.sceneMap : null;
     const lk = cleanLook(body.look) || {};
-    const panel = { genre: lk.genre || null, era: lk.era || null, palette: lk.palette || null, light: lk.light || null };
+    // The panel's shot size too (Codex x226 #1): the director must know a fixed frame before it shows a lamp in it.
+    const panel = { genre: lk.genre || null, era: lk.era || null, palette: lk.palette || null, light: lk.light || null, shot: lk.on !== false ? lk.shot || null : null };
     const crewHits = crewTermsIn([typed, ...(Array.isArray(ctx0.tags) ? ctx0.tags.map((t) => String(t?.label || '')) : [])].join('\n'));
     const { optics: _o, ...ctxA } = ctx;
     const surveyJson = surveys.filter((x) => x.survey).map((x) => x.survey);
@@ -431,13 +432,16 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         // A positive request only: "not flat", "avoid shadowless light", "without even lighting" never allow it (Codex x225 #6).
         const FLAT_RE = /\b(?:flat (?:light|lighting|image|look)|even(?:ly)? (?:lit|light|lighting)|shadowless(?: light| lighting)?|low[- ]contrast)\b/gi;
         const asksFlat = (t) => [...String(t || '').matchAll(FLAT_RE)].some((m) => !/\b(?:not|no|never|without|avoid|avoids|avoiding|less)\s+(?:\w+\s+){0,2}$/i.test(String(t).slice(Math.max(0, m.index - 40), m.index)));
-        const flatAsked = an.facts.some((f) => ['light', 'style'].includes(f.block) && f.polarity !== 'negative' && (asksFlat(f.original) || asksFlat(f.normalized)));
+        // Polarity is assigned later (normalizeDirector): read the director's own list here (Codex x226 #2).
+        const negativeFactIds = new Set((Array.isArray(j?.factPolarity) ? j.factPolarity : []).filter((x) => x?.polarity === 'negative').map((x) => x.factId));
+        const flatAsked = an.facts.some((f) => ['light', 'style'].includes(f.block) && !negativeFactIds.has(f.id) && (asksFlat(f.original) || asksFlat(f.normalized)));
         if (modelling === 'flat' && !flatAsked) throw new ShotMapError('lightIntents.modelling may be "flat" only when the author asks for flat, even, shadowless or low-contrast light — this is cinema: give gentle, strong or severe');
         // A shown lamp in the upper frame needs headroom; a shot size the author or the panel fixed cannot give it (Codex
         // x225 #3): hidden then, unless the author requires the fixture seen.
         const lockedShot = userShot(typed) || (an.shot?.camera?.shotSizeSource === 'user-text' ? an.shot.camera.shotSize : null) || (lk.on !== false ? lk.shot || null : null);
         const pls = normalizePlacements(j?.lightPlacements ?? j?.director?.lightPlacements, portrait, { typed });
-        const tight = lockedShot ? pls.filter((pl) => pl.visibility.mode === 'visible' && pl.visibility.by !== 'author' && /^upper/.test(pl.frame.region || '')) : [];
+        const requiredSeen = (pl) => pl.visibility.by === 'author' || (an.shot?.entities || []).some((x) => x.entityId === pl.objectId && x.presence === 'required');
+        const tight = lockedShot ? pls.filter((pl) => pl.visibility.mode === 'visible' && !requiredSeen(pl) && /^upper/.test(pl.frame.region || '')) : [];
         if (tight.length) throw new ShotMapError(`lightPlacements: ${tight.map((pl) => pl.sourceId).join(', ')} is shown in the upper frame, but the shot size (${lockedShot}) is fixed and leaves no room above the head — choose hidden`);
         applyPlacements(an, pls);
         checkPlacementView(an, pls);
@@ -622,7 +626,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       book.proposals = accumulate(proposals, book.claims);
       // Cinema at every level, checked softly (Codex x224): a non-flat plan that does not show a lit-side / shadow-side
       // difference, or a grade without its blacks, is reported — never refused (the strengths are a plan, not pixels).
-      const lessShapeAsked = director.lightIntents?.faceOverBackground === 'silhouette' || analysis.facts.some((f) => ['light', 'style'].includes(f.block) && /\b(?:high[- ]key|low[- ]contrast|lifted blacks)\b/i.test(`${f.original} ${f.normalized || ''}`));
+      const LESS_RE = /\b(?:high[- ]key|low[- ]contrast|lifted blacks)\b/gi;
+      const asksLess = (t) => [...String(t || '').matchAll(LESS_RE)].some((m) => !/\b(?:not|no|never|without|avoid|avoids|avoiding|less)\s+(?:\w+\s+){0,2}$/i.test(String(t).slice(Math.max(0, m.index - 40), m.index)));
+      const lessShapeAsked = director.lightIntents?.faceOverBackground === 'silhouette' || analysis.facts.some((f) => ['light', 'style'].includes(f.block) && f.polarity !== 'negative' && (asksLess(f.original) || asksLess(f.normalized)));
       if (!lessShapeAsked && director.lightIntents?.modelling && director.lightIntents.modelling !== 'flat' && (book.checks?.modelling?.fromStrengths == null || book.checks.modelling.fromStrengths < 0.5)) map.warnings.push({ id: 'flat-modelling', note: `The ${director.lightIntents.overallLevel || ''} frame's light plan does not show a lit side and a shadow side.` });
       if (!lessShapeAsked && director.lightIntents?.modelling && director.lightIntents.modelling !== 'flat' && c4 && !c4.blacks) map.warnings.push({ id: 'no-blacks', note: 'The grade gives no blacks for a shaped frame.' });
       // The accepted light plan is part of the book's identity (Codex x163).

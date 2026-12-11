@@ -177,14 +177,17 @@ export function checkPlacementView(an, placements) {
   // A placed light needs a placed camera: its side on the face is read from the camera (Codex x208 #2).
   if ((placements || []).length && (!cam?.bearing || cam.bearing === 'centre' || !cam.radius)) throw new ShotMapError('lightPlacements: shot.camera.coord needs a bearing and a distance (not centre) when a light is placed — the side of its light on the face is read from the camera');
   if (!cam?.radius) return;
-  const bad = (placements || []).filter((pl) => pl.frame.inFrame && inView(pl.coord, cam, subj, 90, 0) === false);
+  // Shown = the director's choice, or the author's "required" that applyPlacements turned visible (Codex x225 #2, x226 #4):
+  // every visibility check below uses it; the region falls back to the required entity's own.
+  const reqOf = (pl) => (an.shot?.entities || []).find((x) => x.entityId === pl.objectId && x.presence === 'required') || null;
+  const shownNow = (pl) => pl.visibility?.mode === 'visible' || Boolean(pl.frame?.inFrame) || Boolean(reqOf(pl));
+  const regionOf = (pl) => pl.frame?.region || reqOf(pl)?.screenRegion || null;
+  const bad = (placements || []).filter((pl) => shownNow(pl) && inView(pl.coord, cam, subj, 90, 0) === false);
   if (bad.length) throw new ShotMapError(`lightPlacements: ${bad.map((pl) => pl.sourceId).join(', ')} is marked in the frame but stands beside or behind the camera — place it in front of the camera or keep it outside the frame`);
   // Never behind the person it lights (Denis 10.12): from behind it lights only an edge, the face stays dark.
   const behind = (placements || []).filter((pl) => { const r = frameDirection(pl.coord, cam, { subject: subj }).rel; return r != null && Math.abs(r) < 67.5; });
   if (behind.length) throw new ShotMapError(`lightPlacements: ${behind.map((pl) => pl.sourceId).join(', ')} stands behind the subject it lights — place it between the camera and the subject, above or to the side of her face`);
   // A shown lamp is written "closer to the camera than her" (Gate 1f E_v1/E_v2, Codex x224): its place must be that.
-  // Shown = the director's choice, or the author's "required" that applyPlacements turned visible (Codex x225 #2).
-  const shownNow = (pl) => pl.visibility?.mode === 'visible' || (an.shot?.entities || []).some((x) => x.entityId === pl.objectId && x.presence === 'required');
   const far = (placements || []).filter((pl) => shownNow(pl) && depthLayerOf(pl.coord, cam, subj) !== 'foreground');
   if (far.length) throw new ShotMapError(`lightPlacements: ${far.map((pl) => pl.sourceId).join(', ')} is shown in the frame but does not stand between the camera and the subject — a shown lamp hangs between the camera and the subject (on the camera's side, in front of her), or choose hidden`);
   // A side for the light on the face (Codex x206 #1): straight in front of her it lights both cheeks flat; and a visible
@@ -195,8 +198,8 @@ export function checkPlacementView(an, placements) {
   if (flat.length) throw new ShotMapError(`lightPlacements: ${flat.map((pl) => pl.sourceId).join(', ')} stands straight in front of the subject — move it a little to one side so its light falls on one cheek`);
   // Two placed sources that would read the same are one light to the model (Codex x207 #5): place them apart.
   const seen = new Map();
-  for (const pl of placements || []) { const vis = pl.visibility?.mode === 'visible'; const key = [pl.visibility?.mode, sideOf(pl), pl.heightVsHead, vis ? pl.frame?.region : '', vis ? pl.bodySize : '', vis ? pl.fixtureFamily || pl.family : (['contained', 'narrow'].includes(SPREAD[pl.fixtureFamily || pl.family]) ? 'pool' : 'light'), pl.fixtureColour].join('|'); if (seen.has(key)) throw new ShotMapError(`lightPlacements: ${seen.get(key)} and ${pl.sourceId} would read as the same light — give them different places or heights`); seen.set(key, pl.sourceId); }
-  const wrong = (placements || []).filter((pl) => { const sd = sideOf(pl); const rg = pl.frame?.region; return pl.frame?.inFrame && sd && ((sd === 'right' && /left/.test(rg || '')) || (sd === 'left' && /right/.test(rg || ''))); });
+  for (const pl of placements || []) { const vis = shownNow(pl); const key = [pl.visibility?.mode, sideOf(pl), pl.heightVsHead, vis ? regionOf(pl) : '', vis ? pl.bodySize : '', vis ? pl.fixtureFamily || pl.family : (['contained', 'narrow'].includes(SPREAD[pl.fixtureFamily || pl.family]) ? 'pool' : 'light'), pl.fixtureColour].join('|'); if (seen.has(key)) throw new ShotMapError(`lightPlacements: ${seen.get(key)} and ${pl.sourceId} would read as the same light — give them different places or heights`); seen.set(key, pl.sourceId); }
+  const wrong = (placements || []).filter((pl) => { const sd = sideOf(pl); const rg = regionOf(pl); return shownNow(pl) && sd && ((sd === 'right' && /left/.test(rg || '')) || (sd === 'left' && /right/.test(rg || ''))); });
   if (wrong.length) throw new ShotMapError(`lightPlacements: ${wrong.map((pl) => pl.sourceId).join(', ')} is seen on one side of the frame but its place lights her from the other — make the region and the place agree`);
 }
 

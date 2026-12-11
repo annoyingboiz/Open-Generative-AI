@@ -149,3 +149,9 @@ test('golden (x225): display words — a hyphenated display-case stays a lightbo
   assert.equal(canonicalKind('display-case'), 'lightbox');
   assert.equal(canonicalKind('the checkout display'), 'screen');
 });
+
+test('golden (x226): plural display cases stay lightboxes', async () => {
+  const { canonicalKind } = await import('../src/scene-portrait.js');
+  assert.equal(canonicalKind('display cases'), 'lightbox');
+  assert.equal(canonicalKind('display-cases'), 'lightbox');
+});

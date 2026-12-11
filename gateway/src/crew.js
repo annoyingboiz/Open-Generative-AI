@@ -165,6 +165,8 @@ export function normalizeDirector(raw, analysis, { surveys = [], crewHits = [] }
       // How dark or bright the whole frame is (Denis 11.12, Codex x217): the director's decision per scene; the no-picture
       // light plan follows it, never the time of day.
       overallLevel: pick(li.overallLevel, ['low', 'mid', 'high'], null) }; })(),
+    // KB mode: the director's own words for the light and the place layout (Codex x238).
+    lightIdea: str(r.lightIdea, 400) || null, placeLayout: str(r.placeLayout, 300) || null,
     archetypes: strs(r.archetypes, 3, 50).filter((a) => archIds.has(a)),
     lightingSchool: /documentary|available/i.test(String(r.styles || '')) ? 'motivated' : pick(r.lightingSchool, ['motivated', 'manufactured'], 'motivated'),
     styles: strs(r.styles, 3, 40), styleParameters, colourRelationship: str(r.colourRelationship, 160) || null,
@@ -225,7 +227,7 @@ export function productionBrief(analysis, director, { surveys = [], look = {}, a
     practicals: director.brief.practicals,
     atmosphereIntent: director.brief.atmosphereIntent,
     surfaces: director.brief.surfaces,
-    blocking: director.blocking, intent: director.intent, lightIntents: director.lightIntents || null,
+    blocking: director.blocking, intent: director.intent, lightIntents: director.lightIntents || null, ...(director.lightIdea ? { lightIdea: director.lightIdea } : {}),
     lightingSchool: director.lightingSchool,
     // Stage B (Codex x158): the director's light prose (key hardness, fill, separation, background) is not passed on —
     // the light department alone owns light results; kinds of places (archetypes) are not passed to the departments (D14).
@@ -338,17 +340,21 @@ export function mergeCrew(analysis, director, brief, { atmos = null, colour = nu
 // Auto-direct with the Seedance knowledge base (Denis 11.12, Codex x237): the writer view carries facts and the crew's
 // own words; code writes no light or place sentence and deletes nothing a department or the director decided — a doubt
 // becomes an advisory the Seedance specialist weighs.
-export function finishMapKb(map, merged, director, analysis, { exposure = null, lightingIntent = null } = {}) {
+export function finishMapKb(map, merged, director, analysis, { exposure = null, lightingIntent = null, raw = null } = {}) {
   const v = map.writerView;
   const advisories = [];
   // The author's crew words become their look (R3: a translation of the author's own fact).
-  const fix = (t) => { let s = String(t || ''); for (const c of director.crewTerms) s = s.replace(new RegExp(esc(c.alias), 'ig'), 'light'); return s; };
-  if (director.crewTerms.length) {
-    v.authorLight = v.authorLight.map(fix).concat(director.crewTerms.map((c) => `It looks like this: ${c.result}`));
-    v.sceneFacts = v.sceneFacts.map(fix);
-    v.style.facts = v.style.facts.map(fix);
-  }
+  // The author's crew words stay as written; their meaning is carried beside them (Codex x238): the writer writes the look,
+  // never the crew word.
+  if (director.crewTerms.length) v.crewWordMeaning = director.crewTerms.map((c) => ({ authorWord: c.alias, looksLike: c.result, neverWrite: [c.alias, ...c.forbidden] }));
   v.surfaces = merged.surfaces.map((s) => s.result);
+  // What the old merge took out of a department's answer is kept as the department's proposal with the code's doubt;
+  // only an author's negative removes it (Codex x238).
+  for (const d of merged.dropped || []) if (!/^the author said/.test(d.why)) advisories.push(`The ${d.by} department proposed ${d.what}; code doubt: ${d.why}. Use it if it serves this shot.`);
+  if (raw?.atmos && raw.atmos.medium !== 'none' && !merged.atmosphere && !(merged.dropped || []).some((d) => d.by === 'atmosphere' && /^the author said/.test(d.why))) v.atmosphereProposal = { medium: raw.atmos.medium, result: raw.atmos.result || null, zones: raw.atmos.zones || null };
+  // Depth of field as facts, not a sentence (the old focus sentence followed another tool's guide).
+  if (v.focus) { const s0 = String(v.focus.sentence || ''); v.focus = { target: v.focus.target, mode: v.focus.mode, depthOfField: /^deep focus/i.test(s0) ? 'deep: near and far sharp' : /^focus holds/i.test(s0) ? 'deep, the nearest and farthest things slightly soft' : /^aperture wide open/i.test(s0) ? 'very shallow (wide aperture)' : /^shallow/i.test(s0) ? 'shallow' : /^natural depth/i.test(s0) ? 'natural' : 'subject sharp' }; }
+  if (map.check) map.check.focusSentence = null;
   if (merged.atmosphere) v.atmosphere = { medium: merged.atmosphere.medium, result: merged.atmosphere.result, zones: merged.atmosphere.zones, physics: merged.atmosphere.physics };
   if (merged.colour) { const c = merged.colour; v.colour = { palette: c.palette.slice(0, 5), contrast: c.curve || null, skin: c.skin || null, ...(c.blacks ? { shadows: c.blacks } : {}), ...(c.highlights ? { highlights: c.highlights } : {}), ...(c.finish ? { finish: c.finish } : {}) }; }
   if (exposure?.status === 'use' && exposure.result) v.exposure = exposure.result;
@@ -374,7 +380,7 @@ export function finishMapKb(map, merged, director, analysis, { exposure = null, 
     v.placeLayout = sig.map((a) => { const e = analysis.scene.entities.find((x) => x.id === a.objectId); const st = states.get(a.objectId); if (e && st && st.state !== 'visible') advisories.push(`The director puts ${e.name} at frame ${a.screenRegion}; the coarse frame estimate does not see it in this frame.`); return e ? { part: e.name, at: a.screenRegion } : null; }).filter(Boolean);
   }
   v.intent = { notice: director.intent.notice || null, beat: director.intent.beat || null };
-  v.director = { lightIntents: director.lightIntents || null, styleParameters: Object.fromEntries(Object.entries(director.styleParameters || {}).map(([k, x]) => [k, x?.value ?? x])) };
+  v.director = { lightIdea: director.lightIdea || null, placeLayout: director.placeLayout || null, lightIntents: director.lightIntents || null, styleParameters: Object.fromEntries(Object.entries(director.styleParameters || {}).map(([k, x]) => [k, x?.value ?? x])) };
   if (advisories.length) v.advisories = advisories;
   // The objective checks keep their inputs (author facts, negatives, allowed words).
   for (const f of map.check.facts.concat(map.check.allFacts || [])) {
@@ -388,18 +394,26 @@ export function finishMapKb(map, merged, director, analysis, { exposure = null, 
   map.check.negatives = analysis.facts.filter((f) => f.polarity === 'negative');
   map.check.sceneNames = analysis.scene.entities.map((e) => e.name.toLowerCase());
   map.check.lightPlan = [];
+  map.check.sourceVocab = [analysis.facts.map((f) => `${f.original} ${f.normalized}`).join(' '), ...analysis.scene.entities.map((e) => `${e.name} ${e.kind || ''}`), ...analysis.scene.emitters.map((m) => `${m.kind || ''} ${m.family || ''}`), ...(v.sources || []).map((x) => `${x.name} ${x.kind}`)].join(' ');
+  if (/\b(?:phone|laptop|tablet|computer|tv|television|monitor)\b/i.test(map.check.sourceVocab)) map.check.sourceVocab += ' screen';
+  if (/\b(?:sky|daylight|day ?light|outdoor|sunny|noon|midday|morning|afternoon)\b/i.test(map.check.sourceVocab)) map.check.sourceVocab += ' sun';
   map.crew = { archetypes: director.archetypes, school: director.lightingSchool, surfaces: merged.surfaces, atmosphere: merged.atmosphere, colour: merged.colour, dropped: merged.dropped, advisories };
   return map;
 }
 
 // Only objective problems stop a prompt (Codex x237 §5): the author's facts and words, picture tags, equipment words,
 // internal ids, the length limit and the author's negatives. Everything else the old checks found is an advisory.
-const OBJECTIVE = /^equipment word|^tag @.* missing|over the 500 limit|the author's words are not kept|the author's [a-z]+ is not kept|^the author said|^internal id|^no JSON answer/;
+const OBJECTIVE = /^invented light source|^equipment word|^tag @.* missing|over the 500 limit|the author's words are not kept|the author's [a-z]+ is not kept|^the author said|^internal id|^no JSON answer/;
 export function objectiveCheck(prompt, map, { tags = [], userText = '' } = {}) {
   const okWords = new Set(map.check.allowedWords || []);
   const all = [...validateWritten(prompt, map, { tags }).filter((p) => { const m = /^equipment word "(.+)"$/.exec(p); return !m || !okWords.has(m[1].toLowerCase()); }), ...(() => { const r = validateCrew(prompt, map, { userText }); return [...r.hard, ...r.soft]; })()];
+  // No light source the scene does not have (Codex x238): a named source must be in the author's words, the scene's
+  // things or the sources of this shot.
+  const vocab = String(map.check.sourceVocab || '').toLowerCase();
+  if (vocab) for (const [root, re] of SOURCE_NOUNS) { const m = re.exec(prompt); if (m && !vocab.includes(root)) all.push(`invented light source "${m[0]}": no such source in the author's words, the pictures or the scene — use only the scene's sources`); }
   return { hard: [...new Set(all.filter((p) => OBJECTIVE.test(p)))], soft: [...new Set(all.filter((p) => !OBJECTIVE.test(p)))] };
 }
+const SOURCE_NOUNS = [['moon', /\bmoon(?:light|lit)?\b/i], ['sun', /\bsun(?:light|lit|shine|beams?)?\b/i], ['window', /\bwindows?(?: light)?\b/i], ['neon', /\bneon\b/i], ['candle', /\bcandle(?:s|light|lit)?\b/i], ['fire', /\b(?:fire(?:light|place)?|flames?)\b/i], ['lamp', /\blamps?(?:light)?\b/i], ['lantern', /\blanterns?\b/i], ['headlight', /\bheadlights?\b/i], ['street', /\bstreet ?(?:lights?|lamps?)\b/i], ['screen', /\bscreens?\b/i], ['sign', /\b(?:neon )?signs?\b/i], ['chandelier', /\bchandeliers?\b/i], ['sconce', /\bsconces?\b/i], ['bulb', /\bbulbs?\b/i], ['torch', /\btorch(?:es|light)?\b/i], ['spotlight', /\bspot ?lights?\b/i], ['skylight', /\bsky ?lights?\b/i], ['tv', /\b(?:tv|television)\b/i], ['monitor', /\bmonitors?\b/i]];
 
 export function finishMap(map, merged, director, analysis, { exposure = null, modelling = null } = {}) {
   const v = map.writerView;

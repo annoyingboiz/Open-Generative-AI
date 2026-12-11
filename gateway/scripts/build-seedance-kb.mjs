@@ -99,7 +99,8 @@ if (fs.existsSync(LEX)) {
   const LMAP = { ok: 'tested-ok', weak: 'tested-weak', fail: 'tested-fail', src: 'official', server: 'tested-fail' };
   for (const e of JSON.parse(read(LEX)).entries || []) {
     if (!e.text || !LMAP[e.status]) continue;
-    if (/higgsfield|\bHF\b/i.test(e.evidence || '') && !/round|matrix|test|12\.|gate/i.test(e.evidence || '')) continue;
+    // Wording that came from Higgsfield's guides stays out (Denis 11.12); only our own failed tests of it are kept, as avoid/caution.
+    if (/higgsfield|\bHF\b|hf-pilot/i.test(`${e.evidence || ''} ${e.text} ${e.source || ''} ${e.url || ''}`) && !['fail', 'server', 'weak'].includes(e.status)) continue;
     add({ ns: 'lexicon', kind: e.status === 'fail' || e.status === 'server' ? 'avoid' : 'phrase', text: `${e.control}: ${e.text}`, topics: topicsOf(`${e.area} ${e.control}`), source: { file: 'gateway/src/lexicon/seedance.json', locator: e.id, class: 'local-test' }, status: LMAP[e.status], notes: `Evidence: ${e.evidence || 'n/a'}` });
   }
 }
@@ -139,7 +140,7 @@ if (RUNS && fs.existsSync(RUNS)) for (const r of JSON.parse(read(RUNS))) {
 if (fs.existsSync(CURATION)) for (const c of JSON.parse(read(CURATION)).records || []) add({ ns: c.ns || 'curated', ...c, source: c.source || { file: 'scripts/seedance-kb/curation.json', locator: c.ns || 'curated', class: 'local-test' } });
 
 // Audit and write.
-const bad = records.filter((r) => EXCLUDED.test(r.source.file) || !r.status || !r.source.locator);
+const bad = records.filter((r) => EXCLUDED.test(r.source.file) || !r.status || !r.source.locator || (/higgsfield|hf-pilot|\bHF\b/i.test(JSON.stringify(r)) && !['tested-fail', 'tested-weak'].includes(r.status)));
 if (bad.length) { console.error('excluded or incomplete records', bad.slice(0, 3)); process.exit(1); }
 const kb = { schemaVersion: 1, modelFamily: 'seedance-2.5', builtAt: new Date().toISOString().slice(0, 10), topics: TOPICS, counts: Object.fromEntries([...new Set(records.map((r) => r.status))].map((s) => [s, records.filter((r) => r.status === s).length])), records };
 const json = JSON.stringify(kb);

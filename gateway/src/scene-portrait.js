@@ -593,7 +593,7 @@ export const portraitForDirector = (p, { placement = false, placeIds = null } = 
 // The light department's account of every source (spec step 2): a source that is on lights something in this plan or
 // has a reason why its light does not reach the shot; a source that is off lights nothing; ids must be the portrait's.
 // Throws ShotMapError (the department is asked once more, then fails). Returns { [sourceId]: noReachReason|null }.
-export function checkCoverage(rawPlan, plan, portrait) {
+export function checkCoverage(rawPlan, plan, portrait, { kb = false, doubts = null } = {}) {
   if (!portrait) return {};
   const ids = new Set(portrait.sources.map((s) => s.id));
   const problems = [];
@@ -632,7 +632,11 @@ export function checkCoverage(rawPlan, plan, portrait) {
     if (s.state === 'off' && used.has(s.id)) problems.push(`${s.id} (${s.kind}) is off but lights something`);
     if (s.state === 'on' && !used.has(s.id) && !cov.get(s.id)) problems.push(`${s.id} (${s.kind}) is on: give it a contribution or a specific noReachReason`);
   }
-  if (problems.length) throw new ShotMapError(`light plan: ${problems.slice(0, 4).join('; ')}`);
+  // KB mode (Codex x238): only facts stop the plan (an unknown source, light from a source that is off or that the author
+  // kept out); the rest is a doubt the writer weighs.
+  const hard = kb ? problems.filter((p) => /not a source id|is off but lights|kept out of this shot's light by the author/.test(p)) : problems;
+  if (kb && doubts) doubts.push(...problems.filter((p) => !hard.includes(p)));
+  if (hard.length) throw new ShotMapError(`light plan: ${hard.slice(0, 4).join('; ')}`);
   return Object.fromEntries([...cov]);
 }
 

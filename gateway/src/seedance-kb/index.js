@@ -44,7 +44,7 @@ function bm25(qt, d) {
 const est = (t) => Math.ceil(String(t).length / 4);
 // One search: free text (the departments' own intentions and the scene facts) plus topics. Returns the lanes, each record
 // trimmed to what the specialist needs, within a token budget.
-export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3, cautionPerTopic = 1, avoidPerTopic = 2, tokenBudget = 3400, exclude = [] } = {}) {
+export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3, cautionPerTopic = 2, avoidPerTopic = 4, tokenBudget = 4200, exclude = [] } = {}) {
   if (!INDEX) loadKb();
   const want = topics.filter((t) => TOPICS.includes(t));
   const qt = [...new Set(tokens(text))];
@@ -72,7 +72,7 @@ export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3,
   const out = { positive: [], caution: [], avoid: [] };
   let used = 0;
   // A share for every lane, so official and community examples are not crowded out by our own tests.
-  const order = [...avoid.slice(0, 4).map((r) => ['avoid', r]), ...positive.filter((r) => r.status === 'tested-ok').slice(0, 6).map((r) => ['positive', r]), ...caution.slice(0, 2).map((r) => ['caution', r]), ...positive.filter((r) => r.status !== 'tested-ok').slice(0, 8).map((r) => ['positive', r])];
+  const order = [...avoid.slice(0, 8).map((r) => ['avoid', r]), ...positive.filter((r) => r.status === 'tested-ok').slice(0, 6).map((r) => ['positive', r]), ...caution.slice(0, 4).map((r) => ['caution', r]), ...positive.filter((r) => r.status !== 'tested-ok').slice(0, 8).map((r) => ['positive', r])];
   for (const [k, r] of order) { const c = est(JSON.stringify(r)); if (used + c > tokenBudget) continue; used += c; out[k].push(r); }
   return out;
 }

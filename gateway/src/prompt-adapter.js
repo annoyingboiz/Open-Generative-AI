@@ -438,18 +438,18 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         // its light's direction and its visibility; refused and asked again when a needed record is missing.
         // The whole frame's level is the director's decision every time (Denis 11.12, Codex x217): asked again when missing.
         const lvl = j?.lightIntents?.overallLevel; // the one path normalizeDirector reads (Codex x221 #3)
-        if (!['low', 'mid', 'high'].includes(lvl)) throw new ShotMapError('lightIntents.overallLevel must be one of low | mid | high: how dark or bright the whole frame is (the author\'s words first, then the place pictures, then the scene\'s sources and style)');
+        if (!kb && !['low', 'mid', 'high'].includes(lvl)) throw new ShotMapError('lightIntents.overallLevel must be one of low | mid | high: how dark or bright the whole frame is (the author\'s words first, then the place pictures, then the scene\'s sources and style)');
         // Cinema at every level (Denis 11.12, Codex x224): the shape of the light is always the director's; flat only when
         // the author asks for flat, even or shadowless light.
         const modelling = j?.lightIntents?.modelling;
-        if (!['flat', 'gentle', 'strong', 'severe'].includes(modelling)) throw new ShotMapError('lightIntents.modelling must be one of flat | gentle | strong | severe');
+        if (!kb && !['flat', 'gentle', 'strong', 'severe'].includes(modelling)) throw new ShotMapError('lightIntents.modelling must be one of flat | gentle | strong | severe');
         // A positive request only: "not flat", "avoid shadowless light", "without even lighting" never allow it (Codex x225 #6).
         const FLAT_RE = /\b(?:flat (?:light|lighting|image|look)|even(?:ly)? (?:lit|light|lighting)|shadowless(?: light| lighting)?|low[- ]contrast)\b/gi;
         const asksFlat = (t) => [...String(t || '').matchAll(FLAT_RE)].some((m) => !/\b(?:not|no|never|without|avoid|avoids|avoiding|less)\s+(?:\w+\s+){0,2}$/i.test(String(t).slice(Math.max(0, m.index - 40), m.index)));
         // Polarity is assigned later (normalizeDirector): read the director's own list here (Codex x226 #2).
         const negativeFactIds = new Set((Array.isArray(j?.factPolarity) ? j.factPolarity : []).filter((x) => x?.polarity === 'negative').map((x) => x.factId));
         const flatAsked = an.facts.some((f) => ['light', 'style'].includes(f.block) && !negativeFactIds.has(f.id) && (asksFlat(f.original) || asksFlat(f.normalized)));
-        if (modelling === 'flat' && !flatAsked) throw new ShotMapError('lightIntents.modelling may be "flat" only when the author asks for flat, even, shadowless or low-contrast light — this is cinema: give gentle, strong or severe');
+        if (!kb && modelling === 'flat' && !flatAsked) throw new ShotMapError('lightIntents.modelling may be "flat" only when the author asks for flat, even, shadowless or low-contrast light — this is cinema: give gentle, strong or severe');
         // A shown lamp in the upper frame needs headroom; a shot size the author or the panel fixed cannot give it (Codex
         // x225 #3): hidden then, unless the author requires the fixture seen.
         const lockedShot = userShot(typed) || (an.shot?.camera?.shotSizeSource === 'user-text' ? an.shot.camera.shotSize : null) || (lk.on !== false ? lk.shot || null : null);
@@ -474,11 +474,11 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         raw = j;
         return an;
       };
-      try { return await twice('B', directorPrompt({ modelName, priorScene: Boolean(prior), withPictures: imgs.length > 0, placement: needPlace }), bMsg(), 'crew-director', norm, imgs, 14000); } catch (error) {
+      try { return await twice('B', directorPrompt({ modelName, priorScene: Boolean(prior), withPictures: imgs.length > 0, placement: needPlace, kb }), bMsg(), 'crew-director', norm, imgs, 14000); } catch (error) {
         // A picture that cannot be read fails before anything is sent: once more from the surveys and names only.
         if (!error?.beforeSend || !imgs.length) throw error;
         need = [];
-        return twice('B', directorPrompt({ modelName, priorScene: Boolean(prior), withPictures: false, placement: needPlace }), bMsg(), 'crew-director', norm, [], 14000);
+        return twice('B', directorPrompt({ modelName, priorScene: Boolean(prior), withPictures: false, placement: needPlace, kb }), bMsg(), 'crew-director', norm, [], 14000);
       }
     };
     try {
@@ -532,9 +532,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       // The protected plan, known before the light department plans (Codex x161 #1): the director's light wishes are
       // resolved against it first; the department gets the resolved intents.
       const preview = lightPlan(pre.writerView, analysis, { selection: director.wordingSelection || null });
-      const ri = resolveIntents(director.lightIntents, preview);
-      director.lightIntents = ri.intents;
-      intentConflicts = ri.conflicts;
+      // KB mode: the director's intents stay as given (Codex x238); the light book only records.
+      if (!kb) { const ri = resolveIntents(director.lightIntents, preview); director.lightIntents = ri.intents; intentConflicts = ri.conflicts; }
     } catch (error) {
       departments.D = { state: 'failed', reason: clean(error.message, 160) };
       fail(`placing the light sources in the shot: ${error.message}`);
@@ -557,12 +556,12 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // Stage B: the edge of every light is the code's, from its source's path (the department's own hard/soft is kept as
     // proposedHardness in the trace only).
     const subjectAt = analysis.scene.entities.find((e) => e.id === analysis.shot.camera?.lookAtEntityId)?.sceneCoord || null;
-    const c1Norm = (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); pl.sourceCoverage = checkCoverage(j, pl, portrait);
+    const c1Norm = (j) => { const audit = auditOrThrow(j, 'C1'); const pl = normalizePlan(j, analysis); const covDoubts = []; pl.sourceCoverage = checkCoverage(j, pl, portrait, { kb, doubts: covDoubts }); if (covDoubts.length) pl.coverageDoubts = covDoubts.slice(0, 6);
       // A face side by the person's own left or right is refused here, where it is written (Codex x220 #2): the light
       // department answers again with the screen side; the code never guesses the side, which depends on the pose.
       const OWN = /\b(?:her|his|their)\s+(?:left|right)\s+(?:cheek|cheekbone|brow|temple|jaw|eye)s?\b/i;
       const ownSide = [...pl.contributions.flatMap((c) => (c.targetResults || []).map((t) => t.effect)), ...Object.values(audit || {}).map((a) => a?.result)].find((t) => OWN.test(String(t || '')));
-      if (ownSide) throw new ShotMapError(`light plan: "${clean(ownSide, 80)}" names a side of the face by the person's own left or right — say the screen side (screen-left, screen-right) instead`);
+      if (ownSide && !kb) throw new ShotMapError(`light plan: "${clean(ownSide, 80)}" names a side of the face by the person's own left or right — say the screen side (screen-left, screen-right) instead`);
       // The face's shape, written word for word (Codex x230 P4/P5): required where the director wants modelling; the key
       // comes from a source in front of or beside her, on the side it says.
       if (kb) pl.lightingIntent = typeof j.lightingIntent === 'string' && j.lightingIntent.trim() ? clean(j.lightingIntent, 900) : null;
@@ -570,7 +569,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       // A light the director placed lights the framed face (Denis 10.12, Codex x206 #2): the light department may not
       // say it reaches nothing, and gives at least one result on the framed subject.
       const framedId = analysis.shot?.camera?.lookAtEntityId;
-      for (const p of placements) {
+      for (const p of (kb ? [] : placements)) {
         if (pl.sourceCoverage?.[p.sourceId]) throw new ShotMapError(`light plan: ${p.sourceId} was placed by the director to light the framed subject's face — it reaches her; give its result on her face`);
         // ... a result that survives: one naming a side of its own is dropped later (Codex x207 #2).
         if (framedId && !pl.contributions.some((c) => c.emitterId === p.sourceId && c.targetResults.some((t) => t.entityId === framedId && !SIDED_RESULT.test(t.effect || '')))) throw new ShotMapError(`light plan: ${p.sourceId} was placed by the director to light the framed subject's face — give one contribution from it with a result on her (entityId ${framedId})`);
@@ -602,7 +601,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       if (!plan) { map.writerView.style.parameters = Object.fromEntries(Object.entries(director.styleParameters).map(([k, v]) => [k, v.value])); }
       map.warnings.unshift(...warnings0);
       if (kb) {
-        finishMapKb(map, merged, director, analysis, { exposure: c1?.audit?.exposure || null, lightingIntent: c1?.lightingIntent || null });
+        finishMapKb(map, merged, director, analysis, { exposure: c1?.audit?.exposure || null, lightingIntent: c1?.lightingIntent || null, raw: { atmos: c3, colour: c4 } });
+        if (c1?.coverageDoubts?.length) map.writerView.advisories = [...(map.writerView.advisories || []), ...c1.coverageDoubts.map((d) => `Light plan doubt: ${d}.`)];
         if (placementDoubts.length) map.writerView.advisories = [...(map.writerView.advisories || []), ...placementDoubts.map((d) => `Placement estimate: ${d}. The director decided it; keep it unless it cannot work.`)];
       } else finishMap(map, merged, director, analysis, { exposure: c1?.audit?.exposure || null, modelling: c1?.modellingResult || null });
       mark('D', d0);
@@ -624,9 +624,11 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     try {
       ({ merged, plan, map } = await runD());
       departments.D = { state: 'ok' };
-      const lost = lostSources(c1, map);
+      // KB mode: a source the light plan lost is a doubt for the writer, never a retry or a failure (Codex x238).
+      const lost = kb ? [] : lostSources(c1, map);
+      if (kb) for (const p of lostSources(c1, map)) map.writerView.advisories = [...(map.writerView.advisories || []), `The ${p.kind} (${p.id}) is on, but the light plan's results for it did not fit this frame estimate; say its light only if the frame shows where it falls.`];
       // Lost sources and a dropped key are corrected together, once (Codex x233).
-      if (lost.length || lostKey(c1, map)) {
+      if (lost.length || (!kb && lostKey(c1, map))) {
         const r0 = Date.now();
         const why = (map.warnings || []).map((w) => w.note).slice(0, 4).join(' ');
         const keyId = lostKey(c1, map) ? c1.modellingResult.keyContributionId : null;
@@ -755,7 +757,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const kbQuery = [typed, director.intent?.beat, director.intent?.notice, JSON.stringify(director.lightIntents || {}), c1?.lightingIntent, ...(v.lightingResults || []).flatMap((l) => [l.direction, ...(l.results || [])]), v.colour ? JSON.stringify(v.colour) : '', v.atmosphere?.result, v.exposure].filter(Boolean).join('\n');
       const hasPlacePic = (analysis.scene.references || []).some((r) => ['place', 'background-piece'].includes(r.role));
       const shownLamp = (v.sources || []).some((x) => x.state === 'on' && /^visible/.test(x.inThisFrame || ''));
-      const topics = [...new Set([...topicsOf(kbQuery), 'face-modelling', 'key-direction', 'separation', 'contrast-blacks', 'optics-dof', 'reference-roles', 'time-of-day', ...(hasPlacePic ? ['place-from-picture', 'place-copy-risk', 'place-layout'] : []), ...(shownLamp ? ['practical-in-frame', 'lamp-size-position'] : [])])];
+      const faceShot = analysis.scene.entities.find((e) => e.id === analysis.shot.camera?.lookAtEntityId)?.kind === 'person';
+      const topics = [...new Set([...topicsOf(kbQuery), ...(faceShot ? ['face-modelling', 'skin-texture'] : []), 'key-direction', 'separation', 'contrast-blacks', 'optics-dof', 'reference-roles', 'time-of-day', ...(hasPlacePic ? ['place-from-picture', 'place-copy-risk', 'place-layout'] : []), ...(shownLamp ? ['practical-in-frame', 'lamp-size-position'] : [])])];
       const knowledge = searchSeedanceKb({ text: kbQuery, topics });
       addPass(trace, 'K:knowledge', { output: { topics, positive: knowledge.positive.map((r) => r.id), caution: knowledge.caution.map((r) => r.id), avoid: knowledge.avoid.map((r) => r.id) } });
       const { director: dirView, lightingIntent, advisories, colour, atmosphere, exposure, lightingResults, surfaces, ...facts } = v;

@@ -766,10 +766,12 @@ export function checkModelling(raw, { plan, director, analysis }) {
   const em = srcId ? analysis.scene.emitters.find((m) => m.id === srcId) : null;
   const cam = analysis.shot?.camera?.coord;
   const subjectAt = framed?.sceneCoord || null;
-  const from = srcId ? (em?.sceneCoord?.bearing ? { coord: em.sceneCoord, mode: em.coordMode } : null) : key.kind === 'creative-unseen' && key.sceneDirection?.bearing ? { coord: key.sceneDirection, mode: 'position' } : null;
+  // An added light with its own direction comes from there, even when it repeats a source (the same rule as the resolver).
+  const ownDir = key.kind === 'creative-unseen' && key.sceneDirection?.bearing ? { coord: key.sceneDirection, mode: 'position' } : null;
+  const from = ownDir || (srcId ? (em?.sceneCoord?.bearing ? { coord: em.sceneCoord, mode: em.coordMode } : null) : null);
   if (['direct', 'creative-unseen'].includes(key.kind)) {
     const rel = from && cam?.bearing ? frameDirection(from.coord, cam, { subject: subjectAt, mode: from.mode }).rel : null;
-    if (rel == null) throw E(`key ${key.id}: where its light comes from is unknown — key from a source with a place, or give its sceneDirection`);
+    if (rel == null) throw E(`key ${key.id}: its light has no direction on her face (its source stands at her or has no place) — make the key a bounce off a lit surface in front of or beside her (kind bounce with pathSurfaceIds), or an added light with its own sceneDirection`);
     if (Math.abs(rel) < 67.5) throw E(`keys her face from ${em?.id || key.id}, which is behind her — from behind it lights only an edge; key from a source in front of or beside her`);
     const side = rel == null || Math.abs(rel) < 22.5 || Math.abs(rel) > 157.5 ? null : rel > 0 ? 'right' : 'left';
     if (side && side !== r.litScreenSide) throw E(`says screen-${r.litScreenSide}, but ${em?.id || key.id} lights her from screen-${side}`);

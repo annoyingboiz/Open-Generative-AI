@@ -496,8 +496,8 @@ export function resolveShot(analysis, plan, { look: rawLook = null, userText = '
     // An added light repeats its source: its direction and colour (Codex x105).
     // A direct light or a reflection comes from its own source: the department's own direction never moves a real
     // source (Codex x171).
-    const dirCoord = c.kind === 'creative-unseen' && mot ? mot.sceneCoord : ['direct', 'specular'].includes(c.kind) && em ? em.sceneCoord : (c.sceneDirection || src?.sceneCoord || null);
-    const fd = frameDirection(dirCoord, camCoord, { subject: framed.sceneCoord, mode: src?.coordMode || 'position' });
+    const dirCoord = c.kind === 'creative-unseen' && c.sceneDirection?.bearing ? c.sceneDirection : c.kind === 'creative-unseen' && mot ? mot.sceneCoord : ['direct', 'specular'].includes(c.kind) && em ? em.sceneCoord : (c.sceneDirection || src?.sceneCoord || null);
+    const fd = frameDirection(dirCoord, camCoord, { subject: framed.sceneCoord, mode: c.kind === 'creative-unseen' && c.sceneDirection?.bearing ? 'position' : src?.coordMode || 'position' });
     if (c.kind === 'creative-unseen' && mot && !c.colour) c.colour = mot.colour;
     // A rim or edge needs light from behind; a front light cannot make one (R180, Codex x105).
     c.targetResults = c.targetResults.filter((t) => {

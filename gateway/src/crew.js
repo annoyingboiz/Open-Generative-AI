@@ -774,6 +774,7 @@ export function checkModelling(raw, { plan, director, analysis }) {
   const from = ownDir || (srcId ? (em?.sceneCoord?.bearing ? { coord: em.sceneCoord, mode: em.coordMode } : null) : null);
   if (['direct', 'creative-unseen'].includes(key.kind)) {
     const rel = from && cam?.bearing ? frameDirection(from.coord, cam, { subject: subjectAt, mode: from.mode }).rel : null;
+    if (rel == null && em?.coordMode === 'incoming-direction' && !em?.sceneCoord?.bearing) throw E(`key ${key.id}: ${em.id} (${em.kind}) has no direction in this scene — key with an added light that repeats it (kind creative-unseen, motivationEmitterId ${em.id}) with its own sceneDirection, the side a crew would put it for this shot`);
     if (rel == null) throw E(`key ${key.id}: its light has no direction on her face (its source stands at her or has no place) — make the key a bounce off a lit surface in front of or beside her (kind bounce with pathSurfaceIds), or an added light with its own sceneDirection`);
     if (Math.abs(rel) < 67.5) throw E(`keys her face from ${em?.id || key.id}, which is behind her — from behind it lights only an edge; key from a source in front of or beside her`);
     const side = rel == null || Math.abs(rel) < 22.5 || Math.abs(rel) > 157.5 ? null : rel > 0 ? 'right' : 'left';

@@ -713,7 +713,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       format: 'text', memo: { id: memo.id, name: memo.name, generic: memo.generic, blocks: memo.blocks },
       optics: { shot_map: 'resolved', shot: d.shot, focal: d.f, aperture: d.n, focus: map.writerView.focus.mode },
       shotMap: { status: 'resolved', version: 'crew/3.2', requestId, traceId: trace.runId, departments, contract, conflicts: map.conflicts, warnings: [...map.warnings], problems: res.soft, scene: map.sceneMap, debug: d, measured: Boolean(measured),
-        plan: { intent: director.intent, styles: director.styles, styleParameters: director.styleParameters }, crew: crewInfo, timings,
+        plan: { intent: director.intent, lightIntents: director.lightIntents, styles: director.styles, styleParameters: director.styleParameters }, crew: crewInfo, timings,
         ...(body.debug === true ? { raw: { portrait, preShots, surveys: surveyJson, analysis, director, brief, c1, c3, c4, merged, writerView: map.writerView } } : {}) },
       llm: rw.model, costUsd: costKnown ? Math.round(cost * 1e6) / 1e6 : null, ms: timings.critical,
     };

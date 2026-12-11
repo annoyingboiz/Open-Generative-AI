@@ -324,7 +324,7 @@ export function buildContract({ requestId, typed, labels = [], roles = {}, analy
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
 export const lightBookFingerprint = (b) => sha256(JSON.stringify(canon({ schema: b.schema, atlas: b.atlas, owners: b.owners || null, paths: b.paths, claims: b.claims, conflicts: b.conflicts || [], protection: b.protection || null, pressure: b.pressure || null, proposals: b.proposals || null, acceptedC1: b.acceptedC1 || null, writerCoverage: b.writerCoverage || null, ...(b.placements?.length ? { placements: b.placements } : {}), removed: b.removed || [], checks: b.checks || null })));
 
-export function validateContract(c, { portrait = null, lightBook = undefined } = {}) {
+export function validateContract(c, { portrait = null, lightBook = undefined, kb = false } = {}) {
   const hard = [];
   const soft = [];
   if (!c || typeof c !== 'object') return { hard: ['contract: missing'], soft };
@@ -466,5 +466,8 @@ export function validateContract(c, { portrait = null, lightBook = undefined } =
   if (reserved) hard.push(`assembly: internal id ${reserved[0]} in the prompt`);
   if (!c.assembly?.reviewedPrompt) hard.push('assembly: no reviewed prompt');
   else if (c.assembly.promptHash !== sha256(c.assembly.reviewedPrompt)) hard.push('assembly: prompt hash does not match the prompt');
+  // KB mode (11.12): a light department's judgement (a reason not given, an uncertain source left unused) is a doubt the
+  // writer weighed, not a broken contract; integrity, author facts, off sources that light and ids stay hard.
+  if (kb) { const JUDGEMENT = /needs the reason "off"|an uncertain source with no retained light|kept out by the author but without the author's reason|which did not survive into the shot/; for (const p of hard.filter((x) => JUDGEMENT.test(x))) soft.push(p); return { hard: hard.filter((x) => !JUDGEMENT.test(x)), soft }; }
   return { hard, soft };
 }

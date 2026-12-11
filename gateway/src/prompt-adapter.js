@@ -822,7 +822,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     // The writer's coverage is part of the light book's identity (Codex x163): bound before the contract is built.
     if (lightBook) { const cov = writerMapCoverage(outW.prompt, outW.map); lightBook.writerCoverage = { mapped: cov.mapped, total: cov.total, given: Array.isArray(outW.map) }; }
     const contract = buildContract({ requestId, typed, labels: (Array.isArray(ctx0.tags) ? ctx0.tags : []).map((t) => ({ tag: String(t?.tag || ''), label: String(t?.label || '') })), roles: roleMap, analysis, director, plan, map, portrait, departments, lightBook, prompt: outW.prompt.trim(), look: cleanLook(body.look) || null, panelLook: cleanLook(body.panelLook), target: { model: String(body.model?.family || '').slice(0, 120) || null, provider: null, mode: ctx0.mode ? clean(ctx0.mode, 60) : null, duration: Number(ctx0.duration) || null, aspect: ctx0.aspect || null } });
-    const cv = validateContract(contract, { portrait, lightBook });
+    const cv = validateContract(contract, { portrait, lightBook, kb });
     if (cv.hard.length) fail(`the scene contract is broken: ${cv.hard[0]}`, { problems: cv.hard });
     contract.status.warnings = cv.soft;
     const lostW = tags.filter((t) => !tagsIn(outW.prompt).includes(t));

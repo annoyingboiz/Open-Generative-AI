@@ -344,7 +344,8 @@ export function finishMap(map, merged, director, analysis, { exposure = null, mo
   // The place's signature (Codex x230 P2, Gate 1g A_1 lost the café): two or three large parts of the pictured place the
   // director chose, where they sit in this frame — said once, word for word; small contents stay quiet.
   const sig = placeSignature(director?.placeSignature, analysis, map, v);
-  if (sig) {
+  if (sig?.why) map.warnings = [...(map.warnings || []), { id: 'place-signature-dropped', note: `The director's place layout was not written: ${sig.why}.` }];
+  if (sig?.sentence) {
     v.placeSignature = sig.sentence;
     const keep = new Set(sig.names);
     map.check.quietNames = (map.check.quietNames || []).filter((n) => !keep.has(n));
@@ -787,11 +788,14 @@ export function checkModelling(raw, { plan, director, analysis }) {
 // a person, a light source or a small thing; two or three, each once. Anything else: none (the rest of the place stays
 // the picture's, said by its colours).
 const SMALL_THING = /\b(?:cups?|mugs?|glass(?:es)?|plants?|flowers?|books?|bottles?|plates?|vases?|candles?|signs?|menus?|jars?|frames?|pictures?|posters?|ornaments?|boxes|box|bags?|chairs?|stools?)\b/i;
+const tagKey = (t) => String(t || '').toLowerCase().replace(/^@/, '');
 export function placeSignature(sig, analysis, map, v) {
   const anchors = sig?.anchors || [];
-  if (anchors.length < 2 || anchors.length > 3) return null;
-  const placeTags = new Set((analysis.scene.references || []).filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => String(r.tag || '').toLowerCase()));
-  if (!placeTags.size) return null;
+  if (!anchors.length) return null;
+  const no = (why) => ({ why });
+  if (anchors.length < 2 || anchors.length > 3) return no(`${anchors.length} parts (two or three)`);
+  const placeTags = new Set((analysis.scene.references || []).filter((r) => r.role === 'place' || r.role === 'background-piece').map((r) => tagKey(r.tag)));
+  if (!placeTags.size) return no('no place picture');
   const items = new Map((map.debug?.items || []).map((x) => [x.id, x]));
   const F = map.debug?.F || 0;
   const emitterEnt = new Set(analysis.scene.emitters.map((m) => m.entityId).filter(Boolean));
@@ -799,15 +803,16 @@ export function placeSignature(sig, analysis, map, v) {
   for (const a of anchors) {
     const e = analysis.scene.entities.find((x) => x.id === a.objectId);
     const it = items.get(a.objectId);
-    if (!e || !a.screenRegion || seen.has(e.id) || e.kind === 'person' || emitterEnt.has(e.id)) return null;
+    if (!e || !a.screenRegion || seen.has(e.id) || e.kind === 'person' || emitterEnt.has(e.id)) return no(`${a.objectId}: not a usable part`);
     // Of the place picture itself, seen behind the focus in this shot; its side is the shot's, never the answer's (x232).
-    const pic = [e.refTag, ...(e.referenceTags || [])].some((t) => t && placeTags.has(String(t).toLowerCase()));
-    if (!pic || !it || it.state !== 'visible' || !(it.z?.[0] > F)) return null;
+    const pic = [e.refTag, ...(e.referenceTags || [])].some((t) => t && placeTags.has(tagKey(t)));
+    if (!pic) return no(`${e.name}: not from the place picture`);
+    if (!it || it.state !== 'visible' || !(it.z?.[0] > F)) return no(`${e.name}: the shot does not show it behind her (${it ? `${it.state}, depth ${it.z?.[0]} vs focus ${F}` : 'not in the shot'})`);
     const rg = String(it.region || '');
     const side = /^(?:upper-|lower-)?left$/.test(rg) ? 'left' : /^(?:upper-|lower-)?right$/.test(rg) ? 'right' : /^(?:upper-|lower-)?centre$/.test(rg) ? 'centre' : null;
-    if (!side || side !== a.screenRegion) return null;
+    if (!side || side !== a.screenRegion) return no(`${e.name}: at ${rg || 'no region'} in the shot, not ${a.screenRegion}`);
     const nm = String(e.name || '').toLowerCase().replace(/^(?:the|a|an) /, '').trim();
-    if (!nm || SMALL_THING.test(nm) || new RegExp(`\\b(?:${HIDDEN_FIXTURE_WORDS.join('|')})\\b`, 'i').test(nm)) return null;
+    if (!nm || SMALL_THING.test(nm) || new RegExp(`\\b(?:${HIDDEN_FIXTURE_WORDS.join('|')})\\b`, 'i').test(nm)) return no(`${e.name}: a small thing or a light`);
     seen.add(e.id); names.push(String(e.name).toLowerCase());
     parts.push(`the ${nm} ${a.screenRegion === 'left' ? 'at frame left' : a.screenRegion === 'right' ? 'at frame right' : 'in the middle of the frame'}`);
   }

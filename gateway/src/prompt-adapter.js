@@ -685,7 +685,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       // A protected plan without its light book would lose its protection: fail closed (Codex x160).
       if (map.writerView.lightPlan) { departments.D = { state: 'failed', reason: 'the light book could not be built' }; fail(`resolving the shot: the light book could not be built (${clean(error.message, 120)})`); }
     }
-    addPass(trace, 'D:output', { output: { c1Final: c1, writerView: map.writerView, retainedContributions: map.retainedContributions, sourceShots: map.sourceShots, warnings: map.warnings, lightScheme: map.lightScheme || null } });
+    addPass(trace, 'D:output', { output: { c1Final: c1, writerView: map.writerView, retainedContributions: map.retainedContributions, sourceShots: map.sourceShots, warnings: map.warnings, lightScheme: map.lightScheme || null, items: (map.debug?.items || []).map((x) => ({ id: x.id, state: x.state, region: x.region, z: x.z })), focusF: map.debug?.F ?? null } });
 
     // E — writer, F — checks; hard problems are never returned.
     // Each part of the view gets the id the writer cites for it (stage B: the writer's own sentence→decision map).

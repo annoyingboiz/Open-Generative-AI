@@ -183,11 +183,11 @@ test('x231 P2: the place signature names two or three large parts of the place p
   const map = { debug: { F: 100, items: ['ww', 'sh', 'ct', 'cup', 'p1'].map((id) => ({ id, state: 'visible', z: [400, 600], region: REG[id] })) } };
   const sig = (anchors) => placeSignature({ anchors }, an, map, V());
   assert.deepEqual(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'sh', screenRegion: 'centre' }, { objectId: 'ct', screenRegion: 'right' }]), { sentence: 'Behind her, the café keeps its layout: the window wall at frame left, the shelves in the middle of the frame and the counter at frame right.', names: ['the window wall', 'the shelves', 'the counter'] });
-  assert.equal(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'cup', screenRegion: 'right' }]), null, 'a small thing');
-  assert.equal(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'p1', screenRegion: 'right' }]), null, 'a lamp');
-  assert.equal(sig([{ objectId: 'ww', screenRegion: 'left' }]), null, 'one part is not a layout');
-  assert.equal(sig([{ objectId: 'ww', screenRegion: 'right' }, { objectId: 'sh', screenRegion: 'centre' }]), null, 'a side the shot does not give');
-  assert.equal(placeSignature({ anchors: [{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'sh', screenRegion: 'centre' }] }, A({ references: [{ tag: '@image1', role: 'character' }] }), map, V()), null, 'no place picture');
+  assert.ok(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'cup', screenRegion: 'right' }])?.why, 'a small thing');
+  assert.ok(sig([{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'p1', screenRegion: 'right' }])?.why, 'a lamp');
+  assert.ok(sig([{ objectId: 'ww', screenRegion: 'left' }])?.why, 'one part is not a layout');
+  assert.ok(sig([{ objectId: 'ww', screenRegion: 'right' }, { objectId: 'sh', screenRegion: 'centre' }])?.why, 'a side the shot does not give');
+  assert.ok(placeSignature({ anchors: [{ objectId: 'ww', screenRegion: 'left' }, { objectId: 'sh', screenRegion: 'centre' }] }, A({ references: [{ tag: '@image1', role: 'character' }] }), map, V())?.why, 'no place picture');
 });
 
 test('x233: an author-set state keeps its authority; the signature takes two or three parts and only a sided or centre region', async () => {
@@ -201,8 +201,8 @@ test('x233: an author-set state keeps its authority; the signature takes two or 
   const an = A({ entities: ['a', 'b', 'c', 'd'].map((id) => ({ id, name: `the ${id} wall`, kind: 'architecture', refTag: '@image2' })) });
   const map = (rg) => ({ debug: { F: 100, items: ['a', 'b', 'c', 'd'].map((id) => ({ id, state: 'visible', z: [400, 600], region: rg[id] })) } });
   const four = ['a', 'b', 'c', 'd'].map((id) => ({ objectId: id, screenRegion: 'left' }));
-  assert.equal(placeSignature({ anchors: four }, an, map({ a: 'left', b: 'left', c: 'left', d: 'left' }), V()), null, 'four parts');
-  assert.equal(placeSignature({ anchors: [{ objectId: 'a', screenRegion: 'left' }, { objectId: 'b', screenRegion: 'centre' }] }, an, map({ a: 'left', b: 'edge' }), V()), null, 'edge is not the middle');
+  assert.ok(placeSignature({ anchors: four }, an, map({ a: 'left', b: 'left', c: 'left', d: 'left' }), V())?.why, 'four parts');
+  assert.ok(placeSignature({ anchors: [{ objectId: 'a', screenRegion: 'left' }, { objectId: 'b', screenRegion: 'centre' }] }, an, map({ a: 'left', b: 'edge' }), V())?.why, 'edge is not the middle');
 });
 
 test('dry run 11.12: a sun with no direction gets the director\'s direction for the shot; never over a given one', async () => {

@@ -4,46 +4,79 @@
   {
    "text": "[@Image2] is [the café]: it keeps its layout, materials and colours, but in this shot it is the out-of-focus background. Do not take its camera viewpoint, composition, depth of field or edge sharpness; re-render it behind the focal plane.",
    "status": "ok",
-   "topics": ["references", "depth-of-field"],
+   "topics": [
+    "references",
+    "depth-of-field"
+   ],
    "when": "a place picture whose part behind the focus is strongly soft (FACTS references[].outOfFocusBackground true); drop 'camera viewpoint, composition, ' only when the author asks for the picture's view or layout; add 'Its light and time of day come from this shot.' when FACTS references[].lightFromThisShot is true",
    "purpose": "the place picture as the out-of-focus background: place kept, its sharpness not copied",
-   "slots": ["@Image2", "the café"],
+   "slots": [
+    "@Image2",
+    "the café"
+   ],
    "evidence": "12.47 café 6.3-8.3 px edge blur against 3.6-5.7 without; park 12.48 9.8-12.8 px; without these words (12.61) the café came out sharper and was rebuilt in 3 of 12"
   },
   {
    "text": "[@Image3] is [the wall]: it keeps its shape, materials and colours, but in this shot it is out of focus. Do not take its depth of field or edge sharpness; re-render it behind the focal plane.",
    "status": "ok",
-   "topics": ["references", "depth-of-field"],
+   "topics": [
+    "references",
+    "depth-of-field"
+   ],
    "when": "a background-piece picture (one part of the background) behind a strongly soft focus",
    "purpose": "a piece of the background as out of focus without copying its sharpness",
-   "slots": ["@Image3", "the wall"],
+   "slots": [
+    "@Image3",
+    "the wall"
+   ],
    "evidence": "same tests as the place line (12.47-12.48)"
   },
   {
-   "text": "Behind [her], [the café] lies beyond the focal plane and dissolves into large, unreadable soft shapes with round bokeh; the background blur stays the same through the whole shot.",
+   "text": "[Aperture wide open, thin focus]: [the woman] is sharp[, especially the eyes]; everything behind [the woman] lies beyond the focal plane and dissolves into large, unreadable soft shapes with round bokeh; the background blur stays the same through the whole shot.",
    "status": "ok",
-   "topics": ["depth-of-field"],
+   "topics": [
+    "depth-of-field"
+   ],
    "when": "strongly soft background where the author named nothing behind the subject (FACTS focus.background 'wash')",
    "purpose": "strong, steady background blur",
-   "slots": ["her", "the café"],
-   "evidence": "12.47-12.48 strong blur; without 'dissolves' the background stayed sharper (12.50 R180, 12.52 park 4.8 px)"
+   "slots": [
+    "Aperture wide open, thin focus (FACTS focus.provenOpening)",
+    "the woman",
+    "especially the eyes (only for a face)"
+   ],
+   "evidence": "181 December clips used this exact sentence (12.47-12.59); 12.47-12.48 strong blur; without 'dissolves' the background stayed sharper (12.50 R180, 12.52 park 4.8 px). Gate 2e (12.12) with a shortened 'Behind her, the café lies beyond…' form: background sharp 3 of 4"
   },
   {
-   "text": "Behind [her], [the painting and the doorway] lies beyond the focal plane, its details unreadable; the background blur stays the same through the whole shot.",
+   "text": "[Aperture wide open, thin focus]: [the woman] is sharp[, especially the eyes]; everything behind [the woman] lies beyond the focal plane, its details unreadable; the background blur stays the same through the whole shot.",
    "status": "ok",
-   "topics": ["depth-of-field"],
+   "topics": [
+    "depth-of-field"
+   ],
    "when": "strongly soft background where the author named things behind the subject (FACTS focus.background 'named'): never 'dissolves' there",
    "purpose": "blur that keeps the author's named things",
-   "slots": ["her", "the painting and the doorway"],
+   "slots": [
+    "Aperture wide open, thin focus (FACTS focus.provenOpening)",
+    "the woman",
+    "especially the eyes (only for a face)"
+   ],
    "evidence": "'dissolves' erased the named painting and doorway (12.45) and the window came back 2 of 3 (12.53); this form kept them (12.49)"
   },
   {
    "text": "Behind [the woman] [the café] falls darker than [her] face: its light fades from [a faint warm patch behind her shoulder] into near-black edges.",
    "status": "ok",
-   "topics": ["contrast-exposure", "lighting-quality", "depth-of-field"],
+   "topics": [
+    "contrast-exposure",
+    "lighting-quality",
+    "depth-of-field"
+   ],
    "when": "evening or night interior, low key, the face brighter than the background; never by day (a bright wall or window by day is normal)",
    "purpose": "describe the background by its light instead of its things: deeper and softer",
-   "slots": ["the woman", "the café", "her", "a faint warm patch behind her shoulder"],
+   "slots": [
+    "the woman",
+    "the café",
+    "her",
+    "a faint warm patch behind her shoulder"
+   ],
    "evidence": "12.56 B 8.8 px against 6.2 with colours; 12.59 low key 6 of 6 passed the checklist (café with picture, kitchen without)"
   }
  ]

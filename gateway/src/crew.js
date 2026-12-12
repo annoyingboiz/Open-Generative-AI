@@ -359,7 +359,9 @@ export function finishMapKb(map, merged, director, analysis, { exposure = null, 
   // behind the subject; "named": the author named things there (never "dissolves", 12.45).
   const focusRaw = String(map.check?.focusSentence || '');
   const blurCase = focusRaw.includes(WASH_FOCUS) ? 'wash' : focusRaw.includes(NAMED_FOCUS) ? 'named' : null;
-  if (v.focus && blurCase) v.focus.background = blurCase;
+  // The proven sentence's own opening ("Aperture wide open, thin focus", "Shallow focus", …), as the shot map wrote it.
+  const opening = blurCase ? focusRaw.split(':')[0].trim() : null;
+  if (v.focus && blurCase) { v.focus.background = blurCase; v.focus.provenOpening = opening; }
   const blurPics = [];
   for (const r of v.references || []) {
     if (!r.asBackground) continue;
@@ -376,8 +378,10 @@ export function finishMapKb(map, merged, director, analysis, { exposure = null, 
     // proven sentences), surfaces and the room's shell (wall, floor, ceiling).
     const lampIds = new Set((analysis.scene.emitters || []).map((m) => m.entityId).filter(Boolean));
     const notListed = new Set(analysis.scene.entities.filter((e) => lampIds.has(e.id) || e.id === analysis.scene.environment?.placeObjectId || e.kind === 'surface' || e.kind === 'light-fixture').map((e) => e.name.toLowerCase()));
-    const quiet = blurCase ? (map.check.quietNames || []).filter((n) => !notListed.has(n) && !/\b(?:wall|walls|floor|ceiling|ground|sky|room)$/.test(n)) : [];
-    map.check.provenBlur = (blurCase || blurPics.length) ? { focus: blurCase, pictures: blurPics, quiet, timeOfDay: analysis.scene.environment?.timeOfDay || null } : null;
+    // Large parts of the place may be said once with their screen side (proven rule 29): only small contents count.
+    const kindOf = new Map(analysis.scene.entities.map((e) => [e.name.toLowerCase(), e.kind]));
+    const quiet = blurCase ? (map.check.quietNames || []).filter((n) => !notListed.has(n) && ['prop', 'product', 'animal', 'person'].includes(kindOf.get(n))) : [];
+    map.check.provenBlur = (blurCase || blurPics.length) ? { focus: blurCase, opening, pictures: blurPics, quiet, timeOfDay: analysis.scene.environment?.timeOfDay || null } : null;
   }
   if (map.check) map.check.focusSentence = null;
   if (merged.atmosphere) v.atmosphere = { medium: merged.atmosphere.medium, result: merged.atmosphere.result, zones: merged.atmosphere.zones, physics: merged.atmosphere.physics };
@@ -461,9 +465,11 @@ export function provenBlurCheck(prompt, map) {
     if (!m) out.push(`the proven ${p.role === 'background-piece' ? 'background-piece' : 'place'} line for @${String(p.tag).replace(/^@/, '')} is not written word for word${p.keepPictureView ? ' (without "camera viewpoint, composition, ": the author asks for the picture\'s view)' : ''}${p.lightFromThisShot ? ' (ending with "Its light and time of day come from this shot.")' : ''} — grammar: Proven blur set; swap only the [bracketed] slots`);
     else rest = rest.replace(normText(m[0]).trim().replace(/^References:\s*/, ''), ' ');
   }
-  if (pb.focus === 'wash' && !flat.includes(PROVEN_WASH)) out.push(`the proven focus sentence for a background the author named nothing in ("… ${PROVEN_WASH}") is not written word for word`);
+  // The whole December sentence (181 clips): its opening, the subject sharp, "everything behind …", the tail.
+  const focusRe = (tail) => new RegExp(`${pb.opening ? reEsc(pb.opening) : '[A-Z][^.:;]{2,40}'}: [^.:;\\n]{1,60} is sharp(?:, especially [^.;:]{1,30})?; everything behind [^.;:\\n]{1,60} ${reEsc(tail)}`, 'i');
+  if (pb.focus === 'wash' && !focusRe(PROVEN_WASH).test(flat)) out.push(`the proven focus sentence is not written word for word: "${pb.opening || 'Aperture wide open, thin focus'}: [the woman] is sharp[, especially the eyes]; everything behind [the woman] ${PROVEN_WASH}."`);
   if (pb.focus === 'named') {
-    if (!flat.includes(PROVEN_NAMED)) out.push(`the proven focus sentence for named things behind the subject ("… ${PROVEN_NAMED}") is not written word for word`);
+    if (!focusRe(PROVEN_NAMED).test(flat)) out.push(`the proven focus sentence is not written word for word: "${pb.opening || 'Aperture wide open, thin focus'}: [the woman] is sharp[, especially the eyes]; everything behind [the woman] ${PROVEN_NAMED}."`);
     if (/\bdissolv/i.test(flat)) out.push('"dissolves" with things the author named behind the subject: it erases them (12.45) — use the named form');
   }
   // The night background-by-light sentence is never for a day shot (grammar; Codex x257).

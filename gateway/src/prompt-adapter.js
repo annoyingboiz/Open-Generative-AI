@@ -772,7 +772,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const proven = pb ? kbUnits().filter((r) => r.source?.locator === 'proven-phrase') : [];
       const pinOf = (re) => proven.filter((r) => re.test(r.text)).map((r) => r.id);
       const pin = pb ? [...((pb.pictures || []).some((x) => x.role === 'place') ? pinOf(/out-of-focus background\. Do not take its camera viewpoint/) : []), ...((pb.pictures || []).some((x) => x.role === 'background-piece') ? pinOf(/it keeps its shape, materials and colours/) : []), ...(pb.focus === 'wash' ? pinOf(/dissolves into large, unreadable soft shapes/) : []), ...(pb.focus === 'named' ? pinOf(/its details unreadable; the background blur/) : [])] : [];
-      const knowledge = searchSeedanceKb({ text: kbQuery, qvec, topics, pin });
+      let knowledge = searchSeedanceKb({ text: kbQuery, qvec, topics, pin });
       addPass(trace, 'K:knowledge', { output: { topics, positive: knowledge.positive.map((r) => r.id), caution: knowledge.caution.map((r) => r.id), avoid: knowledge.avoid.map((r) => r.id), texts: Object.fromEntries([...knowledge.positive, ...knowledge.caution, ...knowledge.avoid].map((r) => [r.id, r.text])) } });
       // What each reference picture itself shows (its own description and its lights as seen there) next to this shot's
       // state of those lights, so the writer can tell whether the picture's light is this shot's (Codex x244 #4).
@@ -781,7 +781,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       if (pictures.length) v.referencePictures = pictures;
       const { director: dirView, lightingIntent, advisories: adv0, colour, atmosphere, exposure, lightingResults, surfaces, ...facts } = v;
       const advisories = [...new Set(adv0 || [])];
-      const packet = [
+      const makePacket = () => [
         `AUTHOR TEXT:\n${typed}`,
         `FACTS (data):\n${JSON.stringify({ ...facts, requiredTags: tags.map((t) => `@${t}`) }, null, 1)}`,
         `DIRECTOR (data):\n${JSON.stringify({ intent: director.intent, ...dirView }, null, 1)}`,
@@ -789,6 +789,16 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         `ADVISORIES (data):\n${JSON.stringify(advisories || [])}`,
         `SEEDANCE KNOWLEDGE (data):\n${JSON.stringify(knowledge, null, 1)}`,
       ].join('\n\n');
+      // The whole call must fit the text model's input cap (60 000 characters, llm.js) with room for one rewrite's
+      // notes: the knowledge shrinks, the pinned proven records and the facts stay (dry run 12.12: café A over the cap).
+      let packet = makePacket();
+      const room = 56000 - specialistPrompt({ modelName, notes: '' }).length;
+      for (let budget = 8000, i = 0; packet.length > room && i < 4; i += 1) {
+        budget = Math.max(1500, budget - Math.ceil((packet.length - room) / 3.2) - 400);
+        knowledge = searchSeedanceKb({ text: kbQuery, qvec, topics, pin, tokenBudget: budget });
+        packet = makePacket();
+      }
+      if (packet.length > room) trace.passes.push({ pass: 'K', call: 'budget', status: 'over', chars: packet.length, room });
       const kbIds = new Set([...knowledge.positive, ...knowledge.caution, ...knowledge.avoid].map((r) => r.id));
       const check = (out) => {
         if (!out?.prompt) return { hard: ['no JSON answer'], soft: [] };

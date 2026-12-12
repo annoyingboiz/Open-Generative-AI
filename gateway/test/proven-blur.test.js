@@ -53,3 +53,14 @@ test('proven blur set: nothing asked when the shot has no strong blur', () => {
   assert.deepEqual(provenBlurCheck('anything', mapOf(null)), []);
   assert.deepEqual(provenBlurCheck('anything', { check: {} }), []);
 });
+
+test('proven blur set: one whole entry — nothing between the tag and "is", no unasked suffix, day from the scene fact (Codex x258)', () => {
+  const map = mapOf({ focus: null, pictures: [{ tag: 'image2', role: 'place' }], quiet: [] });
+  assert.equal(provenBlurCheck(`References: ${PLACE('Image2').replace('@Image2 is', '@Image2 reference is')}`, map).length, 1);
+  assert.equal(provenBlurCheck(`References: ${PLACE('Image2')} Its light and time of day come from this shot.`, map).length, 1);
+  assert.deepEqual(provenBlurCheck(`References: @Image1 is the woman. ${PLACE('Image2')}\nScene: x.`, map), []);
+  assert.deepEqual(provenBlurCheck(`References:\n${PLACE('Image2')}\n@Image1 is the woman.`, map), []);
+  const night = 'Behind the woman the café falls darker than her face: its light fades from a warm patch into near-black edges.';
+  assert.equal(provenBlurCheck(`${night} Evening.`, mapOf({ focus: null, pictures: [], quiet: [], timeOfDay: 'late morning' })).length, 1);
+  assert.deepEqual(provenBlurCheck(`${night} Sunlight from the street lamp.`, mapOf({ focus: null, pictures: [], quiet: [], timeOfDay: 'evening' })), []);
+});

@@ -154,7 +154,7 @@ export function searchSeedanceKb({ text = '', qvec = null, topics = [], positive
   let used = 0;
   // Records the shot's facts call for (the proven blur set, Codex x257): always given first, whatever the search scored —
   // the code chooses which records the specialist reads, never the prompt's words.
-  const pinned = pin.map((id) => INDEX.docs.find((d) => d.r.id === id)?.r).filter(Boolean).map(view);
+  const pinned = pin.map((id) => INDEX.docs.find((d) => d.r.id === id)?.r).filter((r) => r && r.status === 'tested-ok').map(view);
   for (const r of pinned) { used += est(JSON.stringify(r)); out.positive.push(r); }
   const pinnedIds = new Set(pinned.map((r) => r.id));
   // A share for every lane, so official and community examples are not crowded out by our own tests.

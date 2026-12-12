@@ -6,7 +6,7 @@ import { opticsBrief, cleanLook, REF_ROLES, cleanRoles, placeTagOf, CAMERAS } fr
 import { directorLayer, DIRECTIONS } from './cinema.js';
 import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMapApplies, mergePriorScene, ShotMapError, ROLES } from './shot-map.js';
 import { writerPrompt, specialistPrompt } from './shot-map-prompts.js';
-import { queryVector } from './seedance-kb/embed.js';
+import { queryVectors, warmEmbedder } from './seedance-kb/embed.js';
 const SEEDANCE_CAPS = (() => { try { return fs.readFileSync(new URL('./seedance-kb/capabilities.md', import.meta.url), 'utf8').replace(/<!--[\s\S]*?-->\s*/, '').trim(); } catch { return ''; } })();
 import { searchSeedanceKb } from './seedance-kb/index.js';
 import { topicsOf } from './seedance-kb/topics.js';
@@ -98,6 +98,7 @@ export function loadMemos(dir = DIR) {
 }
 
 export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => null, measureDepth = null, surveyCache = null, crewModels = {}, crewSurveys = false, crewEffort = {}, traces = null, astraKb = false, kbVectors = false }) {
+  if (kbVectors) setTimeout(() => warmEmbedder({ log }), 1000).unref?.();
   let memos = loadMemos(dir);
   let loadedAt = Date.now();
   // Edited notes are picked up without a restart (checked at most once a minute).
@@ -765,7 +766,7 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const faceShot = analysis.scene.entities.find((e) => e.id === analysis.shot.camera?.lookAtEntityId)?.kind === 'person';
       const topics = [...new Set([...topicsOf(kbQuery), ...(faceShot ? ['face-modelling', 'skin-texture'] : []), 'key-direction', 'separation', 'contrast-blacks', 'optics-dof', 'reference-roles', 'time-of-day', ...(hasPlacePic ? ['place-from-picture', 'place-copy-risk', 'place-layout'] : []), ...(shownLamp ? ['practical-in-frame', 'lamp-size-position'] : [])])];
       // Meaning search next to the words (Denis 12.12); without the model in time the search stays on words.
-      const qvec = kbVectors ? await queryVector(kbQuery).catch((e) => { log?.warn?.(`kb embedding: ${e.message}`); return null; }) : null;
+      const qvec = kbVectors ? await queryVectors([typed, [director.intent?.beat, director.intent?.notice].filter(Boolean).join('. '), director.lightIdea, c1?.lightingIntent, [v.colour ? JSON.stringify(v.colour) : '', v.atmosphere?.result].filter(Boolean).join('. ')]) : null;
       const knowledge = searchSeedanceKb({ text: kbQuery, qvec, topics });
       addPass(trace, 'K:knowledge', { output: { topics, positive: knowledge.positive.map((r) => r.id), caution: knowledge.caution.map((r) => r.id), avoid: knowledge.avoid.map((r) => r.id), texts: Object.fromEntries([...knowledge.positive, ...knowledge.caution, ...knowledge.avoid].map((r) => [r.id, r.text])) } });
       // What each reference picture itself shows (its own description and its lights as seen there) next to this shot's

@@ -6,11 +6,10 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TOPICS, topicsOf } from './topics.js';
-import { unpackVectors } from './embed.js';
+import { unpackVectors, EMB_SHA256 } from './embed.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let KB = null;
-let OVERLAY_MTIME = 0;
 const overlayFile = () => (process.env.KB_FINDINGS === '0' ? null : process.env.KB_FINDINGS || path.join(process.env.DATA_DIR || '/data', 'seedance-kb', 'test-findings.json'));
 // Same shape as scripts/seedance-kb/mined-gates.json; same mapping as the builder.
 export function overlayRecords(j) {
@@ -22,13 +21,33 @@ const STOP = new Set('the a an and or of to in on at for with by is are be it it
 const tokens = (t) => String(t || '').toLowerCase().normalize('NFKC').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w)).map((w) => w.replace(/(?:ing|ed|es|s)$/u, '') || w);
 const WEIGHT = { 'tested-ok': 3, official: 1.6, community: 1, 'atlas-idea': 0.8, 'tested-weak': 1, 'tested-fail': 1 };
 
+function makeDoc(r) {
+  const tf = new Map();
+  for (const w of tokens(`${r.text} ${(r.conditions || []).join(' ')} ${r.notes || ''} ${r.topics.join(' ')}`)) tf.set(w, (tf.get(w) || 0) + 1);
+  let len = 0; for (const v of tf.values()) len += v;
+  return { r, tf, len, tt: new Set(tokens(r.text)) };
+}
+// The text a unit is embedded by (the builder and the stale check use the same function).
+export const embedInput = (r) => `${r.text} ${(r.conditions || []).join(' ')} ${/purpose:/.test(r.notes || '') ? r.notes : ''}`.slice(0, 900);
+export const embedInputsHash = (units) => crypto.createHash('sha256').update(units.map((r) => `${r.id}\u0000${embedInput(r)}`).join('\u0001')).digest('hex');
+
+// Live findings (Denis 12.12; Codex x251): a small index of their own beside the base one, rebuilt only when the file
+// changes; a broken or missing file means no live findings, never a failed search.
+let OV = { mtime: -1, docs: [] };
+function overlayDocs() {
+  const f = overlayFile();
+  let st = null; try { st = f ? fs.statSync(f) : null; } catch { st = null; }
+  const m = st ? st.mtimeMs : 0;
+  if (m === OV.mtime) return OV.docs;
+  let docs = [];
+  if (st) { try { const have = new Set(KB.records.map((r) => r.id)); docs = overlayRecords(JSON.parse(fs.readFileSync(f, 'utf8'))).filter((r) => !have.has(r.id)).map(makeDoc); } catch { docs = []; } }
+  OV = { mtime: m, docs };
+  return docs;
+}
+
 export function loadKb(file = path.join(HERE, 'kb.json')) {
   if (KB && !file) return KB;
   KB = JSON.parse(fs.readFileSync(file, 'utf8'));
-  // Findings of our newest paid tests (Denis 12.12): appended by scripts/seedance-kb/ingest-findings.mjs into the data
-  // volume and used at once, before they are folded into the repository's mined file at the next build.
-  const ov = overlayFile();
-  if (ov && fs.existsSync(ov)) { try { const extra = overlayRecords(JSON.parse(fs.readFileSync(ov, 'utf8'))); const have = new Set(KB.records.map((r) => r.id)); KB = { ...KB, records: [...KB.records, ...extra.filter((r) => !have.has(r.id))] }; OVERLAY_MTIME = fs.statSync(ov).mtimeMs; } catch { /* a broken overlay never stops the search */ } }
   // Others' long prompts are indexed by their craft sentences (dry-run audit 11.12): a whole story prompt matched a light
   // query by its dialogue ("pinches her cheeks") and showed none of its craft.
   const CRAFT = /\b(?:light\w*|lit|lamp\w*|shadow\w*|sun\w*|daylight|backlight\w*|rim|silhouette\w*|glow\w*|contrast|expos\w*|highlight\w*|key|fill|bounce\w*|bokeh|focus\w*|depth of field|lens|aperture|shot|close-up|framing|frame\w*|camera|angle|eye level|composition|colou?r\w*|grade|tone\w*|haze|fog|mist|atmosphere|warm|cool|cinematic|film)\b/i;
@@ -42,12 +61,7 @@ export function loadKb(file = path.join(HERE, 'kb.json')) {
     for (let i = 0; i < sn.length; i += 1) { const t = sn[i] + (sn[i + 1] && sn[i].length + sn[i + 1].length < 300 ? ` ${sn[i + 1]}` : ''); if (!CRAFT.test(t) || STORY.test(t)) continue; const topics = topicsOf(t).filter((k) => r.topics.includes(k) || TOPICS.includes(k)); if (!topics.length) continue; out.push({ ...r, id: `${r.id}#${i + 1}`, text: t, topics }); }
     return out;
   });
-  const docs = units.map((r) => {
-    const tf = new Map();
-    for (const w of tokens(`${r.text} ${(r.conditions || []).join(' ')} ${r.notes || ''} ${r.topics.join(' ')}`)) tf.set(w, (tf.get(w) || 0) + 1);
-    let len = 0; for (const v of tf.values()) len += v;
-    return { r, tf, len, tt: new Set(tokens(r.text)) };
-  });
+  const docs = units.map(makeDoc);
   const df = new Map();
   for (const d of docs) for (const w of d.tf.keys()) df.set(w, (df.get(w) || 0) + 1);
   const avg = docs.reduce((s, d) => s + d.len, 0) / Math.max(1, docs.length);
@@ -57,7 +71,8 @@ export function loadKb(file = path.join(HERE, 'kb.json')) {
     const meta = JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'kb-emb.json'), 'utf8'));
     const vec = unpackVectors(fs.readFileSync(path.join(path.dirname(file), 'kb-emb.bin')), meta.dims);
     const at = new Map(meta.ids.map((id, i) => [id, i]));
-    if (vec.n === meta.ids.length) { INDEX.emb = { vec, model: meta.model }; for (const d of docs) d.ei = at.get(d.r.id); }
+    // Only vectors built from exactly these units and inputs with the pinned model (Codex x251); otherwise none.
+    if (vec.n === meta.ids.length && meta.inputsHash === embedInputsHash(units) && meta.modelSha === EMB_SHA256.model) { INDEX.emb = { vec, model: meta.model }; for (const d of docs) d.ei = at.get(d.r.id); }
   } catch { /* keyword search only */ }
   return KB;
 }
@@ -83,19 +98,19 @@ const est = (t) => Math.ceil(String(t).length / 4);
 // One search: free text (the departments' own intentions and the scene facts) plus topics. Returns the lanes, each record
 // trimmed to what the specialist needs, within a token budget.
 export function searchSeedanceKb({ text = '', qvec = null, topics = [], positivePerTopic = 3, cautionPerTopic = 3, avoidPerTopic = 5, tokenBudget = 8000, exclude = [] } = {}) {
-  const ov = overlayFile();
-  if (!INDEX || (ov && fs.existsSync(ov) && fs.statSync(ov).mtimeMs !== OVERLAY_MTIME)) loadKb();
+  if (!INDEX) loadKb();
   const want = topics.filter((t) => TOPICS.includes(t));
   const qt = [...new Set(tokens(text))];
-  const pool = INDEX.docs.filter((d) => !exclude.includes(d.r.id) && (!want.length || d.r.topics.some((t) => want.includes(t))));
+  const pool = [...INDEX.docs, ...overlayDocs()].filter((d) => !exclude.includes(d.r.id) && (!want.length || d.r.topics.some((t) => want.includes(t))));
   // Words and meaning together (Denis 12.12): a record saying the same thing in other words is found by its meaning.
-  const useVec = qvec && INDEX.emb;
-  const raw = pool.map((d) => ({ d, b: bm25(qt, d), c: useVec && d.ei != null ? INDEX.emb.vec.cos(qvec, d.ei) : 0, m: qt.filter((w) => d.tt.has(w)).length }));
+  const qv = (Array.isArray(qvec) ? qvec : qvec ? [qvec] : []).filter(Boolean);
+  const useVec = qv.length && INDEX.emb;
+  const raw = pool.map((d) => ({ d, b: bm25(qt, d), c: useVec && d.ei != null ? Math.max(...qv.map((v) => INDEX.emb.vec.cos(v, d.ei))) : 0, m: qt.filter((w) => d.tt.has(w)).length }));
   const maxB = Math.max(1e-9, ...raw.map((x) => x.b));
   const scored = raw.map((x) => ({ ...x, s: (useVec ? 0.5 * x.b / maxB + 0.5 * Math.max(0, x.c - 0.2) / 0.6 : x.b) * (WEIGHT[x.d.r.status] || 1) * (x.d.r.kind === 'phrase' && x.d.r.status === 'official' ? 1.4 : 1) * (1 + 0.15 * x.d.r.topics.filter((t) => want.includes(t)).length) }))
     // Others' records must share at least three words of this shot with it, not one common word (Codex x244 #3) — or mean
     // nearly the same (cosine ≥ 0.55) and still be about the craft.
-    .filter((x) => x.s > 0 && (['tested-ok', 'tested-weak', 'tested-fail'].includes(x.d.r.status) || (!STORY_RE.test(x.d.r.text) && ((x.m >= 3 && qt.some((w) => CRAFT_T.has(w) && x.d.tt.has(w))) || (useVec && x.c >= 0.55 && [...x.d.tt].some((w) => CRAFT_T.has(w))))))).sort((a, b) => b.s - a.s);
+    .filter((x) => x.s > 0 && (['tested-ok', 'tested-weak', 'tested-fail'].includes(x.d.r.status) || (x.d.r.kind === 'phrase' && x.d.r.status === 'official' && (x.m >= 1 || x.c >= 0.45)) || (!STORY_RE.test(x.d.r.text) && ((x.m >= 3 && qt.some((w) => CRAFT_T.has(w) && x.d.tt.has(w))) || (useVec && x.c >= 0.55 && [...x.d.tt].some((w) => CRAFT_T.has(w))))))).sort((a, b) => b.s - a.s);
   // Only records near the best of their lane: a long query shares common words (face, light, shoulder) with many
   // unrelated official prompts (dry-run audit 11.12).
   // Our own findings (tested) are few and all count: every one on these topics is kept, best first (Denis 11.12: "why do

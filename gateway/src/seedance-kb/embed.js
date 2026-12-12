@@ -4,25 +4,32 @@
 // build time (scripts/embed-seedance-kb.mjs → kb-emb.bin); at run time only the query is embedded (~50 ms).
 // The model files are fetched once into DATA_DIR/models and cached; without them the search stays keyword-only.
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 
 export const EMB_MODEL = 'Xenova/all-MiniLM-L6-v2';
 const FILES = { model: 'onnx/model_quantized.onnx', vocab: 'vocab.txt' };
+// Pinned files (Codex x251): the vectors in kb-emb.bin are only valid with exactly these bytes.
+export const EMB_SHA256 = { model: 'afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1', vocab: '07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3' };
 const HF = (f) => `https://huggingface.co/${EMB_MODEL}/resolve/main/${f}`;
+const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 // BERT uncased WordPiece, the same as the model's tokenizer.json (BertNormalizer lowercase, BertPreTokenizer, ## pieces).
 export function makeTokenizer(vocabText) {
   const vocab = new Map(vocabText.split('\n').map((t, i) => [t.replace(/\r$/, ''), i]));
   const id = (t) => vocab.get(t);
   const UNK = id('[UNK]'); const CLS = id('[CLS]'); const SEP = id('[SEP]');
-  const isPunct = (ch) => /[\p{P}\p{S}]/u.test(ch) || /[!-/:-@[-`{-~]/.test(ch);
-  const isCjk = (cp) => (cp >= 0x4e00 && cp <= 0x9fff) || (cp >= 0x3400 && cp <= 0x4dbf) || (cp >= 0x20000 && cp <= 0x2a6df) || (cp >= 0xf900 && cp <= 0xfaff);
+  // BERT BasicTokenizer: ASCII punctuation plus Unicode category P (not symbols); the full CJK ideograph ranges.
+  const isPunct = (ch) => /[!-/:-@[-`{-~]/.test(ch) || /\p{P}/u.test(ch);
+  const isCjk = (cp) => (cp >= 0x4e00 && cp <= 0x9fff) || (cp >= 0x3400 && cp <= 0x4dbf) || (cp >= 0x20000 && cp <= 0x2a6df) || (cp >= 0x2a700 && cp <= 0x2b73f) || (cp >= 0x2b740 && cp <= 0x2b81f) || (cp >= 0x2b820 && cp <= 0x2ceaf) || (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0x2f800 && cp <= 0x2fa1f);
   function basic(text) {
     let s = '';
-    for (const ch of String(text).toLowerCase()) {
+    // BertNormalizer: clean, CJK spacing, lowercase, strip accents (strip_accents follows lowercase).
+    let pre = '';
+    for (const ch of String(text)) { const cp = ch.codePointAt(0); pre += isCjk(cp) ? ` ${ch} ` : ch; }
+    for (const ch of pre.toLowerCase().normalize('NFD').replace(/\p{Mn}/gu, '')) {
       const cp = ch.codePointAt(0);
       if (cp === 0 || cp === 0xfffd || (/\p{Cc}/u.test(ch) && !/[\t\n\r]/.test(ch))) continue;
-      if (isCjk(cp)) { s += ` ${ch} `; continue; }
       s += /\s/.test(ch) ? ' ' : ch;
     }
     const out = [];
@@ -50,7 +57,8 @@ export async function createEmbedder({ dir, fetchImpl = globalThis.fetch, thread
   const local = {};
   for (const [k, f] of Object.entries(FILES)) {
     const p = path.join(dir, path.basename(f));
-    if (!fs.existsSync(p) || fs.statSync(p).size < 1000) { const r = await fetchImpl(HF(f)); if (!r.ok) throw new Error(`embedding model download ${f}: ${r.status}`); fs.writeFileSync(`${p}.part`, Buffer.from(await r.arrayBuffer())); fs.renameSync(`${p}.part`, p); }
+    const good = () => fs.existsSync(p) && sha256(fs.readFileSync(p)) === EMB_SHA256[k];
+    if (!good()) { const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 60000); try { const r = await fetchImpl(HF(f), { signal: ac.signal }); if (!r.ok) throw new Error(`embedding model download ${f}: ${r.status}`); const b = Buffer.from(await r.arrayBuffer()); if (sha256(b) !== EMB_SHA256[k]) throw new Error(`embedding model ${f}: checksum differs`); fs.writeFileSync(`${p}.part`, b); fs.renameSync(`${p}.part`, p); } finally { clearTimeout(t); } }
     local[k] = p;
   }
   const tokenize = makeTokenizer(fs.readFileSync(local.vocab, 'utf8'));
@@ -76,17 +84,26 @@ export function packVectors(vecs) {
 }
 export function unpackVectors(buf, D = 384) {
   const n = Math.floor(buf.length / (D + 4)); const sc = new Float32Array(n); const q = new Int8Array(buf.buffer, buf.byteOffset, buf.length);
-  for (let i = 0; i < n; i++) sc[i] = buf.readFloatLE(i * (D + 4));
-  return { n, D, cos: (qv, i) => { const o = i * (D + 4) + 4; let s = 0; for (let d = 0; d < D; d++) s += qv[d] * q[o + d]; return s * sc[i]; } };
+  const inv = new Float32Array(n);
+  for (let i = 0; i < n; i++) { sc[i] = buf.readFloatLE(i * (D + 4)); const o = i * (D + 4) + 4; let ss = 0; for (let d = 0; d < D; d++) ss += q[o + d] * q[o + d]; inv[i] = ss ? 1 / Math.sqrt(ss) : 0; }
+  // True cosine against the de-quantised record vector (Codex x251).
+  return { n, D, cos: (qv, i) => { const o = i * (D + 4) + 4; let s = 0; for (let d = 0; d < D; d++) s += qv[d] * q[o + d]; return s * inv[i]; } };
 }
 
-// The gateway's one embedder: started on first use (model files fetched once into DATA_DIR/models); a query that waits
-// longer than `ms` goes on with keyword search only.
-let SHARED = null;
-export async function queryVector(text, { ms = 4000, dir = path.join(process.env.DATA_DIR || '/data', 'models', 'all-MiniLM-L6-v2') } = {}) {
-  if (!SHARED) SHARED = createEmbedder({ dir }).catch((e) => { SHARED = null; throw e; });
-  const timer = new Promise((_, rej) => setTimeout(() => rej(new Error('embedding timeout')), ms));
-  const emb = await Promise.race([SHARED, timer]);
-  const [v] = await Promise.race([emb.embed([String(text).slice(0, 2000)]), timer]);
-  return v;
+// The gateway's one embedder (Codex x251): warmed at start; while it is not ready a query gets null at once (keyword
+// search only), never a wait; a failed start waits 10 minutes before the next try.
+let SHARED = null; let READY = null; let FAILED_AT = 0;
+const DEFAULT_DIR = () => path.join(process.env.DATA_DIR || '/data', 'models', 'all-MiniLM-L6-v2');
+export function warmEmbedder({ dir = DEFAULT_DIR(), log = null } = {}) {
+  if (SHARED || Date.now() - FAILED_AT < 600000) return SHARED;
+  SHARED = createEmbedder({ dir }).then((e) => { READY = e; return e; }, (e) => { FAILED_AT = Date.now(); SHARED = null; log?.warn?.(`kb embedder: ${e.message}`); return null; });
+  return SHARED;
+}
+// Several fields embedded separately (one 128-token vector cannot hold author text, director and departments together).
+export async function queryVectors(texts, { ms = 1500 } = {}) {
+  if (!READY) { warmEmbedder(); return null; }
+  const parts = texts.map((t) => String(t || '').trim()).filter((t) => t.length > 3).slice(0, 6);
+  if (!parts.length) return null;
+  let timer; const to = new Promise((res) => { timer = setTimeout(() => res(null), ms); });
+  try { return await Promise.race([READY.embed(parts), to]); } catch { return null; } finally { clearTimeout(timer); }
 }

@@ -2,7 +2,7 @@
 // DATA_DIR/seedance-kb/test-findings.json on its next search, no rebuild. Input: a JSON file {"records":[...]} in the
 // shape of scripts/seedance-kb/mined-gates.json (text exactly as in the prompt, status ok|weak|fail, purpose, when,
 // slots, topics, evidence, gate, cells) — written by the batch review (Codex + Claude) after measuring the clips.
-// Usage (inside the gateway container): node scripts/seedance-kb/ingest-findings.mjs /path/to/findings.json
+// Usage (inside the gateway container): node src/seedance-kb/ingest-findings.mjs /path/to/findings.json
 import fs from 'node:fs';
 import path from 'node:path';
 const src = process.argv[2];

@@ -243,7 +243,7 @@
    "text": "Behind her, the café keeps its layout: the back-wall shelves in the middle of the frame and the counter shelves at frame right.",
    "status": "ok",
    "purpose": "retain two pictured place anchors",
-   "when": "place picture contains these anchors",
+   "when": "place picture contains these anchors — only when the background is NOT strongly blurred, or the author named these parts; under a strong blur a list of the place's things redraws the picture sharp (proven rule 1, Gates 2b-2d)",
    "slots": [
     "the café",
     "the back-wall shelves",

@@ -8,7 +8,7 @@ import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMap
 import { writerPrompt, specialistPrompt } from './shot-map-prompts.js';
 import { queryVectors, warmEmbedder } from './seedance-kb/embed.js';
 const SEEDANCE_CAPS = (() => { try { return fs.readFileSync(new URL('./seedance-kb/capabilities.md', import.meta.url), 'utf8').replace(/<!--[\s\S]*?-->\s*/, '').trim(); } catch { return ''; } })();
-import { searchSeedanceKb } from './seedance-kb/index.js';
+import { searchSeedanceKb, kbUnits } from './seedance-kb/index.js';
 import { topicsOf } from './seedance-kb/topics.js';
 import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, finishMapKb, objectiveCheck, provenBlurCheck, validateCrew, isHardProblem, lightPlan, LIBRARY, libraryMismatch, checkModelling } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
@@ -767,7 +767,12 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const topics = [...new Set([...topicsOf(kbQuery), ...(faceShot ? ['face-modelling', 'skin-texture'] : []), 'key-direction', 'separation', 'contrast-blacks', 'optics-dof', 'reference-roles', 'time-of-day', ...(hasPlacePic ? ['place-from-picture', 'place-copy-risk', 'place-layout'] : []), ...(shownLamp ? ['practical-in-frame', 'lamp-size-position'] : [])])];
       // Meaning search next to the words (Denis 12.12); without the model in time the search stays on words.
       const qvec = kbVectors ? await queryVectors([typed, [director.intent?.beat, director.intent?.notice].filter(Boolean).join('. '), director.lightIdea, c1?.lightingIntent, [v.colour ? JSON.stringify(v.colour) : '', v.atmosphere?.result].filter(Boolean).join('. ')]) : null;
-      const knowledge = searchSeedanceKb({ text: kbQuery, qvec, topics });
+      // The proven blur records this shot's facts call for (Codex x257): pinned, so the specialist always reads them.
+      const pb = map.check?.provenBlur;
+      const proven = pb ? kbUnits().filter((r) => r.source?.locator === 'proven-phrase') : [];
+      const pinOf = (re) => proven.filter((r) => re.test(r.text)).map((r) => r.id);
+      const pin = pb ? [...((pb.pictures || []).some((x) => x.role === 'place') ? pinOf(/out-of-focus background\. Do not take its camera viewpoint/) : []), ...((pb.pictures || []).some((x) => x.role === 'background-piece') ? pinOf(/it keeps its shape, materials and colours/) : []), ...(pb.focus === 'wash' ? pinOf(/dissolves into large, unreadable soft shapes/) : []), ...(pb.focus === 'named' ? pinOf(/its details unreadable; the background blur/) : [])] : [];
+      const knowledge = searchSeedanceKb({ text: kbQuery, qvec, topics, pin });
       addPass(trace, 'K:knowledge', { output: { topics, positive: knowledge.positive.map((r) => r.id), caution: knowledge.caution.map((r) => r.id), avoid: knowledge.avoid.map((r) => r.id), texts: Object.fromEntries([...knowledge.positive, ...knowledge.caution, ...knowledge.avoid].map((r) => [r.id, r.text])) } });
       // What each reference picture itself shows (its own description and its lights as seen there) next to this shot's
       // state of those lights, so the writer can tell whether the picture's light is this shot's (Codex x244 #4).

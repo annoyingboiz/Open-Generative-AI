@@ -69,7 +69,7 @@
    "text": "Rear shelves run across the cream wall behind her shoulders; a narrow strip of the dark arched window recess marks the left edge.",
    "status": "ok",
    "purpose": "place recognisable café landmarks around the subject",
-   "when": "frontal café portrait",
+   "when": "frontal café portrait — only when the background is NOT strongly blurred, or the author named these parts; under a strong blur a list of the place's things redraws the picture sharp (proven rule 1, Gates 2b-2d)",
    "slots": [
     "Rear shelves",
     "the cream wall",
@@ -225,7 +225,7 @@
    "text": "Behind her shoulders, horizontal wooden shelves run across the pale plaster wall; the window wall stays outside the left edge.",
    "status": "ok",
    "purpose": "select a controlled portion of the referenced café",
-   "when": "frontal café portrait",
+   "when": "frontal café portrait — only when the background is NOT strongly blurred, or the author named these parts; under a strong blur a list of the place's things redraws the picture sharp (proven rule 1, Gates 2b-2d)",
    "slots": [
     "horizontal wooden shelves",
     "the pale plaster wall",
@@ -422,7 +422,7 @@
    "text": "Behind her, the café keeps its layout: the horizontal back-wall shelves behind her shoulders and a narrow section of the far arched window with its deep reveal at frame left.",
    "status": "ok",
    "purpose": "preserve specified café landmarks",
-   "when": "place-picture portrait",
+   "when": "place-picture portrait — only when the background is NOT strongly blurred, or the author named these parts; under a strong blur a list of the place's things redraws the picture sharp (proven rule 1, Gates 2b-2d)",
    "slots": [
     "the café",
     "the horizontal back-wall shelves",

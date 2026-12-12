@@ -97,7 +97,7 @@ const STORY_RE = /[{}【】\u4e00-\u9fff]|\(\d+s|\d+-\d+s|\bShot \d|<[A-Z][\w ]*
 const est = (t) => Math.ceil(String(t).length / 4);
 // One search: free text (the departments' own intentions and the scene facts) plus topics. Returns the lanes, each record
 // trimmed to what the specialist needs, within a token budget.
-export function searchSeedanceKb({ text = '', qvec = null, topics = [], positivePerTopic = 3, cautionPerTopic = 3, avoidPerTopic = 5, tokenBudget = 8000, exclude = [] } = {}) {
+export function searchSeedanceKb({ text = '', qvec = null, topics = [], positivePerTopic = 3, cautionPerTopic = 3, avoidPerTopic = 5, tokenBudget = 8000, exclude = [], pin = [] } = {}) {
   if (!INDEX) loadKb();
   const want = topics.filter((t) => TOPICS.includes(t));
   const qt = [...new Set(tokens(text))];
@@ -144,7 +144,7 @@ export function searchSeedanceKb({ text = '', qvec = null, topics = [], positive
   const wording = (t) => String(t).replace(/\s*\([^()]{3,}\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
   const notesOf = (t) => (String(t).match(/\(([^()]{3,})\)/g) || []).map((x) => x.slice(1, -1)).join('; ');
   const view = (r) => ({ id: r.id, status: r.status, topics: r.topics.filter((t) => !want.length || want.includes(t)).slice(0, 4), text: ['tested-ok', 'tested-weak', 'tested-fail'].includes(r.status) ? wording(r.text).slice(0, 450) : snippet(r.text), ...(['tested-ok', 'tested-weak', 'tested-fail'].includes(r.status) && notesOf(r.text) ? { context: notesOf(r.text) } : {}),
-    ...(r.conditions ? { when: r.conditions } : {}), ...(['gate', 'bdphrase'].includes(r.source?.locator) && r.notes ? { use: r.notes } : {}), ...(r.evidence ? { evidence: r.evidence.map((e) => ({ gate: e.gate, cells: e.cells || e.cell, measurements: e.measurements, verdict: e.verdict })) } : {}), source: `${r.source.file} (${r.source.locator})` });
+    ...(r.conditions ? { when: r.conditions } : {}), ...(['gate', 'bdphrase', 'proven-phrase'].includes(r.source?.locator) && r.notes ? { use: r.notes } : {}), ...(r.evidence ? { evidence: r.evidence.map((e) => ({ gate: e.gate, cells: e.cells || e.cell, measurements: e.measurements, verdict: e.verdict })) } : {}), source: `${r.source.file} (${r.source.locator})` });
   // Our tests and the others' guidance are picked apart, so neither crowds the other out.
   const positive = [...pick(lane((s) => s === 'tested-ok'), positivePerTopic + 3), ...pick(lane((s) => ['official', 'community', 'atlas-idea'].includes(s)), positivePerTopic)].map(view);
   const caution = pick(lane((s) => s === 'tested-weak'), cautionPerTopic).map(view);
@@ -152,8 +152,13 @@ export function searchSeedanceKb({ text = '', qvec = null, topics = [], positive
   // Within the budget: what failed and the tested first, then the rest by score.
   const out = { positive: [], caution: [], avoid: [] };
   let used = 0;
+  // Records the shot's facts call for (the proven blur set, Codex x257): always given first, whatever the search scored —
+  // the code chooses which records the specialist reads, never the prompt's words.
+  const pinned = pin.map((id) => INDEX.docs.find((d) => d.r.id === id)?.r).filter(Boolean).map(view);
+  for (const r of pinned) { used += est(JSON.stringify(r)); out.positive.push(r); }
+  const pinnedIds = new Set(pinned.map((r) => r.id));
   // A share for every lane, so official and community examples are not crowded out by our own tests.
   const order = [...avoid.slice(0, 12).map((r) => ['avoid', r]), ...positive.filter((r) => r.status === 'tested-ok').slice(0, 20).map((r) => ['positive', r]), ...caution.slice(0, 4).map((r) => ['caution', r]), ...positive.filter((r) => r.status !== 'tested-ok').slice(0, 8).map((r) => ['positive', r])];
-  for (const [k, r] of order) { const c = est(JSON.stringify(r)); if (used + c > tokenBudget) continue; used += c; out[k].push(r); }
+  for (const [k, r] of order) { if (pinnedIds.has(r.id)) continue; const c = est(JSON.stringify(r)); if (used + c > tokenBudget) continue; used += c; out[k].push(r); }
   return out;
 }

@@ -366,14 +366,18 @@ export function finishMapKb(map, merged, director, analysis, { exposure = null, 
     r.outOfFocusBackground = true;
     if (/Its light and time of day come from this shot/.test(r.asBackground)) r.lightFromThisShot = true;
     if (r.role === 'place' && !/camera viewpoint, composition/.test(r.asBackground)) r.keepPictureView = true;
-    blurPics.push({ tag: r.tag, role: r.role });
+    blurPics.push({ tag: r.tag, role: r.role, keepPictureView: Boolean(r.keepPictureView), lightFromThisShot: Boolean(r.lightFromThisShot) });
     delete r.asBackground;
   }
   if (map.check) {
     // The place's own things behind the focus that the author did not name and the subject does not rest on: never
-    // listed under a strong blur (a list redraws the picture sharp: 12.44, Gates 2b-2d). Visible lamps are their own.
-    const lampNames = new Set((map.check.emitterNames || []).map((n) => String(n).toLowerCase()));
-    map.check.provenBlur = (blurCase || blurPics.length) ? { focus: blurCase, pictures: blurPics, quiet: blurCase ? (map.check.quietNames || []).filter((n) => !lampNames.has(n)) : [] } : null;
+    // listed under a strong blur (a list redraws the picture sharp: 12.44, Gates 2b-2d). Not checked: every light
+    // source (a visible one is named once as a source, Codex x257), the place itself (its name is the slot of the
+    // proven sentences), surfaces and the room's shell (wall, floor, ceiling).
+    const lampIds = new Set((analysis.scene.emitters || []).map((m) => m.entityId).filter(Boolean));
+    const notListed = new Set(analysis.scene.entities.filter((e) => lampIds.has(e.id) || e.id === analysis.scene.environment?.placeObjectId || e.kind === 'surface' || e.kind === 'light-fixture').map((e) => e.name.toLowerCase()));
+    const quiet = blurCase ? (map.check.quietNames || []).filter((n) => !notListed.has(n) && !/\b(?:wall|walls|floor|ceiling|ground|sky|room)$/.test(n)) : [];
+    map.check.provenBlur = (blurCase || blurPics.length) ? { focus: blurCase, pictures: blurPics, quiet } : null;
   }
   if (map.check) map.check.focusSentence = null;
   if (merged.atmosphere) v.atmosphere = { medium: merged.atmosphere.medium, result: merged.atmosphere.result, zones: merged.atmosphere.zones, physics: merged.atmosphere.physics };
@@ -427,33 +431,48 @@ export function finishMapKb(map, merged, director, analysis, { exposure = null, 
 
 // The proven blur set (proven-rules 1-4; Denis 12.12): written word for word with only the slots changed, and no list
 // of the place's own things behind the subject. A miss asks for one rewrite; it never refuses a prompt.
-export const PROVEN_PLACE = { place: ['it keeps its layout, materials and colours, but in this shot it is the out-of-focus background.', 'depth of field or edge sharpness; re-render it behind the focal plane.'],
-  piece: ['it keeps its shape, materials and colours, but in this shot it is out of focus.', 'Do not take its depth of field or edge sharpness; re-render it behind the focal plane.'] };
+export const PROVEN_PLACE = { place: 'it keeps its layout, materials and colours, but in this shot it is the out-of-focus background.', piece: 'it keeps its shape, materials and colours, but in this shot it is out of focus.' };
+const reEsc = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const normText = (t) => String(t || '').normalize('NFKC').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ');
+// The exact References line of one picture: only the tag and what the picture is may vary (Codex x257).
+export function provenPlaceLine(p) {
+  const tag = `@${String(p.tag).replace(/^@/, '')}`;
+  const job = p.role === 'background-piece'
+    ? `${PROVEN_PLACE.piece} Do not take its depth of field or edge sharpness; re-render it behind the focal plane.`
+    : `${PROVEN_PLACE.place} Do not take its ${p.keepPictureView ? '' : 'camera viewpoint, composition, '}depth of field or edge sharpness; re-render it behind the focal plane.`;
+  return new RegExp(`${reEsc(tag)}\\b[^.:\\n]{0,40}? is [^.:\\n]{1,80}: ${reEsc(job)}${p.lightFromThisShot ? ` ${reEsc('Its light and time of day come from this shot.')}` : ''}`, 'i');
+}
+export const PROVEN_WASH = 'lies beyond the focal plane and dissolves into large, unreadable soft shapes with round bokeh; the background blur stays the same through the whole shot';
+export const PROVEN_NAMED = 'lies beyond the focal plane, its details unreadable; the background blur stays the same through the whole shot';
+const DAY_RE = /\b(?:morning|daytime|daylight|midday|noon|afternoon|sunlight|sunlit|by day)\b/i;
 export function provenBlurCheck(prompt, map) {
   const pb = map?.check?.provenBlur;
   if (!pb) return [];
   const out = [];
-  const flat = String(prompt || '').replace(/\s+/g, ' ').replace(/[’‘]/g, "'");
+  const flat = normText(prompt);
+  let rest = flat;
   for (const p of pb.pictures || []) {
-    const parts = p.role === 'background-piece' ? PROVEN_PLACE.piece : PROVEN_PLACE.place;
-    const tagRe = new RegExp(`@${String(p.tag).replace(/^@/, '').replace(/[^\w]/g, '')}\\b`, 'i');
-    const at = flat.search(tagRe);
-    const near = at >= 0 ? flat.slice(at, at + 420) : '';
-    if (!parts.every((t) => near.includes(t))) out.push(`the proven place line for @${String(p.tag).replace(/^@/, '')} is not written word for word (grammar: Proven blur set; swap only the [bracketed] slots)`);
+    const re = provenPlaceLine(p);
+    const m = re.exec(flat);
+    if (!m) out.push(`the proven ${p.role === 'background-piece' ? 'background-piece' : 'place'} line for @${String(p.tag).replace(/^@/, '')} is not written word for word${p.keepPictureView ? ' (without "camera viewpoint, composition, ": the author asks for the picture\'s view)' : ''}${p.lightFromThisShot ? ' (ending with "Its light and time of day come from this shot.")' : ''} — grammar: Proven blur set; swap only the [bracketed] slots`);
+    else rest = rest.replace(m[0], ' ');
   }
-  if (pb.focus === 'wash' && !flat.includes('lies beyond the focal plane and dissolves into large, unreadable soft shapes with round bokeh; the background blur stays the same through the whole shot')) out.push('the proven focus sentence for a background the author named nothing in ("… dissolves into large, unreadable soft shapes with round bokeh; the background blur stays the same through the whole shot") is not written word for word');
+  if (pb.focus === 'wash' && !flat.includes(PROVEN_WASH)) out.push(`the proven focus sentence for a background the author named nothing in ("… ${PROVEN_WASH}") is not written word for word`);
   if (pb.focus === 'named') {
-    if (!flat.includes('lies beyond the focal plane, its details unreadable; the background blur stays the same through the whole shot')) out.push('the proven focus sentence for named things behind the subject ("… lies beyond the focal plane, its details unreadable; the background blur stays the same through the whole shot") is not written word for word');
+    if (!flat.includes(PROVEN_NAMED)) out.push(`the proven focus sentence for named things behind the subject ("… ${PROVEN_NAMED}") is not written word for word`);
     if (/\bdissolv/i.test(flat)) out.push('"dissolves" with things the author named behind the subject: it erases them (12.45) — use the named form');
   }
-  const lower = flat.toLowerCase();
+  // The night background-by-light sentence is never for a day shot (grammar; Codex x257).
+  if (/\bfalls darker than\b[^.]*\binto near-black edges\b/i.test(flat) && DAY_RE.test(flat) && !/\b(?:night|evening|dusk)\b/i.test(flat)) out.push('the night background sentence ("… falls darker than her face … into near-black edges") in a day shot: by day the background is not darker than the face');
+  for (const sent of [PROVEN_WASH, PROVEN_NAMED]) rest = rest.split(sent).join(' ');
+  const lower = rest.toLowerCase();
   const listed = (pb.quiet || []).filter((n) => {
-    const w = String(n).toLowerCase().replace(/^(?:the|a|an) /, '').split(/\s+/).pop();
+    const w = normText(n).toLowerCase().replace(/^(?:the|a|an) /, '').split(/\s+/).pop();
     if (!w || w.length < 3) return false;
     const stems = [...new Set([w, w.replace(/(?<!s)s$/, ''), w.replace(/es$/, ''), w.replace(/ies$/, 'y'), w.replace(/ves$/, 'f')])].filter((x) => x.length > 2);
-    return stems.some((x) => new RegExp(`(?<![\\p{L}])${x}(?:s|es)?(?![\\p{L}])`, 'iu').test(lower));
+    return stems.some((x) => new RegExp(`(?<![\\p{L}])${reEsc(x)}(?:s|es)?(?![\\p{L}])`, 'iu').test(lower));
   });
-  if (listed.length) out.push(`the place's own things behind the subject are listed (${listed.slice(0, 4).join(', ')}): under the strong blur do not name them — describe that background by its light; name only what the subject rests on`);
+  if (listed.length) out.push(`the place's own things behind the subject are listed (${listed.slice(0, 4).join(', ')}): under the strong blur do not name them — describe that background by its light; name only what the subject rests on and, once, a light source FACTS show in the frame`);
   return out;
 }
 

@@ -155,8 +155,10 @@ if (fs.existsSync(FINDINGS)) for (const m of JSON.parse(read(FINDINGS)).records 
 // The proven blur set (Denis 12.12): ready wording with [slots], taken word for word by the specialist.
 const PROVEN_PHRASES = path.join(path.dirname(CURATION), 'proven-phrases.json');
 if (fs.existsSync(PROVEN_PHRASES)) for (const m of JSON.parse(read(PROVEN_PHRASES)).records || []) {
-  add({ ns: 'proven-phrase', kind: 'phrase', status: 'tested-ok', topics: m.topics, text: m.text, conditions: m.when ? [m.when] : [], evidence: [{ verdict: m.evidence }],
-    notes: `purpose: ${m.purpose}; proven blur set — write word for word; swap only the [bracketed] slots: ${m.slots.join(', ')}`, source: { file: 'scripts/seedance-kb/proven-phrases.json', locator: 'gate', class: 'local-test' } });
+  const status = { ok: 'tested-ok', weak: 'tested-weak', fail: 'tested-fail' }[m.status];
+  if (!status) continue;
+  add({ ns: 'proven-phrase', kind: 'phrase', status, topics: m.topics, text: m.text, conditions: m.when ? [m.when] : [], evidence: [{ verdict: m.evidence }],
+    notes: `purpose: ${m.purpose}; proven blur set — write word for word; swap only the [bracketed] slots: ${m.slots.join(', ')}`, source: { file: 'scripts/seedance-kb/proven-phrases.json', locator: 'proven-phrase', class: 'local-test' } });
 }
 const MINED = path.join(path.dirname(CURATION), 'mined-gates.json');
 if (fs.existsSync(MINED)) for (const m of JSON.parse(read(MINED)).records || []) {

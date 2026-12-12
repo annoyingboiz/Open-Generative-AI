@@ -2,12 +2,21 @@
 // three lanes — what works (tested-ok > official > community > atlas idea), what was weak (caution) and what failed (avoid,
 // with why). It only finds evidence; the Seedance specialist decides the words.
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TOPICS, topicsOf } from './topics.js';
+import { unpackVectors } from './embed.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let KB = null;
+let OVERLAY_MTIME = 0;
+const overlayFile = () => (process.env.KB_FINDINGS === '0' ? null : process.env.KB_FINDINGS || path.join(process.env.DATA_DIR || '/data', 'seedance-kb', 'test-findings.json'));
+// Same shape as scripts/seedance-kb/mined-gates.json; same mapping as the builder.
+export function overlayRecords(j) {
+  const S = { ok: 'tested-ok', weak: 'tested-weak', fail: 'tested-fail' };
+  return (j.records || []).filter((m) => S[m.status] && String(m.text || '').trim().length >= 12).map((m) => ({ id: `sd25:test:${crypto.createHash('sha256').update(m.text).digest('hex').slice(0, 10)}`, kind: m.status === 'fail' ? 'avoid' : 'phrase', status: S[m.status], topics: (m.topics || []).filter((t) => TOPICS.includes(t)).length ? m.topics.filter((t) => TOPICS.includes(t)) : topicsOf(m.text), text: m.text, ...(m.when ? { conditions: [m.when] } : {}), evidence: [{ gate: m.gate || null, cells: m.cells || null, verdict: m.evidence || null }], notes: `purpose: ${m.purpose || ''}${m.slots?.length ? `; swap only: ${m.slots.join(', ')}` : ''}`, source: { file: 'data/seedance-kb/test-findings.json', locator: 'gate', class: 'local-test' } })).filter((r) => r.topics.length);
+}
 let INDEX = null;
 const STOP = new Set('the a an and or of to in on at for with by is are be it its this that as from into her his their she he they them than then so not no but if when which who what while all any each every one two can may must should will would very more most also only just there here up out over under about'.split(' '));
 const tokens = (t) => String(t || '').toLowerCase().normalize('NFKC').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w)).map((w) => w.replace(/(?:ing|ed|es|s)$/u, '') || w);
@@ -16,6 +25,10 @@ const WEIGHT = { 'tested-ok': 3, official: 1.6, community: 1, 'atlas-idea': 0.8,
 export function loadKb(file = path.join(HERE, 'kb.json')) {
   if (KB && !file) return KB;
   KB = JSON.parse(fs.readFileSync(file, 'utf8'));
+  // Findings of our newest paid tests (Denis 12.12): appended by scripts/seedance-kb/ingest-findings.mjs into the data
+  // volume and used at once, before they are folded into the repository's mined file at the next build.
+  const ov = overlayFile();
+  if (ov && fs.existsSync(ov)) { try { const extra = overlayRecords(JSON.parse(fs.readFileSync(ov, 'utf8'))); const have = new Set(KB.records.map((r) => r.id)); KB = { ...KB, records: [...KB.records, ...extra.filter((r) => !have.has(r.id))] }; OVERLAY_MTIME = fs.statSync(ov).mtimeMs; } catch { /* a broken overlay never stops the search */ } }
   // Others' long prompts are indexed by their craft sentences (dry-run audit 11.12): a whole story prompt matched a light
   // query by its dialogue ("pinches her cheeks") and showed none of its craft.
   const CRAFT = /\b(?:light\w*|lit|lamp\w*|shadow\w*|sun\w*|daylight|backlight\w*|rim|silhouette\w*|glow\w*|contrast|expos\w*|highlight\w*|key|fill|bounce\w*|bokeh|focus\w*|depth of field|lens|aperture|shot|close-up|framing|frame\w*|camera|angle|eye level|composition|colou?r\w*|grade|tone\w*|haze|fog|mist|atmosphere|warm|cool|cinematic|film)\b/i;
@@ -38,9 +51,19 @@ export function loadKb(file = path.join(HERE, 'kb.json')) {
   const df = new Map();
   for (const d of docs) for (const w of d.tf.keys()) df.set(w, (df.get(w) || 0) + 1);
   const avg = docs.reduce((s, d) => s + d.len, 0) / Math.max(1, docs.length);
-  INDEX = { docs, df, avg, n: docs.length };
+  INDEX = { docs, df, avg, n: docs.length, emb: null };
+  // Meaning vectors of the same units, built by scripts/embed-seedance-kb.mjs; absent or stale → keyword search only.
+  try {
+    const meta = JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'kb-emb.json'), 'utf8'));
+    const vec = unpackVectors(fs.readFileSync(path.join(path.dirname(file), 'kb-emb.bin')), meta.dims);
+    const at = new Map(meta.ids.map((id, i) => [id, i]));
+    if (vec.n === meta.ids.length) { INDEX.emb = { vec, model: meta.model }; for (const d of docs) d.ei = at.get(d.r.id); }
+  } catch { /* keyword search only */ }
   return KB;
 }
+
+export function kbUnits() { if (!INDEX) loadKb(); return INDEX.docs.map((d) => d.r); }
+export function kbHasVectors() { if (!INDEX) loadKb(); return !!INDEX.emb; }
 
 function bm25(qt, d) {
   const k1 = 1.2, b = 0.75;
@@ -59,14 +82,20 @@ const STORY_RE = /[{}【】\u4e00-\u9fff]|\(\d+s|\d+-\d+s|\bShot \d|<[A-Z][\w ]*
 const est = (t) => Math.ceil(String(t).length / 4);
 // One search: free text (the departments' own intentions and the scene facts) plus topics. Returns the lanes, each record
 // trimmed to what the specialist needs, within a token budget.
-export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3, cautionPerTopic = 3, avoidPerTopic = 5, tokenBudget = 8000, exclude = [] } = {}) {
-  if (!INDEX) loadKb();
+export function searchSeedanceKb({ text = '', qvec = null, topics = [], positivePerTopic = 3, cautionPerTopic = 3, avoidPerTopic = 5, tokenBudget = 8000, exclude = [] } = {}) {
+  const ov = overlayFile();
+  if (!INDEX || (ov && fs.existsSync(ov) && fs.statSync(ov).mtimeMs !== OVERLAY_MTIME)) loadKb();
   const want = topics.filter((t) => TOPICS.includes(t));
   const qt = [...new Set(tokens(text))];
-  const scored = INDEX.docs.filter((d) => !exclude.includes(d.r.id) && (!want.length || d.r.topics.some((t) => want.includes(t))))
-    .map((d) => ({ d, s: bm25(qt, d) * (WEIGHT[d.r.status] || 1) * (1 + 0.15 * d.r.topics.filter((t) => want.includes(t)).length), m: qt.filter((w) => d.tt.has(w)).length }))
-    // Others' records must share at least three words of this shot with it, not one common word (Codex x244 #3).
-    .filter((x) => x.s > 0 && (['tested-ok', 'tested-weak', 'tested-fail'].includes(x.d.r.status) || (x.m >= 3 && qt.some((w) => CRAFT_T.has(w) && x.d.tt.has(w)) && !STORY_RE.test(x.d.r.text)))).sort((a, b) => b.s - a.s);
+  const pool = INDEX.docs.filter((d) => !exclude.includes(d.r.id) && (!want.length || d.r.topics.some((t) => want.includes(t))));
+  // Words and meaning together (Denis 12.12): a record saying the same thing in other words is found by its meaning.
+  const useVec = qvec && INDEX.emb;
+  const raw = pool.map((d) => ({ d, b: bm25(qt, d), c: useVec && d.ei != null ? INDEX.emb.vec.cos(qvec, d.ei) : 0, m: qt.filter((w) => d.tt.has(w)).length }));
+  const maxB = Math.max(1e-9, ...raw.map((x) => x.b));
+  const scored = raw.map((x) => ({ ...x, s: (useVec ? 0.5 * x.b / maxB + 0.5 * Math.max(0, x.c - 0.2) / 0.6 : x.b) * (WEIGHT[x.d.r.status] || 1) * (x.d.r.kind === 'phrase' && x.d.r.status === 'official' ? 1.4 : 1) * (1 + 0.15 * x.d.r.topics.filter((t) => want.includes(t)).length) }))
+    // Others' records must share at least three words of this shot with it, not one common word (Codex x244 #3) — or mean
+    // nearly the same (cosine ≥ 0.55) and still be about the craft.
+    .filter((x) => x.s > 0 && (['tested-ok', 'tested-weak', 'tested-fail'].includes(x.d.r.status) || (!STORY_RE.test(x.d.r.text) && ((x.m >= 3 && qt.some((w) => CRAFT_T.has(w) && x.d.tt.has(w))) || (useVec && x.c >= 0.55 && [...x.d.tt].some((w) => CRAFT_T.has(w))))))).sort((a, b) => b.s - a.s);
   // Only records near the best of their lane: a long query shares common words (face, light, shoulder) with many
   // unrelated official prompts (dry-run audit 11.12).
   // Our own findings (tested) are few and all count: every one on these topics is kept, best first (Denis 11.12: "why do
@@ -100,7 +129,7 @@ export function searchSeedanceKb({ text = '', topics = [], positivePerTopic = 3,
   const wording = (t) => String(t).replace(/\s*\([^()]{3,}\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
   const notesOf = (t) => (String(t).match(/\(([^()]{3,})\)/g) || []).map((x) => x.slice(1, -1)).join('; ');
   const view = (r) => ({ id: r.id, status: r.status, topics: r.topics.filter((t) => !want.length || want.includes(t)).slice(0, 4), text: ['tested-ok', 'tested-weak', 'tested-fail'].includes(r.status) ? wording(r.text).slice(0, 450) : snippet(r.text), ...(['tested-ok', 'tested-weak', 'tested-fail'].includes(r.status) && notesOf(r.text) ? { context: notesOf(r.text) } : {}),
-    ...(r.conditions ? { when: r.conditions } : {}), ...(r.source?.locator === 'gate' && r.notes ? { use: r.notes } : {}), ...(r.evidence ? { evidence: r.evidence.map((e) => ({ gate: e.gate, cells: e.cells || e.cell, measurements: e.measurements, verdict: e.verdict })) } : {}), source: `${r.source.file} (${r.source.locator})` });
+    ...(r.conditions ? { when: r.conditions } : {}), ...(['gate', 'bdphrase'].includes(r.source?.locator) && r.notes ? { use: r.notes } : {}), ...(r.evidence ? { evidence: r.evidence.map((e) => ({ gate: e.gate, cells: e.cells || e.cell, measurements: e.measurements, verdict: e.verdict })) } : {}), source: `${r.source.file} (${r.source.locator})` });
   // Our tests and the others' guidance are picked apart, so neither crowds the other out.
   const positive = [...pick(lane((s) => s === 'tested-ok'), positivePerTopic + 3), ...pick(lane((s) => ['official', 'community', 'atlas-idea'].includes(s)), positivePerTopic)].map(view);
   const caution = pick(lane((s) => s === 'tested-weak'), cautionPerTopic).map(view);

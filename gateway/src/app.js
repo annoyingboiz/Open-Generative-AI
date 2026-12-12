@@ -33,6 +33,7 @@ import { createProjects, ProjectError } from './projects.js';
 import { createElements, ElementError } from './elements.js';
 import { createLlm, LlmError } from './llm.js';
 import { createChatGpt } from './chatgpt.js';
+import { kbHasVectors } from './seedance-kb/index.js';
 import { createPromptAdapter, AdaptError } from './prompt-adapter.js';
 import { createSurveyCache } from './survey-cache.js';
 import { cleanLook, renderLook, lookHints, lookAdvice, cameraOf, textureOf, textureModsOf, reshootPrompt, isCanvasCamera, CANVAS_SCALE, framingConflict, placeTagOf, cleanRoles } from './look.js';
@@ -257,7 +258,7 @@ export async function buildApp(config, { logger = true } = {}) {
   const astraTraces = createTraceStore(db);
   const adapter = createPromptAdapter({ llm, log: app.log, familyName: (key) => familyNames().get(key) || null,
     surveyCache: createSurveyCache({ dir: path.join(config.dataDir, 'crew-surveys') }), crewModels: config.crewModels || {},
-    crewSurveys: config.crewSurveys === true, crewEffort: config.crewEffort || {}, traces: astraTraces, astraKb: process.env.ASTRA_KB !== '0' });
+    crewSurveys: config.crewSurveys === true, crewEffort: config.crewEffort || {}, traces: astraTraces, astraKb: process.env.ASTRA_KB !== '0', kbVectors: process.env.KB_VECTORS !== '0' && kbHasVectors() });
   // Adapting costs a text-model call: at most 2 at once and 20 a minute per person.
   const adaptLoad = new Map(); // userId -> { running, times[] }
   const adaptJobs = new Map(); // job id -> { user, at, status, result, error } (async Adapt, 15 minutes)

@@ -1,0 +1,32 @@
+<!-- What Seedance 2.5 renders reliably: given to the director and the light, atmosphere and colour departments in KB mode so they plan shots the model can deliver. Codex x249 (12.12) from ByteDance's official material and our paid tests. Universal: kinds of decisions, never one scene. Edit with tests. -->
+# What Seedance 2.5 Renders Reliably [BP25]
+
+- Build one continuous shot around one causal event and a visible end state. When two treatments tell the same story, prefer fewer simultaneous actions, subjects and state changes. [PE] [R1.0]
+
+- Give each reference one clear function: identity, place, lighting, colour, action, camera or pacing. Prefer fewer relevant assets and separate views over collages; conflicting references reduce stability. [BP25] [PE]
+
+- Preserve a referenced place through its recognisable layout, large shapes and materials. Do not sacrifice the location to generic darkness or bokeh merely to increase subject separation. [TEST: gate1f] [TEST: gate1h]
+
+- Choose framing through visible boundaries and spatial placement, not shot-size labels alone. Leave substantial clearance around any essential object near a frame edge. [TEST: lexicon §1]
+
+- Keep hanging practicals outside the frame unless seeing them matters to the story. Seedance repeatedly enlarges or crops visible lamps near the upper edge, even when clearance is planned. [TEST: gate1e] [TEST: gate1g] [TEST: gate1h]
+
+- Choose perspective by its visible geometry: close camera with expanded depth, or distant camera with compressed depth. Focal-length numbers do not reliably produce different perspectives. [TEST: lexicon §2]
+
+- Choose focus as an explicit sharp-versus-soft relationship. Shallow, natural and deep focus are controllable; aperture numbers are not. For a focus change, choose definite starting and finishing subjects. [BP25] [TEST: lexicon §3]
+
+- Motivate every light with a real source, plausible position and surfaces it can reach. Screen-relative direction is more dependable than anatomical sides or abstract “cinematic modelling.” [BP25] [TEST: gate1h]
+
+- Respect source physics: rear light reliably creates rims, silhouettes or wall glow, but usually does not model a frontal cheek. Avoid plans that ask one source to illuminate physically incompatible planes. [TEST: gate1g] [TEST: gate1h]
+
+- Tie practical sources to their place and intended position. Unowned or merely “allowed” lights may be invented, moved or enlarged; negative restrictions alone do not reliably suppress stray emitters. [TEST: gate1f] [TEST: gate1g]
+
+- Keep time of day, reference lighting and active practicals consistent. Seedance can relight a night reference as day, but permitting night glows in a daylight plan can pull the result back toward evening. [TEST: gate1g] [TEST: gate1h]
+
+- Choose atmosphere through visible physical carriers—haze, precipitation, drifting particles, reflections or moving foliage—and keep them consistent with light and wind; do not rely on mood adjectives alone. [BP25] [PE]
+
+- Bind colour to specific light sources and surfaces, and protect natural skin colour under stylised illumination. Unbound palettes and hex colours tend to recolour accents rather than control the whole frame. [TEST: lexicon §6]
+
+- Choose finish through highlight roll-off, shadow depth, saturation, colour temperature and detail softness. True grain, VHS signal noise and vignette effects are unreliable. [BP25] [TEST: lexicon §5]
+
+- Prefer one coherent camera path with a clear target and arrival. Avoid contradictory motion; for handheld work, choose a physical cause and one consistent intensity. [BP25] [TEST: lexicon §9]

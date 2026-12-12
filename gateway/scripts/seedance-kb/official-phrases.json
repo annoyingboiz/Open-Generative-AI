@@ -1,0 +1,2882 @@
+{
+ "source": "Codex x250 (12.12): ByteDance/BytePlus/Volcengine/Dreamina official wording units, 173/177 checked verbatim by Claude",
+ "records": [
+  {
+   "text": "Advanced prompt formula: precise subject + action details + scene/environment + lighting & color tone + camera movement + visual style + image quality + constraints",
+   "orig": "",
+   "purpose": "Order the main prompt components",
+   "slots": [
+    "subject",
+    "action",
+    "scene",
+    "lighting",
+    "color tone",
+    "camera movement",
+    "visual style",
+    "image quality",
+    "constraints"
+   ],
+   "topics": [
+    "prompt-structure"
+   ],
+   "source": "11-byteplus-seedance-2-0-prompt-guide.md — Advanced formula"
+  },
+  {
+   "text": "Organize the prompt in the order of \"subject + action/event + scene and environment + visual style + camera movement/shot cuts + sound\"; unnecessary parts may be omitted.",
+   "orig": "",
+   "purpose": "Structure a concise generation prompt",
+   "slots": [
+    "subject",
+    "action/event",
+    "scene and environment",
+    "visual style",
+    "camera movement"
+   ],
+   "topics": [
+    "prompt-structure"
+   ],
+   "source": "02a-byteplus-seedance-2-5-tutorial.md — Prompt rules"
+  },
+  {
+   "text": "Subject + Location + Event + Genre/Style + Camera movement...",
+   "orig": "",
+   "purpose": "Summarize the shot in one sentence",
+   "slots": [
+    "subject",
+    "location",
+    "event",
+    "genre/style",
+    "camera movement"
+   ],
+   "topics": [
+    "prompt-structure"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Basic prompting techniques"
+  },
+  {
+   "text": "Add any visual details that should remain consistent throughout, such as camera angle, camera movement, environment, scene setting, sound, atmosphere, and other recurring elements.",
+   "orig": "",
+   "purpose": "Append recurring visual constraints",
+   "slots": [
+    "camera angle",
+    "camera movement",
+    "environment",
+    "scene setting",
+    "atmosphere"
+   ],
+   "topics": [
+    "prompt-structure",
+    "continuity-realism"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Basic prompting techniques"
+  },
+  {
+   "text": "Reference <Subject_N> in <Image_N> to generate...",
+   "orig": "",
+   "purpose": "Bind an image to a subject",
+   "slots": [
+    "Subject_N",
+    "Image_N"
+   ],
+   "topics": [
+    "reference-roles"
+   ],
+   "source": "11-byteplus-seedance-2-0-prompt-guide.md — Omni reference"
+  },
+  {
+   "text": "Reference <Action/Camera_movement/Style/Sound_effect> in <Video_N> to generate...",
+   "orig": "",
+   "purpose": "Bind video reference dimensions",
+   "slots": [
+    "Action",
+    "Camera_movement",
+    "Style",
+    "Video_N"
+   ],
+   "topics": [
+    "reference-roles",
+    "motion-camera",
+    "motion-subject"
+   ],
+   "source": "11-byteplus-seedance-2-0-prompt-guide.md — Omni reference"
+  },
+  {
+   "text": "Define the woman wearing a red dress and a straw hat in Image 1 as Subject 1",
+   "orig": "",
+   "purpose": "Define a uniquely identifiable subject",
+   "slots": [
+    "woman",
+    "red dress",
+    "straw hat",
+    "Image 1",
+    "Subject 1"
+   ],
+   "topics": [
+    "reference-roles",
+    "face-modelling"
+   ],
+   "source": "11-byteplus-seedance-2-0-prompt-guide.md — Define the subject"
+  },
+  {
+   "text": "<Subject 1> facial features reference image 1 (headshot), makeup and styling reference image 2 (full-body photo).",
+   "orig": "",
+   "purpose": "Separate face and styling references",
+   "slots": [
+    "Subject 1",
+    "image 1",
+    "headshot",
+    "image 2",
+    "full-body photo"
+   ],
+   "topics": [
+    "reference-roles",
+    "face-modelling"
+   ],
+   "source": "11-byteplus-seedance-2-0-prompt-guide.md — Inaccurate face reference"
+  },
+  {
+   "text": "<Prop A> maps to @Image3; use only structure, material, and color.",
+   "orig": "",
+   "purpose": "Limit a prop reference role",
+   "slots": [
+    "Prop A",
+    "@Image3",
+    "structure",
+    "material",
+    "color"
+   ],
+   "topics": [
+    "reference-roles"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Assign Asset Roles and Subject Mappings"
+  },
+  {
+   "text": "<Scene A> references @Image4; use only spatial layout, architecture, and lighting, and do not use the people in the image.",
+   "orig": "",
+   "purpose": "Reference a place without copying people",
+   "slots": [
+    "Scene A",
+    "@Image4",
+    "spatial layout",
+    "architecture",
+    "lighting",
+    "people"
+   ],
+   "topics": [
+    "reference-roles",
+    "place-from-picture",
+    "place-layout",
+    "place-copy-risk"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Assign Asset Roles and Subject Mappings"
+  },
+  {
+   "text": "<Character A> maps to @Image1; use only facial features, hairstyle, and clothing.",
+   "orig": "",
+   "purpose": "Limit a character reference role",
+   "slots": [
+    "Character A",
+    "@Image1",
+    "facial features",
+    "hairstyle",
+    "clothing"
+   ],
+   "topics": [
+    "reference-roles",
+    "face-modelling"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Assign Asset Roles and Subject Mappings"
+  },
+  {
+   "text": "<Scene A> references @Image5; use only the space, materials, and lighting.",
+   "orig": "",
+   "purpose": "Extract place appearance from one image",
+   "slots": [
+    "Scene A",
+    "@Image5",
+    "space",
+    "materials",
+    "lighting"
+   ],
+   "topics": [
+    "reference-roles",
+    "place-from-picture",
+    "place-layout"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Grouping by Type"
+  },
+  {
+   "text": "@Video1 is used for <Character A>'s <action or camera movement>; do not use the characters or scene from the video.",
+   "orig": "",
+   "purpose": "Isolate motion from video content",
+   "slots": [
+    "@Video1",
+    "Character A",
+    "action",
+    "camera movement",
+    "characters",
+    "scene"
+   ],
+   "topics": [
+    "reference-roles",
+    "motion-camera",
+    "motion-subject",
+    "place-copy-risk"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Grouping by Type"
+  },
+  {
+   "text": "When one subject has multiple references, state the view or attribute contributed by each asset and declare that they jointly define one entity rather than generating multiple copies.",
+   "orig": "",
+   "purpose": "Merge multiple views into one subject",
+   "slots": [
+    "subject",
+    "view",
+    "attribute",
+    "asset"
+   ],
+   "topics": [
+    "reference-roles",
+    "face-modelling",
+    "negative-control"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Assign Asset Roles and Subject Mappings"
+  },
+  {
+   "text": "Use @Image1 as the exact smartwatch reference; preserve its logo, bezel, button placement, proportions, and screen design.",
+   "orig": "",
+   "purpose": "Lock exact product geometry",
+   "slots": [
+    "@Image1",
+    "smartwatch",
+    "logo",
+    "bezel",
+    "button placement",
+    "proportions",
+    "screen design"
+   ],
+   "topics": [
+    "reference-roles",
+    "continuity-realism"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Product Video Prompt"
+  },
+  {
+   "text": "Use @Image 1 for the venue.",
+   "orig": "",
+   "purpose": "Bind the venue reference",
+   "slots": [
+    "@Image 1",
+    "venue"
+   ],
+   "topics": [
+    "reference-roles",
+    "place-from-picture"
+   ],
+   "source": "19-bytedance-seed-seedance-2-5-launch.txt — Introducing Seedance 2.5"
+  },
+  {
+   "text": "Refer to Image 1 for lighting and filters.",
+   "orig": "",
+   "purpose": "Reference only lighting and filters",
+   "slots": [
+    "Image 1",
+    "lighting",
+    "filters"
+   ],
+   "topics": [
+    "reference-roles",
+    "source-logic",
+    "colour-grade"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Reference tasks (multi-asset mapping)"
+  },
+  {
+   "text": "Build the image from @Image1: a band performs on a golden beach by the shore where waves break - a lead vocalist grips a microphone and sings passionately, with the mic stand planted in wet sand; one guitarist stands on the left side of the frame, another guitarist on the right side, and a drummer sits behind a drum kit in the back, playing.",
+   "orig": "",
+   "purpose": "Transfer layout from a reference image",
+   "slots": [
+    "@Image1",
+    "band",
+    "golden beach",
+    "lead vocalist",
+    "microphone",
+    "left guitarist",
+    "right guitarist",
+    "drummer",
+    "drum kit"
+   ],
+   "topics": [
+    "place-from-picture",
+    "place-layout",
+    "composition-balance",
+    "composition-depth",
+    "motion-subject"
+   ],
+   "source": "02a-byteplus-seedance-2-5-tutorial.md — Generate multilingual videos natively"
+  },
+  {
+   "text": "Image 2: Live-action reference of a rocket launch site on a dusk grassland, used as the benchmark for environmental composition, warm golden sunset light, cool twilight blue tones, and realistic color live-action texture.",
+   "orig": "",
+   "purpose": "Benchmark place, light, and finish",
+   "slots": [
+    "Image 2",
+    "rocket launch site",
+    "dusk grassland",
+    "warm golden sunset light",
+    "cool twilight blue tones"
+   ],
+   "topics": [
+    "reference-roles",
+    "place-from-picture",
+    "place-layout",
+    "time-of-day",
+    "exterior-sun",
+    "colour-grade"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Multi-panel storyboard reference"
+  },
+  {
+   "text": "Environment (dusk grassland launch site): Refer to Image 2.",
+   "orig": "",
+   "purpose": "Name a referenced environment",
+   "slots": [
+    "dusk grassland launch site",
+    "Image 2"
+   ],
+   "topics": [
+    "reference-roles",
+    "place-from-picture",
+    "time-of-day"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Multi-panel storyboard reference"
+  },
+  {
+   "text": "Refer to @Image 2 for character design, scene, materials, lighting, color, and fairy-tale atmosphere.",
+   "orig": "",
+   "purpose": "Assign multiple visual reference roles",
+   "slots": [
+    "@Image 2",
+    "character design",
+    "scene",
+    "materials",
+    "lighting",
+    "color",
+    "fairy-tale atmosphere"
+   ],
+   "topics": [
+    "reference-roles",
+    "place-from-picture",
+    "source-logic",
+    "colour-grade",
+    "atmosphere"
+   ],
+   "source": "19-bytedance-seed-seedance-2-5-launch.txt — Introducing Seedance 2.5"
+  },
+  {
+   "text": "Camera: [shot size + movement + lens/focus].",
+   "orig": "",
+   "purpose": "Specify camera behavior compactly",
+   "slots": [
+    "shot size",
+    "movement",
+    "lens",
+    "focus"
+   ],
+   "topics": [
+    "prompt-structure",
+    "framing-shot-size",
+    "motion-camera",
+    "optics-dof"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Copy This Seedance 2.5 Prompt Template"
+  },
+  {
+   "text": "Visual direction: [lighting + palette + texture + realism].",
+   "orig": "",
+   "purpose": "Specify the visual finish",
+   "slots": [
+    "lighting",
+    "palette",
+    "texture",
+    "realism"
+   ],
+   "topics": [
+    "prompt-structure",
+    "colour-grade",
+    "skin-texture",
+    "continuity-realism"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Copy This Seedance 2.5 Prompt Template"
+  },
+  {
+   "text": "Preserve [identity, wardrobe, logo, object geometry].",
+   "orig": "",
+   "purpose": "Lock identity and object geometry",
+   "slots": [
+    "identity",
+    "wardrobe",
+    "logo",
+    "object geometry"
+   ],
+   "topics": [
+    "continuity-realism",
+    "reference-roles"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Copy This Seedance 2.5 Prompt Template"
+  },
+  {
+   "text": "Avoid [unwanted cuts, camera behavior, artifacts, extra objects, text].",
+   "orig": "",
+   "purpose": "Collect shot-specific exclusions",
+   "slots": [
+    "unwanted cuts",
+    "camera behavior",
+    "artifacts",
+    "extra objects",
+    "text"
+   ],
+   "topics": [
+    "negative-control",
+    "prompt-structure"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Copy This Seedance 2.5 Prompt Template"
+  },
+  {
+   "text": "The camera is a low-angle medium-wide shot with a slight handheld feel.",
+   "orig": "",
+   "purpose": "Set shot size, angle, and feel",
+   "slots": [
+    "low-angle",
+    "medium-wide shot",
+    "slight handheld feel"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "optics-perspective",
+    "motion-camera"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Basic prompting techniques"
+  },
+  {
+   "text": "The framing remains mostly stable, keeping the panda in frame at all times.",
+   "orig": "",
+   "purpose": "Keep the subject inside frame",
+   "slots": [
+    "panda"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "motion-camera",
+    "continuity-realism"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Basic prompting techniques"
+  },
+  {
+   "text": "Natural depth of field: the foreground grass is slightly blurred, the panda remains clear, and the background forest is softly out of focus.",
+   "orig": "",
+   "purpose": "Layer foreground, subject, and background focus",
+   "slots": [
+    "foreground grass",
+    "panda",
+    "background forest"
+   ],
+   "topics": [
+    "optics-dof",
+    "composition-depth",
+    "separation"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Basic prompting techniques"
+  },
+  {
+   "text": "Rack focus: the focus shifts smoothly; the trees that were originally clear in the foreground become blurred, while the character in the background gradually becomes clear.",
+   "orig": "",
+   "purpose": "Describe a visible rack focus",
+   "slots": [
+    "trees",
+    "foreground",
+    "character",
+    "background"
+   ],
+   "topics": [
+    "optics-dof",
+    "composition-depth",
+    "motion-camera"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Camera language"
+  },
+  {
+   "text": "Medium close-up, slow clockwise orbit, shallow depth of field",
+   "orig": "",
+   "purpose": "Combine size, orbit, and depth",
+   "slots": [
+    "medium close-up",
+    "slow clockwise orbit",
+    "shallow depth of field"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "motion-camera",
+    "optics-dof"
+   ],
+   "source": "04-dreamina-prompt-guide.md — The 8-Part Formula"
+  },
+  {
+   "text": "Use a low-angle, wide-angle static shot aligned with the eye level of the child and rabbit; the camera is completely still.",
+   "orig": "",
+   "purpose": "Set low static eye-level framing",
+   "slots": [
+    "child",
+    "rabbit",
+    "low-angle",
+    "wide-angle"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "optics-perspective",
+    "motion-camera"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Background music generated despite \"no BGM\""
+  },
+  {
+   "text": "Use a low-angle medium close-up; the camera performs a restrained, steady, slow push-in toward their faces.",
+   "orig": "",
+   "purpose": "Push slowly toward two faces",
+   "slots": [
+    "low-angle",
+    "medium close-up",
+    "faces"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "motion-camera",
+    "face-modelling"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Background music generated despite \"no BGM\""
+  },
+  {
+   "text": "Faces remain clear; the background is naturally defocused.",
+   "orig": "",
+   "purpose": "Separate faces from the background",
+   "slots": [
+    "faces",
+    "background"
+   ],
+   "topics": [
+    "face-modelling",
+    "optics-dof",
+    "separation"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Subtitles generated despite prompt constraints"
+  },
+  {
+   "text": "Extreme wide shot, ultra-low camera position close to the ground, looking upward, handheld camera slowly tilting downward.",
+   "orig": "",
+   "purpose": "Stage an ultra-low wide view",
+   "slots": [
+    "extreme wide shot",
+    "ultra-low camera position",
+    "ground",
+    "handheld camera"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "optics-perspective",
+    "motion-camera"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Multi-panel storyboard reference"
+  },
+  {
+   "text": "Knee-high wild grass in the foreground sways out of focus, and warm golden lens flare sweeps across the frame.",
+   "orig": "",
+   "purpose": "Add foreground depth and lens flare",
+   "slots": [
+    "knee-high wild grass",
+    "foreground",
+    "warm golden lens flare"
+   ],
+   "topics": [
+    "composition-depth",
+    "optics-dof",
+    "exterior-sun",
+    "atmosphere"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Multi-panel storyboard reference"
+  },
+  {
+   "text": "locked hero pack shot with the logo facing camera and clean negative space on the right.",
+   "orig": "",
+   "purpose": "Compose a clean product hero frame",
+   "slots": [
+    "logo",
+    "camera",
+    "negative space",
+    "right"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "composition-balance",
+    "framing-headroom"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Product Video Prompt"
+  },
+  {
+   "text": "macro shot of rain beads landing on the watch face against black stone.",
+   "orig": "",
+   "purpose": "Frame product texture in macro",
+   "slots": [
+    "rain beads",
+    "watch face",
+    "black stone"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "skin-texture",
+    "background-darkness",
+    "composition-depth"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Product Video Prompt"
+  },
+  {
+   "text": "slow clockwise orbit as the display activates and blue interface light reflects on the metal edge.",
+   "orig": "",
+   "purpose": "Orbit around an activating product",
+   "slots": [
+    "display",
+    "blue interface light",
+    "metal edge"
+   ],
+   "topics": [
+    "motion-camera",
+    "source-logic",
+    "separation"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Product Video Prompt"
+  },
+  {
+   "text": "clean pack shot beside the creator, gentle push-in",
+   "orig": "",
+   "purpose": "Push gently into a pack shot",
+   "slots": [
+    "pack shot",
+    "creator"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "motion-camera",
+    "composition-balance"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Performance Ad Prompt"
+  },
+  {
+   "text": "The camera slowly pulls back, the wind blows through the girl's hair",
+   "orig": "",
+   "purpose": "Pair pullback with subtle subject motion",
+   "slots": [
+    "camera",
+    "girl",
+    "hair",
+    "wind"
+   ],
+   "topics": [
+    "motion-camera",
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "source": "02a-byteplus-seedance-2-5-tutorial.md — Draft mode support"
+  },
+  {
+   "text": "The camera gradually zooms in and finally fixates on a close-up of a single daisy",
+   "orig": "",
+   "purpose": "Resolve a zoom into one subject",
+   "slots": [
+    "camera",
+    "single daisy",
+    "close-up"
+   ],
+   "topics": [
+    "motion-camera",
+    "framing-shot-size",
+    "composition-balance"
+   ],
+   "source": "02c-byteplus-video-generation-tutorial.md — Text to video"
+  },
+  {
+   "text": "popular camera movement + target subject + starting position or state + direction of movement + arrival position or state",
+   "orig": "",
+   "purpose": "Fully specify a camera move",
+   "slots": [
+    "camera movement",
+    "target subject",
+    "starting position",
+    "direction",
+    "arrival position"
+   ],
+   "topics": [
+    "motion-camera",
+    "prompt-structure"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Professional Cinematography"
+  },
+  {
+   "text": "A tracking shot should specify that the camera matches the subject's speed and the direction of the background motion blur.",
+   "orig": "",
+   "purpose": "Define tracking speed and blur",
+   "slots": [
+    "camera",
+    "subject",
+    "speed",
+    "background motion blur"
+   ],
+   "topics": [
+    "motion-camera",
+    "motion-subject",
+    "composition-depth"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Professional Cinematography"
+  },
+  {
+   "text": "A rack focus should specify which object the focus moves from and which object it moves to, and how each object's sharpness changes.",
+   "orig": "",
+   "purpose": "Define both focus endpoints",
+   "slots": [
+    "first object",
+    "second object",
+    "sharpness"
+   ],
+   "topics": [
+    "optics-dof",
+    "composition-depth"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Professional Cinematography"
+  },
+  {
+   "text": "A vignette should specify that the four corners gradually darken while the center retains normal brightness.",
+   "orig": "",
+   "purpose": "Describe visible vignette behavior",
+   "slots": [
+    "four corners",
+    "center"
+   ],
+   "topics": [
+    "background-darkness",
+    "contrast-blacks",
+    "composition-balance"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Professional Cinematography"
+  },
+  {
+   "text": "Try to specify only 1 type of camera movement in a single shot.",
+   "orig": "",
+   "purpose": "Limit each shot to one move",
+   "slots": [
+    "camera movement",
+    "single shot"
+   ],
+   "topics": [
+    "motion-camera",
+    "negative-control"
+   ],
+   "source": "11-byteplus-seedance-2-0-prompt-guide.md — Camera movement prompts"
+  },
+  {
+   "text": "Give every shot one camera behavior and every sequence one dominant visual rule.",
+   "orig": "",
+   "purpose": "Prevent conflicting camera behavior",
+   "slots": [
+    "shot",
+    "camera behavior",
+    "visual rule"
+   ],
+   "topics": [
+    "motion-camera",
+    "negative-control",
+    "prompt-structure"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Negative Constraints"
+  },
+  {
+   "text": "When the frame contains multiple subjects, still specify which subject the camera centers on, where the move begins, and where it ends.",
+   "orig": "",
+   "purpose": "Anchor movement around one subject",
+   "slots": [
+    "subjects",
+    "centered subject",
+    "move beginning",
+    "move ending"
+   ],
+   "topics": [
+    "motion-camera",
+    "composition-balance"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Professional Cinematography"
+  },
+  {
+   "text": "A handheld camera rapidly tracks forward, with slight realistic camera shake, creating a tense chase atmosphere.",
+   "orig": "",
+   "purpose": "Create controlled handheld urgency",
+   "slots": [
+    "handheld camera",
+    "slight realistic camera shake",
+    "chase"
+   ],
+   "topics": [
+    "motion-camera",
+    "atmosphere"
+   ],
+   "source": "11-byteplus-seedance-2-0-prompt-guide.md — Define the subject"
+  },
+  {
+   "text": "Use stable, slow, restrained cinematic camera movement.",
+   "orig": "",
+   "purpose": "Keep movement controlled and restrained",
+   "slots": [
+    "camera movement"
+   ],
+   "topics": [
+    "motion-camera",
+    "continuity-realism"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Subtitles generated despite prompt constraints"
+  },
+  {
+   "text": "the camera is completely still.",
+   "orig": "",
+   "purpose": "Lock the camera position",
+   "slots": [
+    "camera"
+   ],
+   "topics": [
+    "motion-camera",
+    "negative-control"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Background music generated despite \"no BGM\""
+  },
+  {
+   "text": "Slight Dutch angle.",
+   "orig": "",
+   "purpose": "Add a slight Dutch angle",
+   "slots": [
+    "Dutch angle"
+   ],
+   "topics": [
+    "optics-perspective",
+    "composition-balance"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Multi-panel storyboard reference"
+  },
+  {
+   "text": "shallow depth of field, wide aperture",
+   "orig": "",
+   "purpose": "Create shallow optical separation",
+   "slots": [
+    "shallow depth of field",
+    "wide aperture"
+   ],
+   "topics": [
+    "optics-dof",
+    "separation"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Multi-panel storyboard reference"
+  },
+  {
+   "text": "grounded 35mm realism, natural motion blur.",
+   "orig": "",
+   "purpose": "Set grounded lens and motion finish",
+   "slots": [
+    "35mm",
+    "natural motion blur"
+   ],
+   "topics": [
+    "optics-perspective",
+    "colour-grade",
+    "continuity-realism"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Cinematic 30-Second Scene Prompt"
+  },
+  {
+   "text": "Realistic nature documentary style, natural lighting and shadows.",
+   "orig": "",
+   "purpose": "Set natural documentary lighting",
+   "slots": [
+    "nature documentary style",
+    "natural lighting",
+    "shadows"
+   ],
+   "topics": [
+    "source-logic",
+    "continuity-realism",
+    "contrast-blacks"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Basic prompting techniques"
+  },
+  {
+   "text": "sunlight filters through the trees from the upper left, creating dappled light and shadow.",
+   "orig": "",
+   "purpose": "Define sun direction and shadow pattern",
+   "slots": [
+    "sunlight",
+    "trees",
+    "upper left",
+    "dappled light",
+    "shadow"
+   ],
+   "topics": [
+    "key-direction",
+    "source-logic",
+    "daylight",
+    "exterior-sun"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Basic prompting techniques"
+  },
+  {
+   "text": "Soft morning light enters through the window on the left, keeping the wooden table and clay in natural warm tones.",
+   "orig": "",
+   "purpose": "Motivate soft morning side light",
+   "slots": [
+    "morning light",
+    "window",
+    "left",
+    "wooden table",
+    "clay",
+    "warm tones"
+   ],
+   "topics": [
+    "key-direction",
+    "source-logic",
+    "time-of-day",
+    "daylight",
+    "colour-grade"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Basic Generation"
+  },
+  {
+   "text": "Cool blue moonlight serves as the key light, while soft, warm yellow light spills from the cabin window.",
+   "orig": "",
+   "purpose": "Balance moonlight with window practical",
+   "slots": [
+    "cool blue moonlight",
+    "key light",
+    "warm yellow light",
+    "cabin window"
+   ],
+   "topics": [
+    "key-direction",
+    "source-logic",
+    "night-interior",
+    "practical-in-frame",
+    "lamp-size-position",
+    "colour-grade"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Background music generated despite \"no BGM\""
+  },
+  {
+   "text": "The porch floorboards catch a faint amber reflection, and the surrounding grass appears deep green.",
+   "orig": "",
+   "purpose": "Describe reflected light and local color",
+   "slots": [
+    "porch floorboards",
+    "amber reflection",
+    "grass",
+    "deep green"
+   ],
+   "topics": [
+    "source-logic",
+    "colour-grade",
+    "composition-depth"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Background music generated despite \"no BGM\""
+  },
+  {
+   "text": "Cool-toned moonlight outlines their silhouettes, while warm yellow window light gently illuminates <Lina>'s cheek and <Pip>'s fur.",
+   "orig": "",
+   "purpose": "Separate silhouettes with mixed light",
+   "slots": [
+    "moonlight",
+    "silhouettes",
+    "window light",
+    "Lina",
+    "cheek",
+    "Pip",
+    "fur"
+   ],
+   "topics": [
+    "separation",
+    "key-direction",
+    "source-logic",
+    "night-interior",
+    "face-modelling"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Background music generated despite \"no BGM\""
+  },
+  {
+   "text": "The green glow of fireflies flickers faintly in the foreground.",
+   "orig": "",
+   "purpose": "Add a faint foreground practical glow",
+   "slots": [
+    "green glow",
+    "fireflies",
+    "foreground"
+   ],
+   "topics": [
+    "practical-in-frame",
+    "source-logic",
+    "composition-depth",
+    "atmosphere"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Background music generated despite \"no BGM\""
+  },
+  {
+   "text": "Warm candlelight flickers gently, and fine dust floats in the air.",
+   "orig": "",
+   "purpose": "Create candlelit atmospheric texture",
+   "slots": [
+    "warm candlelight",
+    "fine dust"
+   ],
+   "topics": [
+    "practical-in-frame",
+    "source-logic",
+    "atmosphere",
+    "night-interior"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Subtitles generated despite prompt constraints"
+  },
+  {
+   "text": "Warm candlelight outlines the characters, while the dark temple retains spatial depth.",
+   "orig": "",
+   "purpose": "Separate characters in a dark interior",
+   "slots": [
+    "warm candlelight",
+    "characters",
+    "dark temple"
+   ],
+   "topics": [
+    "separation",
+    "background-darkness",
+    "composition-depth",
+    "night-interior",
+    "practical-in-frame"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Subtitles generated despite prompt constraints"
+  },
+  {
+   "text": "Slanting sunset light gives the fur a warm golden-orange hue.",
+   "orig": "",
+   "purpose": "Warm fur with slanting sunset light",
+   "slots": [
+    "sunset light",
+    "fur",
+    "golden-orange"
+   ],
+   "topics": [
+    "key-direction",
+    "time-of-day",
+    "exterior-sun",
+    "colour-grade"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Aspect-ratio editing instability"
+  },
+  {
+   "text": "A near-future grassland at dusk, with the sky gradually shifting from warm gold to cool blue.",
+   "orig": "",
+   "purpose": "Describe a dusk color transition",
+   "slots": [
+    "grassland",
+    "dusk",
+    "sky",
+    "warm gold",
+    "cool blue"
+   ],
+   "topics": [
+    "time-of-day",
+    "exterior-sun",
+    "colour-grade",
+    "atmosphere"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Multi-panel storyboard reference"
+  },
+  {
+   "text": "Strong contrast between warm golden sunset light, cool twilight blue, and explosive warm orange.",
+   "orig": "",
+   "purpose": "Build warm-cool color contrast",
+   "slots": [
+    "golden sunset light",
+    "twilight blue",
+    "warm orange"
+   ],
+   "topics": [
+    "contrast-blacks",
+    "colour-grade",
+    "time-of-day",
+    "exterior-sun"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Multi-panel storyboard reference"
+  },
+  {
+   "text": "Color 35mm film look, fine realistic film grain, rich cinematic color grading, IMAX large-format feel.",
+   "orig": "",
+   "purpose": "Specify cinematic color and grain",
+   "slots": [
+    "35mm film",
+    "film grain",
+    "cinematic color grading",
+    "IMAX"
+   ],
+   "topics": [
+    "colour-grade",
+    "skin-texture",
+    "optics-perspective"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Multi-panel storyboard reference"
+  },
+  {
+   "text": "Live-action color cinematic film, realistic photoreal texture, full-color visuals throughout.",
+   "orig": "",
+   "purpose": "Lock live-action full-color realism",
+   "slots": [
+    "live-action",
+    "photoreal texture",
+    "full-color visuals"
+   ],
+   "topics": [
+    "colour-grade",
+    "continuity-realism",
+    "skin-texture"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Multi-panel storyboard reference"
+  },
+  {
+   "text": "High-contrast studio lighting, realistic metal and glass, smooth controlled motion.",
+   "orig": "",
+   "purpose": "Create premium product realism",
+   "slots": [
+    "studio lighting",
+    "metal",
+    "glass",
+    "motion"
+   ],
+   "topics": [
+    "contrast-blacks",
+    "source-logic",
+    "skin-texture",
+    "motion-camera"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Product Video Prompt"
+  },
+  {
+   "text": "realistic metal and glass",
+   "orig": "",
+   "purpose": "Preserve believable product materials",
+   "slots": [
+    "metal",
+    "glass"
+   ],
+   "topics": [
+    "skin-texture",
+    "continuity-realism"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Product Video Prompt"
+  },
+  {
+   "text": "blue interface light reflects on the metal edge.",
+   "orig": "",
+   "purpose": "Motivate an interface reflection",
+   "slots": [
+    "blue interface light",
+    "metal edge"
+   ],
+   "topics": [
+    "source-logic",
+    "separation",
+    "colour-grade"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Product Video Prompt"
+  },
+  {
+   "text": "Bright window light, authentic UGC texture, readable composition",
+   "orig": "",
+   "purpose": "Create bright readable UGC imagery",
+   "slots": [
+    "window light",
+    "UGC texture",
+    "composition"
+   ],
+   "topics": [
+    "daylight",
+    "source-logic",
+    "skin-texture",
+    "composition-balance"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Performance Ad Prompt"
+  },
+  {
+   "text": "White balance 4000K, teal-and-amber color grade, 35mm, shallow depth of field, film grain, diffused sea mist, golden-hour glow.",
+   "orig": "",
+   "purpose": "Set a complete cinematic finish",
+   "slots": [
+    "4000K",
+    "teal",
+    "amber",
+    "35mm",
+    "film grain",
+    "sea mist",
+    "golden-hour glow"
+   ],
+   "topics": [
+    "colour-grade",
+    "optics-dof",
+    "optics-perspective",
+    "atmosphere",
+    "time-of-day"
+   ],
+   "source": "02a-byteplus-seedance-2-5-tutorial.md — Generate multilingual videos natively"
+  },
+  {
+   "text": "A vast coastline spreads behind them, rolling waves surge in layers, and a huge warm golden-hour sunset slants across the beach, sparkling on the water.",
+   "orig": "",
+   "purpose": "Layer coastline depth under golden-hour sun",
+   "slots": [
+    "coastline",
+    "waves",
+    "golden-hour sunset",
+    "beach",
+    "water"
+   ],
+   "topics": [
+    "composition-depth",
+    "time-of-day",
+    "exterior-sun",
+    "key-direction",
+    "atmosphere"
+   ],
+   "source": "02a-byteplus-seedance-2-5-tutorial.md — Generate multilingual videos natively"
+  },
+  {
+   "text": "Sea mist and salty humidity float in the air.",
+   "orig": "",
+   "purpose": "Add humid coastal atmosphere",
+   "slots": [
+    "sea mist",
+    "salty humidity"
+   ],
+   "topics": [
+    "atmosphere"
+   ],
+   "source": "02a-byteplus-seedance-2-5-tutorial.md — Generate multilingual videos natively"
+  },
+  {
+   "text": "a huge warm golden-hour sunset slants across the beach, sparkling on the water.",
+   "orig": "",
+   "purpose": "Direct warm sunset across water",
+   "slots": [
+    "golden-hour sunset",
+    "beach",
+    "water"
+   ],
+   "topics": [
+    "key-direction",
+    "time-of-day",
+    "exterior-sun",
+    "source-logic"
+   ],
+   "source": "02a-byteplus-seedance-2-5-tutorial.md — Generate multilingual videos natively"
+  },
+  {
+   "text": "wet highlights reflecting the low slanting sunset over the sea.",
+   "orig": "",
+   "purpose": "Create low-sun wet reflections",
+   "slots": [
+    "wet highlights",
+    "slanting sunset",
+    "sea"
+   ],
+   "topics": [
+    "source-logic",
+    "key-direction",
+    "exterior-sun",
+    "time-of-day"
+   ],
+   "source": "02a-byteplus-seedance-2-5-tutorial.md — Generate multilingual videos natively"
+  },
+  {
+   "text": "The background is a nighttime cyberpunk city in deep blue and purple tones, filled with dense skyscrapers.",
+   "orig": "",
+   "purpose": "Set a dark blue-purple city background",
+   "slots": [
+    "nighttime cyberpunk city",
+    "deep blue",
+    "purple",
+    "skyscrapers"
+   ],
+   "topics": [
+    "background-darkness",
+    "night-interior",
+    "colour-grade",
+    "composition-depth"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Fine-grained 3D clay-model video"
+  },
+  {
+   "text": "Huge holographic billboards and neon lights glow between the buildings.",
+   "orig": "",
+   "purpose": "Place visible urban practical lights",
+   "slots": [
+    "holographic billboards",
+    "neon lights",
+    "buildings"
+   ],
+   "topics": [
+    "practical-in-frame",
+    "source-logic",
+    "lamp-size-position",
+    "place-layout"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Fine-grained 3D clay-model video"
+  },
+  {
+   "text": "authentic concert hall lighting and shadows, warm golden stage lighting",
+   "orig": "",
+   "purpose": "Set authentic golden stage lighting",
+   "slots": [
+    "concert hall",
+    "shadows",
+    "golden stage lighting"
+   ],
+   "topics": [
+    "source-logic",
+    "practical-in-frame",
+    "colour-grade",
+    "contrast-blacks"
+   ],
+   "source": "19-bytedance-seed-seedance-2-5-launch.txt — Introducing Seedance 2.5"
+  },
+  {
+   "text": "The lead vocalist steps into the spotlight",
+   "orig": "",
+   "purpose": "Isolate the subject with a spotlight",
+   "slots": [
+    "lead vocalist",
+    "spotlight"
+   ],
+   "topics": [
+    "separation",
+    "practical-in-frame",
+    "source-logic"
+   ],
+   "source": "19-bytedance-seed-seedance-2-5-launch.txt — Introducing Seedance 2.5"
+  },
+  {
+   "text": "it generates realistic lighting effects that follow physical laws, such as light source direction, color temperature, intensity, and shadow projection.",
+   "orig": "",
+   "purpose": "Describe physically grounded lighting controls",
+   "slots": [
+    "light source direction",
+    "color temperature",
+    "intensity",
+    "shadow projection"
+   ],
+   "topics": [
+    "source-logic",
+    "key-direction",
+    "contrast-blacks",
+    "continuity-realism"
+   ],
+   "source": "19-bytedance-seed-seedance-2-5-launch.txt — Introducing Seedance 2.5"
+  },
+  {
+   "text": "light source direction, color temperature, intensity, and shadow projection.",
+   "orig": "",
+   "purpose": "List physical light properties",
+   "slots": [
+    "light source direction",
+    "color temperature",
+    "intensity",
+    "shadow projection"
+   ],
+   "topics": [
+    "source-logic",
+    "key-direction",
+    "contrast-blacks"
+   ],
+   "source": "19-bytedance-seed-seedance-2-5-launch.txt — Introducing Seedance 2.5"
+  },
+  {
+   "text": "This results in more natural light and shadow in the final output.",
+   "orig": "",
+   "purpose": "Request natural light and shadow",
+   "slots": [
+    "light",
+    "shadow"
+   ],
+   "topics": [
+    "source-logic",
+    "continuity-realism"
+   ],
+   "source": "19-bytedance-seed-seedance-2-5-launch.txt — Introducing Seedance 2.5"
+  },
+  {
+   "text": "Location logic: upload stills that show practical light sources so shadows and reflections stay believable.",
+   "orig": "",
+   "purpose": "Keep place lighting logically motivated",
+   "slots": [
+    "stills",
+    "practical light sources",
+    "shadows",
+    "reflections"
+   ],
+   "topics": [
+    "source-logic",
+    "practical-in-frame",
+    "place-from-picture"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Using References To Validate Scenes And Layouts"
+  },
+  {
+   "text": "define the lighting setup—tungsten interior, blue hour, high-key studio—and the amount of contrast you want.",
+   "orig": "",
+   "purpose": "Name lighting setup and contrast",
+   "slots": [
+    "tungsten interior",
+    "blue hour",
+    "high-key studio",
+    "contrast"
+   ],
+   "topics": [
+    "source-logic",
+    "time-of-day",
+    "night-interior",
+    "contrast-blacks"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Prompting For Camera Motion, Mood, And Pacing"
+  },
+  {
+   "text": "Cool cyan environment, warm practical suitcase light",
+   "orig": "",
+   "purpose": "Contrast cool ambience with warm practical",
+   "slots": [
+    "cool cyan environment",
+    "suitcase light"
+   ],
+   "topics": [
+    "colour-grade",
+    "source-logic",
+    "practical-in-frame",
+    "separation"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Cinematic 30-Second Scene Prompt"
+  },
+  {
+   "text": "warm practical suitcase light",
+   "orig": "",
+   "purpose": "Motivate warm light from a prop",
+   "slots": [
+    "suitcase light"
+   ],
+   "topics": [
+    "practical-in-frame",
+    "source-logic",
+    "lamp-size-position"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Cinematic 30-Second Scene Prompt"
+  },
+  {
+   "text": "against black stone.",
+   "orig": "",
+   "purpose": "Place product against a black surface",
+   "slots": [
+    "black stone"
+   ],
+   "topics": [
+    "background-darkness",
+    "contrast-blacks"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Product Video Prompt"
+  },
+  {
+   "text": "After seeing the waiter place a returned letter on the table, the woman's fingers tracing the rim of her cup suddenly stop",
+   "orig": "",
+   "purpose": "Externalize shock through interrupted motion",
+   "slots": [
+    "waiter",
+    "returned letter",
+    "table",
+    "woman",
+    "cup"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Emotion and Observable Performance"
+  },
+  {
+   "text": "her gaze falls on the return mark on the envelope.",
+   "orig": "",
+   "purpose": "Direct gaze toward the emotional trigger",
+   "slots": [
+    "gaze",
+    "return mark",
+    "envelope"
+   ],
+   "topics": [
+    "motion-subject",
+    "composition-balance"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Emotion and Observable Performance"
+  },
+  {
+   "text": "Her brows tighten slightly, her faint smile gradually disappears, and after a slow breath in, she turns the envelope face down on the table.",
+   "orig": "",
+   "purpose": "Show disappointment through observable changes",
+   "slots": [
+    "brows",
+    "smile",
+    "envelope",
+    "table"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Emotion and Observable Performance"
+  },
+  {
+   "text": "she looks up at the empty chair across from her, keeps her shoulders straight",
+   "orig": "",
+   "purpose": "Express restraint through gaze and posture",
+   "slots": [
+    "empty chair",
+    "shoulders"
+   ],
+   "topics": [
+    "motion-subject",
+    "composition-depth"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Emotion and Observable Performance"
+  },
+  {
+   "text": "The overall emotion shifts from <starting emotion> to <ending emotion>.",
+   "orig": "",
+   "purpose": "Define an emotional progression",
+   "slots": [
+    "starting emotion",
+    "ending emotion"
+   ],
+   "topics": [
+    "motion-subject",
+    "prompt-structure"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Emotion and Observable Performance"
+  },
+  {
+   "text": "After <triggering event>, <the subject> first shows <an immediate observable reaction>.",
+   "orig": "",
+   "purpose": "Tie reaction to a visible trigger",
+   "slots": [
+    "triggering event",
+    "subject",
+    "observable reaction"
+   ],
+   "topics": [
+    "motion-subject",
+    "prompt-structure"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Emotion and Observable Performance"
+  },
+  {
+   "text": "Then, <the eyes, brows, mouth, breathing, gaze, or hand movements> gradually <change>.",
+   "orig": "",
+   "purpose": "Specify gradual performance changes",
+   "slots": [
+    "eyes",
+    "brows",
+    "mouth",
+    "breathing",
+    "gaze",
+    "hand movements",
+    "change"
+   ],
+   "topics": [
+    "motion-subject",
+    "face-modelling"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Emotion and Observable Performance"
+  },
+  {
+   "text": "Finally, <the subject> expresses <the target emotion> through <an outwardly observable performance>.",
+   "orig": "",
+   "purpose": "Resolve emotion through visible performance",
+   "slots": [
+    "subject",
+    "target emotion",
+    "observable performance"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Emotion and Observable Performance"
+  },
+  {
+   "text": "Gao Yan's eyes widen instantly in extreme shock",
+   "orig": "",
+   "purpose": "Show immediate facial shock",
+   "slots": [
+    "Gao Yan",
+    "eyes"
+   ],
+   "topics": [
+    "motion-subject",
+    "face-modelling"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Overreaction to emotional cues: Glowing eyes"
+  },
+  {
+   "text": "His hands tremble slightly as he lets out an exclamation.",
+   "orig": "",
+   "purpose": "Show shock through subtle hand motion",
+   "slots": [
+    "hands"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Overreaction to emotional cues: Glowing eyes"
+  },
+  {
+   "text": "The elderly woman's pupils contract and tears fall.",
+   "orig": "",
+   "purpose": "Show distress in a facial close-up",
+   "slots": [
+    "elderly woman",
+    "pupils",
+    "tears"
+   ],
+   "topics": [
+    "motion-subject",
+    "face-modelling"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Multi-panel storyboard reference"
+  },
+  {
+   "text": "her lips tremble, her eyes gradually widen, and her expression shifts from shock to uncontrollable excitement",
+   "orig": "",
+   "purpose": "Stage a visible emotional transition",
+   "slots": [
+    "lips",
+    "eyes",
+    "expression"
+   ],
+   "topics": [
+    "motion-subject",
+    "face-modelling"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Subtitles generated despite prompt constraints"
+  },
+  {
+   "text": "Performances are nuanced and realistic, never exaggerated.",
+   "orig": "",
+   "purpose": "Keep acting subtle and realistic",
+   "slots": [
+    "performances"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism",
+    "negative-control"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Subtitles generated despite prompt constraints"
+  },
+  {
+   "text": "Characters should make subtle, natural movements.",
+   "orig": "",
+   "purpose": "Request natural micro-movement",
+   "slots": [
+    "characters"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Overreaction to emotional cues: Glowing eyes"
+  },
+  {
+   "text": "The panda has fluffy, realistic black-and-white fur, a small round body, and clumsy, adorable movements.",
+   "orig": "",
+   "purpose": "Define subject texture and motion",
+   "slots": [
+    "panda",
+    "black-and-white fur",
+    "small round body"
+   ],
+   "topics": [
+    "skin-texture",
+    "motion-subject"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Basic prompting techniques"
+  },
+  {
+   "text": "She opens her eyes and looks gently at the camera",
+   "orig": "",
+   "purpose": "Direct a subtle on-camera look",
+   "slots": [
+    "girl",
+    "eyes",
+    "camera"
+   ],
+   "topics": [
+    "motion-subject",
+    "face-modelling"
+   ],
+   "source": "02a-byteplus-seedance-2-5-tutorial.md — Draft mode support"
+  },
+  {
+   "text": "the fox is held gently",
+   "orig": "",
+   "purpose": "Constrain gentle subject handling",
+   "slots": [
+    "fox"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "source": "02c-byteplus-video-generation-tutorial.md — Create a video generation task"
+  },
+  {
+   "text": "the wind blows through the hair of the girl",
+   "orig": "",
+   "purpose": "Add wind-driven hair motion",
+   "slots": [
+    "wind",
+    "girl",
+    "hair"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "source": "02c-byteplus-video-generation-tutorial.md — Create a video generation task"
+  },
+  {
+   "text": "preserve its logo, bezel, button placement, proportions, and screen design.",
+   "orig": "",
+   "purpose": "Preserve defining product details",
+   "slots": [
+    "logo",
+    "bezel",
+    "button placement",
+    "proportions",
+    "screen design"
+   ],
+   "topics": [
+    "continuity-realism",
+    "reference-roles"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Product Video Prompt"
+  },
+  {
+   "text": "the logo facing camera",
+   "orig": "",
+   "purpose": "Keep branding front-facing",
+   "slots": [
+    "logo",
+    "camera"
+   ],
+   "topics": [
+    "composition-balance",
+    "continuity-realism"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Product Video Prompt"
+  },
+  {
+   "text": "with the bottle label always facing camera.",
+   "orig": "",
+   "purpose": "Maintain readable label orientation",
+   "slots": [
+    "bottle label",
+    "camera"
+   ],
+   "topics": [
+    "continuity-realism",
+    "composition-balance"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Performance Ad Prompt"
+  },
+  {
+   "text": "Preserve face, bottle shape, label colors, and hand anatomy.",
+   "orig": "",
+   "purpose": "Lock person and product details",
+   "slots": [
+    "face",
+    "bottle shape",
+    "label colors",
+    "hand anatomy"
+   ],
+   "topics": [
+    "continuity-realism",
+    "face-modelling",
+    "colour-grade"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Performance Ad Prompt"
+  },
+  {
+   "text": "clearly displaying the front, sides and back of each camera.",
+   "orig": "",
+   "purpose": "Show all product sides clearly",
+   "slots": [
+    "front",
+    "sides",
+    "back",
+    "camera"
+   ],
+   "topics": [
+    "composition-balance",
+    "motion-camera"
+   ],
+   "source": "11-byteplus-seedance-2-0-prompt-guide.md — Multi-perspective subject reference"
+  },
+  {
+   "text": "In a warm-toned home setting, present the thermos shown in the reference image in a medium shot.",
+   "orig": "",
+   "purpose": "Introduce a referenced product naturally",
+   "slots": [
+    "warm-toned home",
+    "thermos",
+    "reference image",
+    "medium shot"
+   ],
+   "topics": [
+    "place-from-picture",
+    "framing-shot-size",
+    "colour-grade",
+    "reference-roles"
+   ],
+   "source": "11-byteplus-seedance-2-0-prompt-guide.md — Multi-perspective subject reference"
+  },
+  {
+   "text": "a hand naturally enters the frame off-screen, gently grips the thermos body and picks it up.",
+   "orig": "",
+   "purpose": "Stage natural product interaction",
+   "slots": [
+    "hand",
+    "thermos body"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "source": "11-byteplus-seedance-2-0-prompt-guide.md — Multi-perspective subject reference"
+  },
+  {
+   "text": "At the start, the desktop humidifier is off, its water tank is empty, and the top cover is placed to the right of the unit.",
+   "orig": "",
+   "purpose": "Establish product component state",
+   "slots": [
+    "desktop humidifier",
+    "water tank",
+    "top cover",
+    "right"
+   ],
+   "topics": [
+    "continuity-realism",
+    "place-layout",
+    "composition-balance"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Products and Physical Processes"
+  },
+  {
+   "text": "The operator removes the water tank and fills it with clean water.",
+   "orig": "",
+   "purpose": "Show one concrete operation",
+   "slots": [
+    "operator",
+    "water tank",
+    "clean water"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Products and Physical Processes"
+  },
+  {
+   "text": "At the end, the water level is below the maximum fill line.",
+   "orig": "",
+   "purpose": "Show a directly visible result",
+   "slots": [
+    "water level",
+    "maximum fill line"
+   ],
+   "topics": [
+    "continuity-realism"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Products and Physical Processes"
+  },
+  {
+   "text": "The operator reinstalls the water tank, closes the top cover, and presses the power button once.",
+   "orig": "",
+   "purpose": "Show a precise operating sequence",
+   "slots": [
+    "operator",
+    "water tank",
+    "top cover",
+    "power button"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Products and Physical Processes"
+  },
+  {
+   "text": "the operator's hand has moved away from the button, and the humidifier remains in a fixed position.",
+   "orig": "",
+   "purpose": "Clarify the post-operation state",
+   "slots": [
+    "operator's hand",
+    "button",
+    "humidifier"
+   ],
+   "topics": [
+    "continuity-realism",
+    "motion-subject"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Products and Physical Processes"
+  },
+  {
+   "text": "A continuous stream of fine white mist emerges from the outlet and rises vertically",
+   "orig": "",
+   "purpose": "Show the product's visible function",
+   "slots": [
+    "white mist",
+    "outlet"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism",
+    "atmosphere"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Products and Physical Processes"
+  },
+  {
+   "text": "with no water accumulating on the desktop.",
+   "orig": "",
+   "purpose": "Exclude an unwanted physical result",
+   "slots": [
+    "water",
+    "desktop"
+   ],
+   "topics": [
+    "negative-control",
+    "continuity-realism"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Products and Physical Processes"
+  },
+  {
+   "text": "the unit, water tank, and top cover remain visually intact.",
+   "orig": "",
+   "purpose": "Preserve product components",
+   "slots": [
+    "unit",
+    "water tank",
+    "top cover"
+   ],
+   "topics": [
+    "continuity-realism"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Products and Physical Processes"
+  },
+  {
+   "text": "The cookies and corresponding fruits are arranged in strongly ordered geometric arrays.",
+   "orig": "",
+   "purpose": "Arrange products in ordered arrays",
+   "slots": [
+    "cookies",
+    "fruits",
+    "geometric arrays"
+   ],
+   "topics": [
+    "composition-balance",
+    "place-layout"
+   ],
+   "source": "02a-byteplus-seedance-2-5-tutorial.md — More omni reference assets"
+  },
+  {
+   "text": "The fruit-flavored filling bursts open, crumbs fly, and the juicy texture and granular impact are amplified",
+   "orig": "",
+   "purpose": "Show an energetic product break",
+   "slots": [
+    "fruit-flavored filling",
+    "crumbs",
+    "juicy texture",
+    "granular impact"
+   ],
+   "topics": [
+    "motion-subject",
+    "skin-texture"
+   ],
+   "source": "02a-byteplus-seedance-2-5-tutorial.md — More omni reference assets"
+  },
+  {
+   "text": "continuously preserve product appearance, component positions, the operator, and scene relationships.",
+   "orig": "",
+   "purpose": "Maintain process continuity",
+   "slots": [
+    "product appearance",
+    "component positions",
+    "operator",
+    "scene relationships"
+   ],
+   "topics": [
+    "continuity-realism"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Products and Physical Processes"
+  },
+  {
+   "text": "Keep the same rider, same bike, and same track throughout.",
+   "orig": "",
+   "purpose": "Lock rider, product, and place",
+   "slots": [
+    "rider",
+    "bike",
+    "track"
+   ],
+   "topics": [
+    "continuity-realism",
+    "place-layout"
+   ],
+   "source": "12-byteplus-seedance-2-0-tutorial.md — Output 4K videos"
+  },
+  {
+   "text": "The tools remain on the right side of the wooden table.",
+   "orig": "",
+   "purpose": "Lock prop position",
+   "slots": [
+    "tools",
+    "right side",
+    "wooden table"
+   ],
+   "topics": [
+    "place-layout",
+    "continuity-realism"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Generation with Reference Assets"
+  },
+  {
+   "text": "There is only one old wooden chair, defined by @Image2, throughout the video.",
+   "orig": "",
+   "purpose": "Lock product count and reference",
+   "slots": [
+    "old wooden chair",
+    "@Image2"
+   ],
+   "topics": [
+    "continuity-realism",
+    "reference-roles",
+    "negative-control"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Generation with Reference Assets"
+  },
+  {
+   "text": "the chair's count and appearance remain unchanged.",
+   "orig": "",
+   "purpose": "Preserve product count and appearance",
+   "slots": [
+    "chair",
+    "count",
+    "appearance"
+   ],
+   "topics": [
+    "continuity-realism",
+    "negative-control"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Generation with Reference Assets"
+  },
+  {
+   "text": "@Image1 is used for the carpenter's facial features, short hair, and dark blue work apron; do not use the image background.",
+   "orig": "",
+   "purpose": "Reference the person but exclude place",
+   "slots": [
+    "@Image1",
+    "carpenter",
+    "facial features",
+    "short hair",
+    "dark blue work apron",
+    "background"
+   ],
+   "topics": [
+    "reference-roles",
+    "face-modelling",
+    "place-copy-risk"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Generation with Reference Assets"
+  },
+  {
+   "text": "@Video1 is used for the hand movements when applying glue and pressing the joint together; do not use the character identity, clothing, or workbench from the video.",
+   "orig": "",
+   "purpose": "Transfer product action without visual leakage",
+   "slots": [
+    "@Video1",
+    "hand movements",
+    "glue",
+    "joint",
+    "character identity",
+    "clothing",
+    "workbench"
+   ],
+   "topics": [
+    "reference-roles",
+    "motion-subject",
+    "place-copy-risk"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Generation with Reference Assets"
+  },
+  {
+   "text": "Keep the carpenter's identity and clothing, the chair's structure and count, the tool positions, and the studio's spatial orientation stable.",
+   "orig": "",
+   "purpose": "Lock all visible continuity anchors",
+   "slots": [
+    "carpenter",
+    "clothing",
+    "chair",
+    "tools",
+    "studio"
+   ],
+   "topics": [
+    "continuity-realism",
+    "place-layout"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Generation with Reference Assets"
+  },
+  {
+   "text": "Only four people appear throughout: Lin Xiulan, Granny Zhou, Chunya, and Shitou.",
+   "orig": "",
+   "purpose": "Lock character count",
+   "slots": [
+    "Lin Xiulan",
+    "Granny Zhou",
+    "Chunya",
+    "Shitou"
+   ],
+   "topics": [
+    "continuity-realism",
+    "negative-control"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Subtitles generated despite prompt constraints"
+  },
+  {
+   "text": "Preserve the reference characters' facial shapes, ages, hairstyles, clothing, and relative heights.",
+   "orig": "",
+   "purpose": "Lock character identity traits",
+   "slots": [
+    "facial shapes",
+    "ages",
+    "hairstyles",
+    "clothing",
+    "relative heights"
+   ],
+   "topics": [
+    "face-modelling",
+    "continuity-realism"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Subtitles generated despite prompt constraints"
+  },
+  {
+   "text": "Maintain continuity in the identities, number, appearance, clothing, relative heights, spatial positions, and eyelines of all four characters.",
+   "orig": "",
+   "purpose": "Maintain multi-character continuity",
+   "slots": [
+    "identities",
+    "number",
+    "appearance",
+    "clothing",
+    "relative heights",
+    "spatial positions",
+    "eyelines"
+   ],
+   "topics": [
+    "continuity-realism",
+    "place-layout"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Subtitles generated despite prompt constraints"
+  },
+  {
+   "text": "Hands are anatomically correct, and fingers contact the cheeks accurately.",
+   "orig": "",
+   "purpose": "Preserve hand anatomy and contact",
+   "slots": [
+    "hands",
+    "fingers",
+    "cheeks"
+   ],
+   "topics": [
+    "continuity-realism",
+    "negative-control"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Subtitles generated despite prompt constraints"
+  },
+  {
+   "text": "Lin Xiulan's identity, feature placement, and facial structure remain stable throughout the cheek-pinching action.",
+   "orig": "",
+   "purpose": "Preserve face during physical contact",
+   "slots": [
+    "Lin Xiulan",
+    "feature placement",
+    "facial structure",
+    "cheek-pinching"
+   ],
+   "topics": [
+    "face-modelling",
+    "continuity-realism"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Subtitles generated despite prompt constraints"
+  },
+  {
+   "text": "the fluttering direction of clothes, the state of hair, gait rhythm, and lighting interaction",
+   "orig": "",
+   "purpose": "Match subject response to environment",
+   "slots": [
+    "clothes",
+    "hair",
+    "gait rhythm",
+    "lighting interaction"
+   ],
+   "topics": [
+    "continuity-realism",
+    "motion-subject",
+    "source-logic"
+   ],
+   "source": "19-bytedance-seed-seedance-2-5-launch.txt — Introducing Seedance 2.5"
+  },
+  {
+   "text": "initial state -> specific operation -> observable result.",
+   "orig": "",
+   "purpose": "Structure a physical product demonstration",
+   "slots": [
+    "initial state",
+    "specific operation",
+    "observable result"
+   ],
+   "topics": [
+    "prompt-structure",
+    "continuity-realism"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Products and Physical Processes"
+  },
+  {
+   "text": "Show only one operation or functional result in each stage",
+   "orig": "",
+   "purpose": "Limit each process beat",
+   "slots": [
+    "operation",
+    "functional result"
+   ],
+   "topics": [
+    "prompt-structure",
+    "continuity-realism"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Products and Physical Processes"
+  },
+  {
+   "text": "Do not add subtitles.",
+   "orig": "",
+   "purpose": "Exclude subtitles",
+   "slots": [
+    "subtitles"
+   ],
+   "topics": [
+    "negative-control"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Negative control"
+  },
+  {
+   "text": "No subtitles.",
+   "orig": "",
+   "purpose": "Exclude subtitles concisely",
+   "slots": [
+    "subtitles"
+   ],
+   "topics": [
+    "negative-control"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Negative control"
+  },
+  {
+   "text": "No face drift, wardrobe changes, extra people, floating objects, subtitles, or abrupt camera spins.",
+   "orig": "",
+   "purpose": "Protect cinematic shot continuity",
+   "slots": [
+    "face",
+    "wardrobe",
+    "people",
+    "objects",
+    "subtitles",
+    "camera"
+   ],
+   "topics": [
+    "negative-control",
+    "face-modelling",
+    "continuity-realism",
+    "motion-camera"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Cinematic 30-Second Scene Prompt"
+  },
+  {
+   "text": "No warped logo, extra buttons, changing strap color, unreadable text, or camera shake.",
+   "orig": "",
+   "purpose": "Protect product accuracy",
+   "slots": [
+    "logo",
+    "buttons",
+    "strap color",
+    "text",
+    "camera shake"
+   ],
+   "topics": [
+    "negative-control",
+    "continuity-realism",
+    "colour-grade"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Product Video Prompt"
+  },
+  {
+   "text": "no subtitles, watermarks, floating objects, duplicate people, deformed hands, or unreadable interface text.",
+   "orig": "",
+   "purpose": "Keep frames visually clean",
+   "slots": [
+    "subtitles",
+    "watermarks",
+    "objects",
+    "people",
+    "hands",
+    "interface text"
+   ],
+   "topics": [
+    "negative-control",
+    "continuity-realism"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Negative Constraints"
+  },
+  {
+   "text": "no cuts, no zoom, no orbit, or no handheld shake—use only the restrictions your shot actually needs.",
+   "orig": "",
+   "purpose": "Apply only relevant camera exclusions",
+   "slots": [
+    "cuts",
+    "zoom",
+    "orbit",
+    "handheld shake"
+   ],
+   "topics": [
+    "negative-control",
+    "motion-camera"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Negative Constraints"
+  },
+  {
+   "text": "normal human eyes; no glowing eyes",
+   "orig": "",
+   "purpose": "Prevent unnatural glowing eyes",
+   "slots": [
+    "human eyes"
+   ],
+   "topics": [
+    "negative-control",
+    "face-modelling"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Overreaction to emotional cues: Glowing eyes"
+  },
+  {
+   "text": "His eyes remain normal and do not glow.",
+   "orig": "",
+   "purpose": "Keep eyes natural during emotion",
+   "slots": [
+    "eyes"
+   ],
+   "topics": [
+    "negative-control",
+    "face-modelling"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Overreaction to emotional cues: Glowing eyes"
+  },
+  {
+   "text": "no excessive beautification or skin smoothing.",
+   "orig": "",
+   "purpose": "Preserve authentic facial texture",
+   "slots": [
+    "beautification",
+    "skin smoothing"
+   ],
+   "topics": [
+    "negative-control",
+    "skin-texture",
+    "face-modelling"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Multi-panel storyboards"
+  },
+  {
+   "text": "Black-and-white, monochrome, grayscale, desaturated visuals; hand-drawn, sketch, line art, illustration, comics, animation; storyboard frames, rough sketches; tilt-shift miniature look, toy-like appearance, plastic CG, glossy overexposed CG.",
+   "orig": "",
+   "purpose": "Exclude unwanted visual styles",
+   "slots": [
+    "black-and-white",
+    "grayscale",
+    "desaturated visuals",
+    "line art",
+    "animation",
+    "miniature look",
+    "plastic CG"
+   ],
+   "topics": [
+    "negative-control",
+    "colour-grade",
+    "continuity-realism"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Multi-panel storyboard reference"
+  },
+  {
+   "text": "No stuttering, no flickering.",
+   "orig": "",
+   "purpose": "Prevent temporal artifacts",
+   "slots": [
+    "stuttering",
+    "flickering"
+   ],
+   "topics": [
+    "negative-control",
+    "continuity-realism"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Keyframe reference"
+  },
+  {
+   "text": "single continuous take, smooth camera movement, no cuts.",
+   "orig": "",
+   "purpose": "Lock a smooth continuous take",
+   "slots": [
+    "continuous take",
+    "camera movement",
+    "cuts"
+   ],
+   "topics": [
+    "negative-control",
+    "motion-camera",
+    "continuity-realism"
+   ],
+   "source": "19-bytedance-seed-seedance-2-5-launch.txt — Introducing Seedance 2.5"
+  },
+  {
+   "text": "No duplicated people",
+   "orig": "",
+   "purpose": "Prevent duplicate subjects",
+   "slots": [
+    "people"
+   ],
+   "topics": [
+    "negative-control",
+    "continuity-realism"
+   ],
+   "source": "02a-byteplus-seedance-2-5-tutorial.md — Generate multilingual videos natively"
+  },
+  {
+   "text": "No extra fingers, label mutation, captions, background people, or floating props.",
+   "orig": "",
+   "purpose": "Protect hands, label, and scene",
+   "slots": [
+    "fingers",
+    "label",
+    "captions",
+    "background people",
+    "props"
+   ],
+   "topics": [
+    "negative-control",
+    "continuity-realism"
+   ],
+   "source": "04-dreamina-prompt-guide.md — Performance Ad Prompt"
+  },
+  {
+   "text": "Exclude face swaps, changes in age or clothing, sudden height shifts, added or missing characters, spatial jumps, and disordered action sequences.",
+   "orig": "",
+   "purpose": "Prevent identity and spatial discontinuity",
+   "slots": [
+    "face swaps",
+    "age",
+    "clothing",
+    "height",
+    "characters",
+    "spatial jumps"
+   ],
+   "topics": [
+    "negative-control",
+    "face-modelling",
+    "continuity-realism",
+    "place-layout"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Subtitles generated despite prompt constraints"
+  },
+  {
+   "text": "Exclude hand clipping, extra fingers, fused fingers, malformed hands, collapsed faces, distorted features, and floating or disappearing glasses.",
+   "orig": "",
+   "purpose": "Prevent anatomy and face artifacts",
+   "slots": [
+    "hands",
+    "fingers",
+    "faces",
+    "features",
+    "glasses"
+   ],
+   "topics": [
+    "negative-control",
+    "face-modelling",
+    "continuity-realism"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Subtitles generated despite prompt constraints"
+  },
+  {
+   "text": "Exclude rapid cuts, frame skips, severe camera shake, flicker, subtitles, text, logos, and watermarks.",
+   "orig": "",
+   "purpose": "Prevent camera and overlay artifacts",
+   "slots": [
+    "rapid cuts",
+    "frame skips",
+    "camera shake",
+    "flicker",
+    "subtitles",
+    "text",
+    "logos",
+    "watermarks"
+   ],
+   "topics": [
+    "negative-control",
+    "motion-camera",
+    "continuity-realism"
+   ],
+   "source": "01-bytedance-prompt-guide-official-byteplus-2026-12-12.md — Subtitles generated despite prompt constraints"
+  },
+  {
+   "text": "do not use the person in the image.",
+   "orig": "",
+   "purpose": "Exclude a person from product reference",
+   "slots": [
+    "person",
+    "image"
+   ],
+   "topics": [
+    "reference-roles",
+    "place-copy-risk",
+    "negative-control"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Generation with Reference Assets"
+  },
+  {
+   "text": "@Image5 and @Image6 do not participate in this task and are not used for people, scenes, props, actions, or camera.",
+   "orig": "",
+   "purpose": "Deactivate unused visual references",
+   "slots": [
+    "@Image5",
+    "@Image6",
+    "people",
+    "scenes",
+    "props",
+    "actions",
+    "camera"
+   ],
+   "topics": [
+    "reference-roles",
+    "negative-control",
+    "place-copy-risk"
+   ],
+   "source": "07-bytedance-sd25-pe-skill-0.1.1-SKILL.md — Assign Asset Roles and Subject Mappings"
+  },
+  {
+   "text": "Realistic material texture, delicate light and shadow.",
+   "orig": "真实材质质感，细腻光影",
+   "purpose": "Set realistic materials and lighting",
+   "slots": [
+    "material texture",
+    "light",
+    "shadow"
+   ],
+   "topics": [
+    "skin-texture",
+    "source-logic",
+    "continuity-realism"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 角色对应错误 [lang zh]"
+  },
+  {
+   "text": "Character facial and body proportions remain stable.",
+   "orig": "角色面部和身体比例稳定",
+   "purpose": "Keep facial and body proportions stable",
+   "slots": [
+    "character",
+    "facial proportions",
+    "body proportions"
+   ],
+   "topics": [
+    "face-modelling",
+    "continuity-realism"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 角色对应错误 [lang zh]"
+  },
+  {
+   "text": "Limb structure is natural, movements are continuous, not stiff.",
+   "orig": "肢体结构自然，动作连贯，不僵硬",
+   "purpose": "Keep body motion natural",
+   "slots": [
+    "limb structure",
+    "movements"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism",
+    "negative-control"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 角色对应错误 [lang zh]"
+  },
+  {
+   "text": "Movements conform to real-world physical logic.",
+   "orig": "动作符合现实物理逻辑",
+   "purpose": "Enforce physical motion realism",
+   "slots": [
+    "movements",
+    "physical logic"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 角色对应错误 [lang zh]"
+  },
+  {
+   "text": "Do not generate identical duplicates or a twin effect.",
+   "orig": "禁止生成同款分身、双胞胎效果",
+   "purpose": "Prevent duplicated characters",
+   "slots": [
+    "duplicates",
+    "twin effect"
+   ],
+   "topics": [
+    "negative-control",
+    "continuity-realism"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 角色对应错误 [lang zh]"
+  },
+  {
+   "text": "Keep only one corresponding character in the same frame.",
+   "orig": "同一画面中仅保留单个对应角色",
+   "purpose": "Lock one instance per character",
+   "slots": [
+    "frame",
+    "character"
+   ],
+   "topics": [
+    "negative-control",
+    "continuity-realism"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 角色对应错误 [lang zh]"
+  },
+  {
+   "text": "No subtitles, no watermark, no logo, no garbled text, no irrelevant text.",
+   "orig": "无字幕，无水印，无 logo，无乱码，无无关文字",
+   "purpose": "Exclude unwanted visible text",
+   "slots": [
+    "subtitles",
+    "watermark",
+    "logo",
+    "garbled text",
+    "irrelevant text"
+   ],
+   "topics": [
+    "negative-control"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 角色对应错误 [lang zh]"
+  },
+  {
+   "text": "The generated video's color temperature, lighting, and brightness reference the characters and scene in the images.",
+   "orig": "生成的视频色温、光影、亮度参考图片中人物和场景",
+   "purpose": "Match reference color and lighting",
+   "slots": [
+    "color temperature",
+    "lighting",
+    "brightness",
+    "characters",
+    "scene",
+    "images"
+   ],
+   "topics": [
+    "reference-roles",
+    "source-logic",
+    "colour-grade",
+    "place-from-picture"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 情绪过度响应（眼睛发光） [lang zh]"
+  },
+  {
+   "text": "Character and scene perspective and compositional proportions conform to physical logic.",
+   "orig": "人物、场景透视和构图比例符合物理逻辑",
+   "purpose": "Keep perspective and scale plausible",
+   "slots": [
+    "character",
+    "scene",
+    "perspective",
+    "composition",
+    "proportions"
+   ],
+   "topics": [
+    "optics-perspective",
+    "composition-balance",
+    "continuity-realism"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 情绪过度响应（眼睛发光） [lang zh]"
+  },
+  {
+   "text": "Avoid characters that are too large or too small, imbalanced proportions, incorrect head-to-body ratios, or close shots turning into wide shots.",
+   "orig": "避免人物过大或过小、比例失衡、头身比失调、近景变全景",
+   "purpose": "Prevent scale and shot-size drift",
+   "slots": [
+    "character size",
+    "proportions",
+    "head-to-body ratio",
+    "close shot",
+    "wide shot"
+   ],
+   "topics": [
+    "negative-control",
+    "framing-shot-size",
+    "optics-perspective",
+    "continuity-realism"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 情绪过度响应（眼睛发光） [lang zh]"
+  },
+  {
+   "text": "Characters make natural subtle movements.",
+   "orig": "人物自然微动",
+   "purpose": "Add natural character micro-movement",
+   "slots": [
+    "characters"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 情绪过度响应（眼睛发光） [lang zh]"
+  },
+  {
+   "text": "The character has normal human eyes that do not glow.",
+   "orig": "人物为正常人眼、不发光",
+   "purpose": "Prevent glowing human eyes",
+   "slots": [
+    "character",
+    "human eyes"
+   ],
+   "topics": [
+    "negative-control",
+    "face-modelling"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 情绪过度响应（眼睛发光） [lang zh]"
+  },
+  {
+   "text": "Limit environmental light to the facial contours only.",
+   "orig": "限制环境光仅作用于面部轮廓",
+   "purpose": "Restrict light to facial contours",
+   "slots": [
+    "environmental light",
+    "facial contours"
+   ],
+   "topics": [
+    "face-modelling",
+    "key-direction",
+    "separation",
+    "source-logic"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 情绪过度响应（眼睛发光） [lang zh]"
+  },
+  {
+   "text": "The shot is a low-position medium-wide view, with a slight handheld feel, mostly fixed overall, always keeping the panda in frame.",
+   "orig": "镜头为低机位中远景，轻微手持感，整体基本固定，始终保持熊猫在画面中",
+   "purpose": "Keep low handheld framing stable",
+   "slots": [
+    "low position",
+    "medium-wide view",
+    "handheld feel",
+    "panda"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "optics-perspective",
+    "motion-camera",
+    "continuity-realism"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 基础写作 [lang zh]"
+  },
+  {
+   "text": "Sunlight passes through the forest from the upper left, forming dappled light and shadow.",
+   "orig": "阳光从左上方穿过树林，形成斑驳光影",
+   "purpose": "Define directional forest sunlight",
+   "slots": [
+    "sunlight",
+    "upper left",
+    "forest",
+    "dappled light",
+    "shadow"
+   ],
+   "topics": [
+    "key-direction",
+    "source-logic",
+    "daylight",
+    "exterior-sun"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 基础写作 [lang zh]"
+  },
+  {
+   "text": "The depth of field is natural: foreground blades of grass are slightly blurred, the panda subject is clear, and the background forest is softly blurred.",
+   "orig": "景深自然，前景草叶轻微虚化，熊猫主体清晰，背景树林柔和虚化",
+   "purpose": "Layer depth around a clear subject",
+   "slots": [
+    "foreground grass",
+    "panda",
+    "background forest"
+   ],
+   "topics": [
+    "optics-dof",
+    "composition-depth",
+    "separation"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 基础写作 [lang zh]"
+  },
+  {
+   "text": "Rack focus: the image focus changes smoothly; the trees originally sharp in the foreground become blurred, while the person in the background gradually becomes sharp.",
+   "orig": "移焦，画面焦点发生平滑转变，原本在前景清晰的树木变模糊，背景中的人物由模糊逐渐变得清晰。",
+   "purpose": "Describe rack focus endpoints",
+   "slots": [
+    "foreground trees",
+    "background person"
+   ],
+   "topics": [
+    "optics-dof",
+    "composition-depth",
+    "motion-camera"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 镜头语言 [lang zh]"
+  },
+  {
+   "text": "His face carries a satisfied smile as he eats in large bites.",
+   "orig": "脸上带着满足的笑容，大口地吃饭",
+   "purpose": "Externalize enjoyment visibly",
+   "slots": [
+    "face",
+    "smile",
+    "eating"
+   ],
+   "topics": [
+    "motion-subject",
+    "face-modelling"
+   ],
+   "source": "16-volcengine-seedance-2-5-prompt-guide-zh.md — 动作/表情描述 [lang zh]"
+  }
+ ]
+}

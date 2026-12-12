@@ -6,6 +6,8 @@ import { opticsBrief, cleanLook, REF_ROLES, cleanRoles, placeTagOf, CAMERAS } fr
 import { directorLayer, DIRECTIONS } from './cinema.js';
 import { normalizeAnalysis, normalizePlan, resolveShot, validateWritten, shotMapApplies, mergePriorScene, ShotMapError, ROLES } from './shot-map.js';
 import { writerPrompt, specialistPrompt } from './shot-map-prompts.js';
+import { queryVector } from './seedance-kb/embed.js';
+const SEEDANCE_CAPS = (() => { try { return fs.readFileSync(new URL('./seedance-kb/capabilities.md', import.meta.url), 'utf8').replace(/<!--[\s\S]*?-->\s*/, '').trim(); } catch { return ''; } })();
 import { searchSeedanceKb } from './seedance-kb/index.js';
 import { topicsOf } from './seedance-kb/topics.js';
 import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, finishMapKb, objectiveCheck, validateCrew, isHardProblem, lightPlan, LIBRARY, libraryMismatch, checkModelling } from './crew.js';
@@ -95,7 +97,7 @@ export function loadMemos(dir = DIR) {
   return out;
 }
 
-export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => null, measureDepth = null, surveyCache = null, crewModels = {}, crewSurveys = false, crewEffort = {}, traces = null, astraKb = false }) {
+export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => null, measureDepth = null, surveyCache = null, crewModels = {}, crewSurveys = false, crewEffort = {}, traces = null, astraKb = false, kbVectors = false }) {
   let memos = loadMemos(dir);
   let loadedAt = Date.now();
   // Edited notes are picked up without a restart (checked at most once a minute).
@@ -278,6 +280,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
     const t0 = Date.now();
     // Auto-direct with the Seedance knowledge base (Denis 11.12, Codex x237); "legacy" keeps the earlier pipeline.
     const kb = body.astraMode ? body.astraMode === 'kb' : astraKb;
+    // What Seedance renders reliably, for the passes that decide the shot (Denis 12.12, Codex x249) — KB mode only.
+    const caps = (p) => (kb && SEEDANCE_CAPS && /seedance/i.test(modelName || '') ? `${p}\n\nWHAT ${String(modelName).toUpperCase()} RENDERS RELIABLY (plan shots it can deliver; this is about choices, not wording):\n${SEEDANCE_CAPS}` : p);
     if (kb) trace.astraMode = 'kb';
     const deadline = t0 + 330_000; // step 2 adds the portrait pass (9.12 dry run: up to 261 s)
     const timings = {};
@@ -474,11 +478,11 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         raw = j;
         return an;
       };
-      try { return await twice('B', directorPrompt({ modelName, priorScene: Boolean(prior), withPictures: imgs.length > 0, placement: needPlace, kb }), bMsg(), 'crew-director', norm, imgs, 14000); } catch (error) {
+      try { return await twice('B', caps(directorPrompt({ modelName, priorScene: Boolean(prior), withPictures: imgs.length > 0, placement: needPlace, kb })), bMsg(), 'crew-director', norm, imgs, 14000); } catch (error) {
         // A picture that cannot be read fails before anything is sent: once more from the surveys and names only.
         if (!error?.beforeSend || !imgs.length) throw error;
         need = [];
-        return twice('B', directorPrompt({ modelName, priorScene: Boolean(prior), withPictures: false, placement: needPlace, kb }), bMsg(), 'crew-director', norm, [], 14000);
+        return twice('B', caps(directorPrompt({ modelName, priorScene: Boolean(prior), withPictures: false, placement: needPlace, kb })), bMsg(), 'crew-director', norm, [], 14000);
       }
     };
     try {
@@ -575,13 +579,13 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         // ... a result that survives: one naming a side of its own is dropped later (Codex x207 #2).
         if (framedId && !pl.contributions.some((c) => c.emitterId === p.sourceId && c.targetResults.some((t) => t.entityId === framedId && !SIDED_RESULT.test(t.effect || '')))) throw new ShotMapError(`light plan: ${p.sourceId} was placed by the director to light the framed subject's face — give one contribution from it with a result on her (entityId ${framedId})`);
       } pl.contributions = pl.contributions.slice(0, 16).map((c) => { const edge = contributionEdge(c, geoPortrait, { subjectCoord: subjectAt }); return { ...c, proposedHardness: c.hardness, edge, hardness: EDGE_WORDS[edge] }; }); return { ...pl, audit }; };
-    const c1Run = (extra = '') => twice('C1', lightPrompt({ modelName, director: directorText, kb }), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', c1Norm, [], 6000);
+    const c1Run = (extra = '') => twice('C1', caps(lightPrompt({ modelName, director: directorText, kb })), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', c1Norm, [], 6000);
     // The corrective light plan is one call (the single repair), not another two-call cycle (Codex x140).
-    const c1Once = async (extra) => { const r = await call('C1', lightPrompt({ modelName, director: directorText, kb }), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', [], 6000); return { value: c1Norm(strictJson(r.text)) }; };
+    const c1Once = async (extra) => { const r = await call('C1', caps(lightPrompt({ modelName, director: directorText, kb })), briefMsg(['grammar', 'motivated', 'added', 'failure'], extra), 'crew-light', [], 6000); return { value: c1Norm(strictJson(r.text)) }; };
     let [c1, c3, c4] = await Promise.all([
       dept('C1', async () => (await c1Run()).value),
-      dept('C3', async () => (await twice('C3', atmosPrompt(), briefMsg(['grammar']), 'crew-atmosphere', normalizeAtmos, [], 3000)).value),
-      dept('C4', async () => (await twice('C4', colourPrompt(), briefMsg(['colourLens']), 'crew-colour', normalizeColour, [], 3000)).value),
+      dept('C3', async () => (await twice('C3', caps(atmosPrompt()), briefMsg(['grammar']), 'crew-atmosphere', normalizeAtmos, [], 3000)).value),
+      dept('C4', async () => (await twice('C4', caps(colourPrompt()), briefMsg(['colourLens']), 'crew-colour', normalizeColour, [], 3000)).value),
     ]);
 
     addPass(trace, 'brief', { output: brief });
@@ -760,7 +764,9 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       const shownLamp = (v.sources || []).some((x) => x.state === 'on' && /^visible/.test(x.inThisFrame || ''));
       const faceShot = analysis.scene.entities.find((e) => e.id === analysis.shot.camera?.lookAtEntityId)?.kind === 'person';
       const topics = [...new Set([...topicsOf(kbQuery), ...(faceShot ? ['face-modelling', 'skin-texture'] : []), 'key-direction', 'separation', 'contrast-blacks', 'optics-dof', 'reference-roles', 'time-of-day', ...(hasPlacePic ? ['place-from-picture', 'place-copy-risk', 'place-layout'] : []), ...(shownLamp ? ['practical-in-frame', 'lamp-size-position'] : [])])];
-      const knowledge = searchSeedanceKb({ text: kbQuery, topics });
+      // Meaning search next to the words (Denis 12.12); without the model in time the search stays on words.
+      const qvec = kbVectors ? await queryVector(kbQuery).catch((e) => { log?.warn?.(`kb embedding: ${e.message}`); return null; }) : null;
+      const knowledge = searchSeedanceKb({ text: kbQuery, qvec, topics });
       addPass(trace, 'K:knowledge', { output: { topics, positive: knowledge.positive.map((r) => r.id), caution: knowledge.caution.map((r) => r.id), avoid: knowledge.avoid.map((r) => r.id), texts: Object.fromEntries([...knowledge.positive, ...knowledge.caution, ...knowledge.avoid].map((r) => [r.id, r.text])) } });
       // What each reference picture itself shows (its own description and its lights as seen there) next to this shot's
       // state of those lights, so the writer can tell whether the picture's light is this shot's (Codex x244 #4).

@@ -139,6 +139,10 @@ if (RUNS && fs.existsSync(RUNS)) for (const r of JSON.parse(read(RUNS))) {
 }
 // Wordings mined from our paid gate prompts with their verdicts (Codex x245, checked by Claude, 11-12.12): the specialist
 // reuses the ok ones verbatim with only the slot words swapped, and avoids the failed ones.
+// ByteDance's own wording units (Codex x250): reused when our tests have nothing — the manufacturer's phrasing, not ours.
+const OFFICIAL_PHRASES = path.join(path.dirname(CURATION), 'official-phrases.json');
+if (fs.existsSync(OFFICIAL_PHRASES)) for (const m of JSON.parse(read(OFFICIAL_PHRASES)).records || []) add({ ns: 'bdphrase', kind: 'phrase', status: 'official', topics: m.topics, text: m.text,
+  notes: `purpose: ${m.purpose}${m.slots?.length ? `; swap only: ${m.slots.join(', ')}` : ''}${m.orig ? `; original: ${m.orig}` : ''}`, source: { file: 'scripts/seedance-kb/official-phrases.json', locator: 'bdphrase', class: 'official' } });
 const MINED = path.join(path.dirname(CURATION), 'mined-gates.json');
 if (fs.existsSync(MINED)) for (const m of JSON.parse(read(MINED)).records || []) {
   const status = { ok: 'tested-ok', weak: 'tested-weak', fail: 'tested-fail' }[m.status];

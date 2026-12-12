@@ -1657,6 +1657,49 @@
     "PR_V3_1",
     "PR_V3_2"
    ]
+  },
+  {
+   "text": "@Image2 supplies the café’s layout, materials and colours; render it behind the woman from across the table rather than copying the picture’s viewpoint, composition or sharpness.",
+   "status": "fail",
+   "topics": [
+    "references",
+    "depth-of-field"
+   ],
+   "when": "day, sharp place picture, waist-up, very shallow focus requested in the Camera line",
+   "purpose": "bind the place picture to layout only so its sharpness is not copied",
+   "slots": [
+    "the café",
+    "the woman",
+    "from across the table"
+   ],
+   "evidence": "bgLap 29.6/31.3/38.7 vs 40 without the role line (gate2a AD); shelves and their contents readable in 3/3",
+   "gate": "gate2d",
+   "cells": [
+    "AD_1",
+    "AD_2",
+    "AD_3"
+   ]
+  },
+  {
+   "text": "@Image2 supplies the café layout, materials and colours; use this shot's frontal composition and shallow focus rather than the picture's viewpoint or sharpness.",
+   "status": "weak",
+   "topics": [
+    "references",
+    "depth-of-field"
+   ],
+   "when": "evening, sharp place picture, waist-up, pendant lamps out of frame as the only light",
+   "purpose": "bind the place picture to layout only so its sharpness is not copied",
+   "slots": [
+    "the café",
+    "frontal"
+   ],
+   "evidence": "bgLap 19.0/20.8/12.6 vs 34 (gate2a A) but shelf contents still readable; evening look lost, face flat (L−R −0.2..−0.5), faceOverBg 0.0..0.44",
+   "gate": "gate2d",
+   "cells": [
+    "A_1",
+    "A_2",
+    "A_3"
+   ]
   }
  ]
 }

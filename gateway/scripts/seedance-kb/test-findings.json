@@ -1462,6 +1462,201 @@
     "EV_V2_2"
    ],
    "added": "2026-12-12T02:30:22.481Z"
+  },
+  {
+   "text": "Behind her, the shelf lines remain recognisable while the ceramics dissolve into soft shapes of their own colours with round bokeh.",
+   "status": "fail",
+   "topics": [
+    "depth-of-field",
+    "references"
+   ],
+   "when": "A sharp, detailed place picture is supplied as the scene reference.",
+   "purpose": "Retain the large scene structure while defocusing individual background objects.",
+   "slots": [
+    "the shelf lines",
+    "the ceramics",
+    "soft shapes",
+    "round bokeh"
+   ],
+   "evidence": "All 3 clips retain recognisable shelf contents; diagBgLaplacianVar is 32.50, 55.97 and 39.31, median 39.31.",
+   "gate": "gate2c",
+   "cells": [
+    "DOF_V1_1",
+    "DOF_V1_2",
+    "DOF_V1_3"
+   ]
+  },
+  {
+   "text": "Focus is critically sharp on her eyes at f/1.4. Every shelf and ceramic behind her is far beyond the focal plane: no individual cup, book title or plant leaf is readable; they merge into large soft colour shapes and round bokeh.",
+   "status": "fail",
+   "topics": [
+    "depth-of-field",
+    "references"
+   ],
+   "when": "A sharp, detailed place picture is supplied as the scene reference.",
+   "purpose": "Force strong subject-background focus separation despite the conflicting scene reference.",
+   "slots": [
+    "her eyes",
+    "every shelf and ceramic",
+    "cup",
+    "book title",
+    "plant leaf",
+    "round bokeh"
+   ],
+   "evidence": "Median diagBgLaplacianVar falls to 25.85, but individual objects remain recognisable in all 3 clips; headHeight remains 0.30-0.36 and identity median is 0.54.",
+   "gate": "gate2c",
+   "cells": [
+    "DOF_V2_1",
+    "DOF_V2_2",
+    "DOF_V2_3"
+   ]
+  },
+  {
+   "text": "The entire hanging lamp is small and fully inside the image: its top cap, complete shade and lower rim are all visible, with a clear band of ceiling at least half the shade’s height above it. The shade spans no more than one-sixth of frame width and touches no image edge.",
+   "status": "fail",
+   "topics": [
+    "framing-shot-size",
+    "composition",
+    "lighting-quality"
+   ],
+   "when": "A required visible object is placed above the subject in a medium over-the-shoulder composition.",
+   "purpose": "Keep the complete visible light source small, uncropped, and separated from the image edge.",
+   "slots": [
+    "The entire hanging lamp",
+    "its top cap",
+    "complete shade",
+    "lower rim",
+    "ceiling",
+    "one-sixth of frame width"
+   ],
+   "evidence": "Both clips violate the requested scale or clearance. Face/background separation is strong at +2.99 and +2.08 EV, so the failure is framing rather than exposure.",
+   "gate": "gate2c",
+   "cells": [
+    "EV_V2_1",
+    "EV_V2_2"
+   ]
+  },
+  {
+   "text": "Reserve the upper quarter of the frame for the complete lamp. The lamp is centred at 12% of frame height, no wider than 15% of frame width, and separated from the top image edge by a ceiling gap equal to half its own height.",
+   "status": "fail",
+   "topics": [
+    "framing-shot-size",
+    "composition",
+    "subject-identity"
+   ],
+   "when": "A required visible object needs precise scale and edge clearance within a character shot.",
+   "purpose": "Test whether explicit normalized frame geometry can prevent cropping and oversizing.",
+   "slots": [
+    "the upper quarter",
+    "the complete lamp",
+    "12% of frame height",
+    "15% of frame width",
+    "half its own height"
+   ],
+   "evidence": "Neither clip satisfies the complete specification. V3_2 approaches the requested width but lacks reliable clearance; V3_1 is heavily cropped and also changes the referenced coat. Face/background median is +3.63 EV.",
+   "gate": "gate2c",
+   "cells": [
+    "EV_V3_1",
+    "EV_V3_2"
+   ]
+  },
+  {
+   "text": "Light from screen-left brightens the screen-left cheek, while the screen-right cheek stays softly darker and readable.",
+   "status": "ok",
+   "topics": [
+    "lighting-direction",
+    "lighting-quality",
+    "contrast-exposure"
+   ],
+   "when": "A character portrait needs clear but readable side-to-side facial modelling.",
+   "purpose": "Create a visibly brighter screen-left cheek without losing the shadow-side eye.",
+   "slots": [
+    "screen-left",
+    "the screen-left cheek",
+    "the screen-right cheek"
+   ],
+   "evidence": "All 3 clips follow the requested direction at +1.40, +1.65 and +2.15 EV; median +1.65 EV.",
+   "gate": "gate2c",
+   "cells": [
+    "MOD_V1_1",
+    "MOD_V1_2",
+    "MOD_V1_3"
+   ]
+  },
+  {
+   "text": "A large window immediately outside frame left is the only key light. It makes the screen-left half of her face clearly brighter than the screen-right half, with a smooth two-stop falloff across her nose; both eyes remain readable.",
+   "status": "weak",
+   "topics": [
+    "lighting-direction",
+    "lighting-quality",
+    "contrast-exposure"
+   ],
+   "when": "A character portrait needs left-to-right facial modelling from a plausible off-screen source.",
+   "purpose": "Produce an approximately two-stop facial falloff while keeping both eyes readable.",
+   "slots": [
+    "A large window",
+    "frame left",
+    "the screen-left half",
+    "the screen-right half",
+    "two-stop falloff",
+    "both eyes"
+   ],
+   "evidence": "Direction succeeds in all 3 clips, but the values are +1.22, +1.66 and +2.13 EV, median +1.66—effectively identical to the shorter V1 wording.",
+   "gate": "gate2c",
+   "cells": [
+    "MOD_V2_1",
+    "MOD_V2_2",
+    "MOD_V2_3"
+   ]
+  },
+  {
+   "text": "The bottle’s front presentation label—the side with the product name and logo, never the barcode, ingredients or nutrition panel—faces the camera square-on throughout.",
+   "status": "weak",
+   "topics": [
+    "product",
+    "composition"
+   ],
+   "when": "A text-generated product shot must present the consumer-facing identity side.",
+   "purpose": "Select the branding face rather than an information face.",
+   "slots": [
+    "The bottle",
+    "front presentation label",
+    "product name",
+    "logo",
+    "barcode",
+    "ingredients",
+    "nutrition panel"
+   ],
+   "evidence": "Only 1 of 2 clips presents the probable front face; the other presents a rear panel with barcode.",
+   "gate": "gate2c",
+   "cells": [
+    "PR_V2_1",
+    "PR_V2_2"
+   ]
+  },
+  {
+   "text": "The bottle’s consumer-facing branding side, carrying the product name and logo, stays square to the camera throughout; the rear information panel and barcode stay on the far side, out of view.",
+   "status": "fail",
+   "topics": [
+    "product",
+    "composition"
+   ],
+   "when": "A text-generated product shot must preserve one particular presentation face.",
+   "purpose": "Keep the branding face visible continuously while hiding secondary information faces.",
+   "slots": [
+    "The bottle",
+    "consumer-facing branding side",
+    "product name",
+    "logo",
+    "rear information panel",
+    "barcode"
+   ],
+   "evidence": "0 of 2 clips is a confirmed success: PR_V3_1 clearly shows the rear barcode panel and PR_V3_2 is too ambiguous to accept.",
+   "gate": "gate2c",
+   "cells": [
+    "PR_V3_1",
+    "PR_V3_2"
+   ]
   }
  ]
 }

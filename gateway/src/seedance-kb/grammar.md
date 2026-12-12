@@ -67,7 +67,7 @@
 
 - Reinforce facial light with source position, screen-relative direction, affected facial plane and shadow result. Never rely on “cinematic face modelling,” anatomical-side words or “one lit side, one shadow side” alone; paid tests found those cues unreliable. [TEST: gate1h]
 
-- Keep a hanging practical outside the frame unless its visibility is essential. When visible, demand clear space around the entire lamp; paid tests repeatedly cropped lamps placed near the top edge. [TEST: gate1e] [TEST: gate1g] [TEST: gate1h]
+- Anything near a frame edge gets enlarged or cut, and numbers for size, position or clearance are not followed (0 of 7 clips). When a thing must be seen whole, choose a shot it fits into with room to spare; otherwise keep it out of frame and describe only its effect on the scene. [TEST: gate1e] [TEST: gate1h] [TEST: gate2c]
 
 ## Colour and finish
 
@@ -79,7 +79,7 @@
 
 ## Negatives and constraints
 
-- Prefer positive instructions. Add negatives only for reference exclusions, a known failure mode or an explicit user requirement. Never add generic “masterpiece,” quality packs, watermark, duplicate, subtitle or stability blacklists automatically. [BP25] [PE]
+- Prefer positive instructions: name what must be seen, not what must be absent; named unwanted things tend to appear (product tests: the listed barcode panel appeared in 2 of 2). Add negatives only for reference exclusions or an explicit user requirement. Never add generic “masterpiece,” quality packs, watermark, duplicate, subtitle or stability blacklists automatically. [BP25] [PE]
 
 - Keep constraints concrete and non-contradictory. Never request locked-off and handheld camera behaviour, incompatible light sources, or mutually exclusive subject positions in the same shot. [BP25] [PE]
 

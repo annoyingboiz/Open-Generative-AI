@@ -5,13 +5,17 @@
 
 - Give each reference one clear function: identity, place, lighting, colour, action, camera or pacing. Prefer fewer relevant assets and separate views over collages; conflicting references reduce stability. [BP25] [PE]
 
+- Name the clothing the character wears in the picture when it matters: a face from the picture does not guarantee the clothes from the picture. In a long prompt that did not mention it, the coat was replaced by a sweater while the face stayed the same. [TEST: gate2c]
+
 - Preserve a referenced place through its recognisable layout, large shapes and materials. Do not sacrifice the location to generic darkness or bokeh merely to increase subject separation. [TEST: gate1f] [TEST: gate1h]
 
 - Choose framing through visible boundaries and spatial placement, not shot-size labels alone. Leave substantial clearance around any essential object near a frame edge. [TEST: lexicon §1]
 
-- Keep hanging practicals outside the frame unless seeing them matters to the story. Seedance repeatedly enlarges or crops visible lamps near the upper edge, even when clearance is planned. [TEST: gate1e] [TEST: gate1g] [TEST: gate1h]
+- Anything that must be seen whole has to fit the chosen shot with room to spare: if it does not, widen the shot or leave the thing out of frame and keep only its effect (its light, its shadow, its sound). Seedance enlarges and crops objects near the frame edges, and numbers for size, position or clearance are not followed (0 of 7 clips). [TEST: gate1e] [TEST: gate1h] [TEST: gate2a] [TEST: gate2b] [TEST: gate2c]
 
 - Choose perspective by its visible geometry: close camera with expanded depth, or distant camera with compressed depth. Focal-length numbers do not reliably produce different perspectives. [TEST: lexicon §2]
+
+- A sharp reference picture of the place carries its own sharpness into the clip: across 13 clips no focus wording (bokeh, f/1.4, "unreadable" details) made its background soft. Plan shallow focus with a place picture as a known risk; do not stack more blur words, which do not help. [TEST: gate2a] [TEST: gate2b] [TEST: gate2c]
 
 - Choose focus as an explicit sharp-versus-soft relationship. Shallow, natural and deep focus are controllable; aperture numbers are not. For a focus change, choose definite starting and finishing subjects. [BP25] [TEST: lexicon §3]
 
@@ -20,6 +24,10 @@
 - Respect source physics: rear light reliably creates rims, silhouettes or wall glow, but usually does not model a frontal cheek. Avoid plans that ask one source to illuminate physically incompatible planes. [TEST: gate1g] [TEST: gate1h]
 
 - Tie practical sources to their place and intended position. Unowned or merely “allowed” lights may be invented, moved or enlarged; negative restrictions alone do not reliably suppress stray emitters. [TEST: gate1f] [TEST: gate1g]
+
+- Name only what must be seen. Listing what must be absent (a barcode, a back panel, a stray light) puts those words in the prompt and they tend to appear: the product test that listed unwanted panels showed the unwanted panel in 2 of 2 clips. [BP25] [TEST: gate2b] [TEST: gate2c]
+
+- For light direction the short sentence is enough: which screen side of the face is brighter and that the other side stays readable. Adding the source's description or a number of stops changed nothing over 11 clips. [TEST: gate2a] [TEST: gate2b] [TEST: gate2c]
 
 - Keep time of day, reference lighting and active practicals consistent. Seedance can relight a night reference as day, but permitting night glows in a daylight plan can pull the result back toward evening. [TEST: gate1g] [TEST: gate1h]
 

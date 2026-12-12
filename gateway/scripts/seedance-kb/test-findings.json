@@ -1,0 +1,1467 @@
+{
+ "records": [
+  {
+   "text": "She brings her coffee cup to her lips, takes one slow sip, then eases the cup just clear of her lips.",
+   "status": "ok",
+   "purpose": "produce one controlled slow sip",
+   "when": "frontal café portrait",
+   "slots": [
+    "She",
+    "her coffee cup",
+    "her lips"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "evidence": "The four A_1 frames show the cup progressing to the lips and remaining just below or at them without a discontinuity.",
+   "gate": "gate2a",
+   "cells": [
+    "A_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "The woman from @Image1 faces the camera in a light linen shirt; only her identity comes from the picture, not her clothes or setting.",
+   "status": "ok",
+   "purpose": "use the character picture for identity alone",
+   "when": "character reference combined with a place reference",
+   "slots": [
+    "The woman",
+    "@Image1",
+    "a light linen shirt"
+   ],
+   "topics": [
+    "reference-roles",
+    "continuity-realism"
+   ],
+   "evidence": "The intended woman remains recognisable at identityCosine 0.6074, while the reference coat and studio background are not copied.",
+   "gate": "gate2a",
+   "cells": [
+    "AD_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "@Image2 defines the café’s layout, materials and colours, not the viewpoint, composition or focus; render the café behind her in this shot’s evening light.",
+   "status": "weak",
+   "purpose": "retain place identity while overriding camera, focus and lighting",
+   "when": "sharp place picture used as a reference",
+   "slots": [
+    "@Image2",
+    "the café",
+    "evening light"
+   ],
+   "topics": [
+    "reference-roles",
+    "place-from-picture",
+    "place-copy-risk",
+    "time-of-day"
+   ],
+   "evidence": "The shelving, cream wall, wood and plants preserve the café and the scene becomes warm evening, but the picture continues to exert a strong sharp-background prior despite the focus override.",
+   "gate": "gate2a",
+   "cells": [
+    "A_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Rear shelves run across the cream wall behind her shoulders; a narrow strip of the dark arched window recess marks the left edge.",
+   "status": "ok",
+   "purpose": "place recognisable café landmarks around the subject",
+   "when": "frontal café portrait",
+   "slots": [
+    "Rear shelves",
+    "the cream wall",
+    "the dark arched window recess",
+    "the left edge"
+   ],
+   "topics": [
+    "place-layout",
+    "composition-depth"
+   ],
+   "evidence": "The frames retain horizontal shelves across the wall and a darker architectural strip at frame left.",
+   "gate": "gate2a",
+   "cells": [
+    "A_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Waist-up shot, centred, looking straight across the table at seated eye level. Top edge just above her head, bottom edge at her waist, her head in the upper third.",
+   "status": "ok",
+   "purpose": "set a stable frontal waist-up composition",
+   "when": "seated café portrait",
+   "slots": [
+    "her",
+    "the table",
+    "her head",
+    "her waist"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "framing-headroom"
+   ],
+   "evidence": "The subject is centred and frontal with appropriate headroom and headHeightFrac 0.2902; the table provides the intended lower boundary.",
+   "gate": "gate2a",
+   "cells": [
+    "A_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "A warm white pool of light falls from the nearer counter pendant onto her screen-right brow and cheekbone, ending just behind her. Its soft edge catches the screen-right collar folds; her screen-left cheek stays in deep shadow, with just enough light returning from the wood to keep her eyes visible above the cup.",
+   "status": "fail",
+   "purpose": "create strong screen-right facial modelling",
+   "when": "evening café portrait",
+   "slots": [
+    "warm white",
+    "her screen-right brow and cheekbone",
+    "the screen-right collar folds",
+    "her screen-left cheek"
+   ],
+   "topics": [
+    "key-direction",
+    "face-modelling",
+    "source-logic"
+   ],
+   "evidence": "The face reads nearly flat and screenLeftOverRightEV is only −0.062 EV, far short of a bright right cheek against a deeply shaded left cheek.",
+   "gate": "gate2a",
+   "cells": [
+    "A_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "The pendant above the espresso machine leaves dim bands of warm wood behind her, darker than her face.",
+   "status": "weak",
+   "purpose": "keep the café background subordinate to the face",
+   "when": "low-key café portrait",
+   "slots": [
+    "The pendant",
+    "warm wood",
+    "her face"
+   ],
+   "topics": [
+    "separation",
+    "source-logic",
+    "contrast-blacks"
+   ],
+   "evidence": "Both V1 clips place the face above the measured background, but only by 0.50 and 0.66 EV; black8bit remains lifted at 13 and 15.",
+   "gate": "gate2b",
+   "cells": [
+    "BLK_V1_1",
+    "BLK_V1_2"
+   ],
+   "added": "2026-12-12T02:30:22.481Z"
+  },
+  {
+   "text": "A strip of tabletop below her hands blurs into soft brown, and the shelf lines remain recognisable while their contents dissolve into broad shapes with round bokeh.",
+   "status": "fail",
+   "purpose": "render the referenced café as strongly defocused background",
+   "when": "sharp place picture behind the subject",
+   "slots": [
+    "tabletop",
+    "the shelf lines",
+    "their contents"
+   ],
+   "topics": [
+    "optics-dof",
+    "place-copy-risk"
+   ],
+   "evidence": "Shelf contents, individual vessels, books and plant forms remain identifiable; bgLaplacianVar is 34.45 and there is little visible round bokeh.",
+   "gate": "gate2a",
+   "cells": [
+    "A_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "She lifts her coffee cup until the rim meets her lips, takes one unhurried sip, then lowers the cup until it settles just below her mouth.",
+   "status": "ok",
+   "purpose": "produce a complete controlled sip",
+   "when": "daytime café portrait",
+   "slots": [
+    "She",
+    "her coffee cup",
+    "her lips",
+    "her mouth"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "evidence": "AD_1 progresses from cup down to cup at the lips and then slightly lowered, without a visible cut.",
+   "gate": "gate2a",
+   "cells": [
+    "AD_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "@Image2 is the café: it keeps its layout, materials and colours, but in this shot it is the out-of-focus background. Use this shot’s viewpoint, composition, focus and late-morning light.",
+   "status": "weak",
+   "purpose": "retain café identity while overriding focus and illumination",
+   "when": "sharp place picture used as a background",
+   "slots": [
+    "@Image2",
+    "the café",
+    "late-morning light"
+   ],
+   "topics": [
+    "place-from-picture",
+    "reference-roles",
+    "optics-dof",
+    "time-of-day"
+   ],
+   "evidence": "The café and late-morning relighting succeed, but the ceramics and books remain resolved rather than becoming an out-of-focus field.",
+   "gate": "gate2a",
+   "cells": [
+    "AD_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Behind her shoulders, horizontal wooden shelves run across the pale plaster wall; the window wall stays outside the left edge.",
+   "status": "ok",
+   "purpose": "select a controlled portion of the referenced café",
+   "when": "frontal café portrait",
+   "slots": [
+    "horizontal wooden shelves",
+    "the pale plaster wall",
+    "the window wall",
+    "the left edge"
+   ],
+   "topics": [
+    "place-layout",
+    "composition-depth"
+   ],
+   "evidence": "Horizontal shelves fill the background and the large window wall is excluded from the frame.",
+   "gate": "gate2a",
+   "cells": [
+    "AD_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Waist-up shot, centred, straight across the table at seated eye level. Top edge just above her head, bottom edge at her waist, her head in the upper third.",
+   "status": "ok",
+   "purpose": "set a frontal waist-up café composition",
+   "when": "seated café portrait",
+   "slots": [
+    "her",
+    "the table",
+    "her head",
+    "her waist"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "framing-headroom"
+   ],
+   "evidence": "The subject remains centred and frontal with close headroom and a plausible waist-level lower boundary; headHeightFrac is 0.3354.",
+   "gate": "gate2a",
+   "cells": [
+    "AD_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Soft neutral daylight from frame left grades broadly across cheekbone, pale linen folds and honey-brown wood beneath the cup.",
+   "status": "ok",
+   "purpose": "establish directional daylight from frame left",
+   "when": "late-morning café portrait",
+   "slots": [
+    "neutral daylight",
+    "frame left",
+    "cheekbone",
+    "pale linen folds",
+    "honey-brown wood"
+   ],
+   "topics": [
+    "key-direction",
+    "face-modelling",
+    "daylight"
+   ],
+   "evidence": "The left/right facial difference is a strong +2.475 EV and the same side lights the shirt and table. It is stronger and less gentle than “broadly” suggests, but the direction is unambiguous.",
+   "gate": "gate2a",
+   "cells": [
+    "AD_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "The shelves and plaster sit in quieter midtones than her face.",
+   "status": "fail",
+   "purpose": "make the face brighter than the café background",
+   "when": "daytime place-picture portrait",
+   "slots": [
+    "The shelves",
+    "plaster",
+    "her face"
+   ],
+   "topics": [
+    "separation",
+    "place-copy-risk",
+    "daylight"
+   ],
+   "evidence": "faceOverBgEV is −0.163 EV, so the measured background is slightly brighter than the face.",
+   "gate": "gate2a",
+   "cells": [
+    "AD_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Clear air and a clean finish without grain or glow.",
+   "status": "ok",
+   "purpose": "avoid haze, grain and halation",
+   "when": "clean daylight portrait",
+   "slots": [],
+   "topics": [
+    "colour-grade",
+    "continuity-realism"
+   ],
+   "evidence": "The frames have a clean photographic finish without obvious grain, haze or highlight glow.",
+   "gate": "gate2a",
+   "cells": [
+    "AD_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Her eyes stay sharp and her linen shirt clearly readable; the cup and the strip of tabletop below her forearms are softly out of focus. Behind her, the shelf lines remain recognisable while the ceramics dissolve into soft shapes of their own colours with round bokeh.",
+   "status": "fail",
+   "purpose": "separate the sharp subject from heavily defocused foreground and background",
+   "when": "sharp café reference",
+   "slots": [
+    "Her eyes",
+    "her linen shirt",
+    "the cup",
+    "the strip of tabletop",
+    "the shelf lines",
+    "the ceramics"
+   ],
+   "topics": [
+    "optics-dof",
+    "place-copy-risk",
+    "composition-depth"
+   ],
+   "evidence": "The subject is clear, but the cup, table, ceramics, books and shelf contents remain substantially legible; bgLaplacianVar is the batch-high 39.82.",
+   "gate": "gate2a",
+   "cells": [
+    "AD_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "She lifts her coffee, her eyes visible above the rising rim, and takes one slow sip before lowering the cup to rest just below her lips.",
+   "status": "ok",
+   "purpose": "keep the eyes visible through a slow sip",
+   "when": "frontal café portrait",
+   "slots": [
+    "She",
+    "her coffee",
+    "her eyes",
+    "the rising rim",
+    "her lips"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "evidence": "The AN_1 sequence shows the cup rising to the mouth while both eyes remain visible, followed by a modest lowering.",
+   "gate": "gate2a",
+   "cells": [
+    "AN_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "The woman from @Image1 faces the camera in a light linen shirt; only her identity comes from the picture, not her clothes or setting.",
+   "status": "weak",
+   "purpose": "use the character picture for identity alone",
+   "when": "character and place references are combined",
+   "slots": [
+    "The woman",
+    "@Image1",
+    "a light linen shirt"
+   ],
+   "topics": [
+    "reference-roles",
+    "continuity-realism"
+   ],
+   "evidence": "Hair, general face and intended shirt are retained without copying the reference setting, but identityCosine is only 0.4457 and facial likeness is weak.",
+   "gate": "gate2a",
+   "cells": [
+    "AN_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "@Image2 is the café: it keeps its layout, materials and colours, but in this shot it is the out-of-focus background.",
+   "status": "weak",
+   "purpose": "retain place identity while defocusing it",
+   "when": "sharp place picture used behind a subject",
+   "slots": [
+    "@Image2",
+    "the café"
+   ],
+   "topics": [
+    "place-from-picture",
+    "reference-roles",
+    "optics-dof"
+   ],
+   "evidence": "The place is recognisably retained, but individual shelf objects and books remain identifiable and bgLaplacianVar is 33.03.",
+   "gate": "gate2a",
+   "cells": [
+    "AN_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Behind her, the café keeps its layout: the horizontal back-wall shelves behind her shoulders and a narrow section of the far arched window with its deep reveal at frame left.",
+   "status": "ok",
+   "purpose": "preserve specified café landmarks",
+   "when": "place-picture portrait",
+   "slots": [
+    "the café",
+    "the horizontal back-wall shelves",
+    "the far arched window",
+    "frame left"
+   ],
+   "topics": [
+    "place-layout",
+    "place-from-picture"
+   ],
+   "evidence": "The shelves and the deep window reveal at the left edge are both clearly present.",
+   "gate": "gate2a",
+   "cells": [
+    "AN_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Waist-up shot, straight on at seated eye level. She is centred, head in the upper third, with the top edge just above her head and the bottom edge at her waist. A strip of tabletop crosses the bottom below her elbows.",
+   "status": "ok",
+   "purpose": "set a precise frontal café composition",
+   "when": "seated café portrait",
+   "slots": [
+    "She",
+    "her head",
+    "her waist",
+    "tabletop",
+    "her elbows"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "framing-headroom"
+   ],
+   "evidence": "AN_1 is centred and frontal with the requested headroom and tabletop strip; headHeightFrac is 0.3127.",
+   "gate": "gate2a",
+   "cells": [
+    "AN_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Light from screen-left brightens the screen-left cheek, while the screen-right cheek stays softly darker and readable.",
+   "status": "ok",
+   "purpose": "produce gentle left-to-right facial modelling",
+   "when": "morning café portrait",
+   "slots": [
+    "screen-left",
+    "the screen-left cheek",
+    "the screen-right cheek"
+   ],
+   "topics": [
+    "key-direction",
+    "face-modelling",
+    "daylight"
+   ],
+   "evidence": "screenLeftOverRightEV is +0.494 EV, matching a gentle but visible screen-left bias with a readable shadow side.",
+   "gate": "gate2a",
+   "cells": [
+    "AN_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "The shelves sit in softer shade just below her face in brightness.",
+   "status": "weak",
+   "purpose": "keep the café slightly darker than the face",
+   "when": "daylight place-picture portrait",
+   "slots": [
+    "The shelves",
+    "her face"
+   ],
+   "topics": [
+    "separation",
+    "daylight"
+   ],
+   "evidence": "The intended ordering exists, but faceOverBgEV is only +0.234 EV, leaving the shelves visually competitive.",
+   "gate": "gate2a",
+   "cells": [
+    "AN_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Her eyes, cup rim and linen folds stay clear; the near tabletop blurs, and the shelf lines remain recognisable while their contents dissolve into soft patches of their own colours with round bokeh.",
+   "status": "fail",
+   "purpose": "create a thin focal plane around the subject",
+   "when": "sharp café reference",
+   "slots": [
+    "Her eyes",
+    "cup rim",
+    "linen folds",
+    "the near tabletop",
+    "the shelf lines",
+    "their contents"
+   ],
+   "topics": [
+    "optics-dof",
+    "place-copy-risk",
+    "composition-depth"
+   ],
+   "evidence": "The subject is clear, but shelf contents, books and ceramics remain identifiable and round bokeh is not apparent; bgLaplacianVar is 33.03.",
+   "gate": "gate2a",
+   "cells": [
+    "AN_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "She faces the man and speaks to him. Her mouth shapes a phrase while her gaze stays on him.",
+   "status": "ok",
+   "purpose": "produce a stable conversational performance",
+   "when": "over-the-shoulder dialogue shot",
+   "slots": [
+    "She",
+    "the man",
+    "Her mouth",
+    "her gaze"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "evidence": "Across EV_1 the woman maintains her gaze toward the foreground man while her mouth changes shape.",
+   "gate": "gate2a",
+   "cells": [
+    "EV_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Eye-level medium shot over the man’s shoulder, with the woman centred, her head in the upper third and the bottom edge at her waist. Very close to the camera, the back of his head and his shoulder at frame right fill about a third of the frame, out of focus, a soft shape of his own colours.",
+   "status": "ok",
+   "purpose": "construct a stable over-the-shoulder depth composition",
+   "when": "night dialogue scene",
+   "slots": [
+    "the man’s shoulder",
+    "the woman",
+    "his head",
+    "his shoulder",
+    "frame right"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "composition-depth",
+    "optics-dof"
+   ],
+   "evidence": "The woman is centred beyond a large soft head-and-shoulder layer at frame right; headHeightFrac is 0.2993.",
+   "gate": "gate2a",
+   "cells": [
+    "EV_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "At upper centre, the slightly soft lamp shade appears narrower than her face, with ceiling visible above its top rim and space on either side.",
+   "status": "fail",
+   "purpose": "show a small complete hanging lamp with edge clearance",
+   "when": "practical lamp must remain in frame",
+   "slots": [
+    "upper centre",
+    "the lamp shade",
+    "her face",
+    "ceiling",
+    "its top rim"
+   ],
+   "topics": [
+    "practical-in-frame",
+    "lamp-size-position",
+    "framing-headroom"
+   ],
+   "evidence": "The shade is much wider than her face, its upper portion is cut by the frame, and no ceiling is visible above it.",
+   "gate": "gate2a",
+   "cells": [
+    "EV_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Light from above falls on her face. It catches her brow, cheeks and moving lower lip; shadows beneath her nose and chin have gradual edges, and her eyes stay visible beneath her brow.",
+   "status": "ok",
+   "purpose": "light the speaking face visibly from overhead",
+   "when": "single-lamp night dialogue",
+   "slots": [
+    "her face",
+    "her brow",
+    "cheeks",
+    "moving lower lip",
+    "her nose",
+    "chin",
+    "her eyes"
+   ],
+   "topics": [
+    "key-direction",
+    "face-modelling",
+    "source-logic"
+   ],
+   "evidence": "The face, eyes and mouth remain visible beneath the overhead lamp with clear top-down shaping.",
+   "gate": "gate2a",
+   "cells": [
+    "EV_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Her bright face stands apart from the dim kitchen and his dim, blurred shoulder.",
+   "status": "ok",
+   "purpose": "separate the speaking face from both depth layers",
+   "when": "low-key over-the-shoulder scene",
+   "slots": [
+    "Her bright face",
+    "the dim kitchen",
+    "his dim, blurred shoulder"
+   ],
+   "topics": [
+    "separation",
+    "composition-depth",
+    "night-interior"
+   ],
+   "evidence": "faceOverBgEV is +3.593 EV and faceOverBlackEV is +9.322 EV, giving the strongest hierarchy in the batch.",
+   "gate": "gate2a",
+   "cells": [
+    "EV_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Her skin retains its natural colour; the kitchen walls stay muted, and only the deepest fold of his shoulder falls to black.",
+   "status": "weak",
+   "purpose": "retain skin colour while limiting true black to a small foreground area",
+   "when": "low-key night dialogue",
+   "slots": [
+    "Her skin",
+    "the kitchen walls",
+    "his shoulder"
+   ],
+   "topics": [
+    "colour-grade",
+    "contrast-blacks",
+    "background-darkness"
+   ],
+   "evidence": "Skin colour and muted walls succeed, but broad kitchen regions—not only one shoulder fold—reach or approach black; black8bit is 0.",
+   "gate": "gate2a",
+   "cells": [
+    "EV_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Locked off at f/2, with focus fixed on her eyes and moving mouth; the kitchen behind her is slightly soft but still recognisable.",
+   "status": "ok",
+   "purpose": "separate the face from a recognisable soft kitchen",
+   "when": "over-the-shoulder dialogue",
+   "slots": [
+    "her eyes",
+    "moving mouth",
+    "the kitchen"
+   ],
+   "topics": [
+    "optics-dof",
+    "motion-camera",
+    "place-layout"
+   ],
+   "evidence": "The woman remains sharp, the foreground man is soft, and the kitchen is recognisable but subdued; bgLaplacianVar is a relatively low 14.49.",
+   "gate": "gate2a",
+   "cells": [
+    "EV_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "@Image1 defines only the woman’s identity; do not use the image’s setting or lighting.",
+   "status": "ok",
+   "purpose": "isolate character identity from reference setting and light",
+   "when": "character portrait in a new environment",
+   "slots": [
+    "@Image1",
+    "the woman’s identity"
+   ],
+   "topics": [
+    "reference-roles",
+    "continuity-realism"
+   ],
+   "evidence": "BR_1 has strong identityCosine 0.829 while replacing the studio background and lighting with the authored home interior.",
+   "gate": "gate2a",
+   "cells": [
+    "BR_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Waist-up shot, straight on at her eye level. She is centred, her head in the upper third, with the top edge just above her head and the bottom edge at her waist.",
+   "status": "fail",
+   "purpose": "produce a waist-up home portrait",
+   "when": "standing wall portrait",
+   "slots": [
+    "She",
+    "her head",
+    "her waist"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "framing-headroom"
+   ],
+   "evidence": "The frame ends around the upper torso rather than the waist and headHeightFrac is 0.5118, substantially tighter than the café waist-up shots.",
+   "gate": "gate2a",
+   "cells": [
+    "BR_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "The floor lamp behind her brightly illuminates the wall.",
+   "status": "ok",
+   "purpose": "use a visible rear practical to light the wall",
+   "when": "night home portrait",
+   "slots": [
+    "The floor lamp",
+    "her",
+    "the wall"
+   ],
+   "topics": [
+    "source-logic",
+    "practical-in-frame",
+    "night-interior"
+   ],
+   "evidence": "A softly rendered floor lamp appears behind her and produces a large bright wall patch.",
+   "gate": "gate2a",
+   "cells": [
+    "BR_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "The wall glows brightest toward screen-right, noticeably brighter than her face. The warm white pool peaks just beside her screen-right shoulder and fades gradually across the wall, retaining a trace of warmth even at its brightest.",
+   "status": "ok",
+   "purpose": "place the brightest practical-lit region behind the screen-right shoulder",
+   "when": "rear floor-lamp portrait",
+   "slots": [
+    "The wall",
+    "screen-right",
+    "her face",
+    "her screen-right shoulder"
+   ],
+   "topics": [
+    "source-logic",
+    "separation",
+    "practical-in-frame"
+   ],
+   "evidence": "The brightest wall and lamp are at screen-right and faceOverBgEV is −0.572 EV, confirming that the background is brighter than the face.",
+   "gate": "gate2a",
+   "cells": [
+    "BR_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Soft lamplight reflected around the room reveals her eyes and the lift of her cheeks, leaving a little shade beneath her cheekbones.",
+   "status": "ok",
+   "purpose": "keep a dim face readable with gentle modelling",
+   "when": "face is in front of a brighter practical-lit wall",
+   "slots": [
+    "her eyes",
+    "her cheeks",
+    "her cheekbones"
+   ],
+   "topics": [
+    "face-modelling",
+    "source-logic"
+   ],
+   "evidence": "The eyes and smile remain legible and screenLeftOverRightEV is −1.218 EV, markedly more modelled than Gate 1h’s approximately −0.2 EV.",
+   "gate": "gate2a",
+   "cells": [
+    "BR_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Behind her, the white wall fills the background with soft, blurry white shapes; details are unreadable. The floor lamp remains visible and slightly out of focus at screen-right. Only the single floor lamp, behind her, far behind the focus, may glow in the frame; no other light source is visible in the frame.",
+   "status": "ok",
+   "purpose": "show one defocused rear practical against a simple wall",
+   "when": "home wall portrait",
+   "slots": [
+    "the white wall",
+    "The floor lamp",
+    "screen-right",
+    "the single floor lamp"
+   ],
+   "topics": [
+    "optics-dof",
+    "practical-in-frame",
+    "negative-control"
+   ],
+   "evidence": "The background is a continuous soft wall with one visibly defocused floor lamp and no competing fixture; bgLaplacianVar is only 7.89.",
+   "gate": "gate2a",
+   "cells": [
+    "BR_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "She stays where she is, lowers her gaze to check her phone and keeps her eyes on the screen.",
+   "status": "ok",
+   "purpose": "hold a stationary phone-checking action",
+   "when": "street portrait",
+   "slots": [
+    "She",
+    "her gaze",
+    "her phone",
+    "the screen"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "evidence": "All four ST_1 frames keep her in place with gaze lowered toward the phone.",
+   "gate": "gate2a",
+   "cells": [
+    "ST_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "@Image1 defines the woman’s identity only; do not use its location, lighting or camera framing.",
+   "status": "weak",
+   "purpose": "transfer identity without copying the reference photograph",
+   "when": "character moved to an exterior scene",
+   "slots": [
+    "@Image1",
+    "the woman’s identity"
+   ],
+   "topics": [
+    "reference-roles",
+    "continuity-realism"
+   ],
+   "evidence": "The studio setting and framing are replaced, but facial likeness is weak at identityCosine 0.3729.",
+   "gate": "gate2a",
+   "cells": [
+    "ST_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Eye-level medium shot, centred on the woman, with the top edge just above her head and the bottom edge at her waist. Her head is in the upper third; the back and edge of the phone occupy a small area at lower centre, well above the bottom edge.",
+   "status": "ok",
+   "purpose": "compose a stable medium phone portrait",
+   "when": "sunny exterior",
+   "slots": [
+    "the woman",
+    "her head",
+    "her waist",
+    "the phone",
+    "lower centre"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "framing-headroom"
+   ],
+   "evidence": "The woman is centred, headHeightFrac is 0.2829, and the phone remains a small lower-centre element.",
+   "gate": "gate2a",
+   "cells": [
+    "ST_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Hard, sharp-edged neutral daylight from above and behind at frame right crisply rims her hair and brightens the near corner. A highlight follows the outer curve of her screen-right shoulder.",
+   "status": "ok",
+   "purpose": "create hard rear-right sunlight and edge separation",
+   "when": "sunny street portrait",
+   "slots": [
+    "neutral daylight",
+    "frame right",
+    "her hair",
+    "her screen-right shoulder"
+   ],
+   "topics": [
+    "exterior-sun",
+    "key-direction",
+    "separation"
+   ],
+   "evidence": "A strong narrow highlight rims the hair and screen-right shoulder against the darker street.",
+   "gate": "gate2a",
+   "cells": [
+    "ST_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Her bright face stands apart from the darker street and her dark, blurred phone.",
+   "status": "fail",
+   "purpose": "make the face brighter than the exterior background",
+   "when": "backlit street portrait",
+   "slots": [
+    "Her bright face",
+    "the darker street",
+    "her dark, blurred phone"
+   ],
+   "topics": [
+    "separation",
+    "exterior-sun"
+   ],
+   "evidence": "The phone is dark and soft, but faceOverBgEV is −0.417 EV, so the face does not stand above the measured background.",
+   "gate": "gate2a",
+   "cells": [
+    "ST_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "At lower right, the city street corner dissolves into large, unreadable soft shapes of neutral grey and cool grey with round bokeh. Across the background, the turn of the street remains recognisable by its outline alone.",
+   "status": "ok",
+   "purpose": "retain street geometry while suppressing detail",
+   "when": "street portrait with shallow focus",
+   "slots": [
+    "lower right",
+    "the city street corner",
+    "neutral grey",
+    "cool grey",
+    "the turn of the street"
+   ],
+   "topics": [
+    "optics-dof",
+    "composition-depth",
+    "exterior-sun"
+   ],
+   "evidence": "The background reads as pavement and a curved street edge but contains little legible detail; bgLaplacianVar is 13.83.",
+   "gate": "gate2a",
+   "cells": [
+    "ST_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "A bottle of olive oil stands upright on a wooden kitchen counter, with the bottle label always facing camera.",
+   "status": "fail",
+   "purpose": "show the product’s intended front label",
+   "when": "product close-up",
+   "slots": [
+    "A bottle of olive oil",
+    "a wooden kitchen counter",
+    "the bottle label"
+   ],
+   "topics": [
+    "product-orientation",
+    "product-legibility"
+   ],
+   "evidence": "The side facing camera is the back information label with a prominent barcode, not the product’s front presentation label.",
+   "gate": "gate2a",
+   "cells": [
+    "PR_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "The bottle stays still throughout the shot.",
+   "status": "ok",
+   "purpose": "keep the product stationary",
+   "when": "locked product shot",
+   "slots": [
+    "The bottle"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "evidence": "Bottle position and orientation remain stable across all four PR_1 frames.",
+   "gate": "gate2a",
+   "cells": [
+    "PR_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Locked-off product close-up, centred on the bottle. The lens is level with the centre of the label and square to its face, with a strip of counter visible beneath the base.",
+   "status": "weak",
+   "purpose": "make a centred square-on label composition",
+   "when": "product close-up",
+   "slots": [
+    "the bottle",
+    "the label",
+    "counter",
+    "the base"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "product-orientation"
+   ],
+   "evidence": "The label is nearly square to camera and counter is visible beneath the base, but the bottle sits conspicuously left of frame centre.",
+   "gate": "gate2a",
+   "cells": [
+    "PR_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Light from screen-right brightens the screen-right side of the label, while the screen-left side stays softly darker and readable. A highlight follows the outer curve of the bottle on screen-right.",
+   "status": "ok",
+   "purpose": "model the bottle and label from screen-right",
+   "when": "morning product shot",
+   "slots": [
+    "screen-right",
+    "the label",
+    "screen-left",
+    "the bottle"
+   ],
+   "topics": [
+    "key-direction",
+    "product-legibility",
+    "source-logic"
+   ],
+   "evidence": "The cast shadow extends left and the glass and oil catch a brighter edge on screen-right, consistent with a right-side window.",
+   "gate": "gate2a",
+   "cells": [
+    "PR_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "The reflection is narrow and stays beside the print, leaving every letter distinct.",
+   "status": "fail",
+   "purpose": "keep label typography fully legible",
+   "when": "product label close-up",
+   "slots": [
+    "The reflection",
+    "the print",
+    "every letter"
+   ],
+   "topics": [
+    "product-legibility",
+    "highlight-control"
+   ],
+   "evidence": "The barcode is recognisable, but the small printed text is not distinct at the delivered resolution.",
+   "gate": "gate2a",
+   "cells": [
+    "PR_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Very shallow depth of field, with focus fixed on the label. The print and the grain immediately beneath it stay sharp; beyond the bottle, the kitchen falls out of focus, with only its larger shapes recognisable.",
+   "status": "ok",
+   "purpose": "isolate the label from a soft kitchen",
+   "when": "product close-up",
+   "slots": [
+    "the label",
+    "The print",
+    "the grain",
+    "the kitchen"
+   ],
+   "topics": [
+    "optics-dof",
+    "product-legibility",
+    "composition-depth"
+   ],
+   "evidence": "The label plane, barcode and nearby counter grain are sharper than the substantially defocused kitchen behind them.",
+   "gate": "gate2a",
+   "cells": [
+    "PR_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "The corners of her mouth lift and her eyes crease slightly as her smile forms; she holds the smile and keeps her gaze on the lens.",
+   "status": "ok",
+   "purpose": "form and hold a direct-camera smile",
+   "when": "studio portrait",
+   "slots": [
+    "her mouth",
+    "her eyes",
+    "the lens"
+   ],
+   "topics": [
+    "motion-subject",
+    "continuity-realism"
+   ],
+   "evidence": "The four HK_1 frames show a progressively fuller smile with continuous direct gaze.",
+   "gate": "gate2a",
+   "cells": [
+    "HK_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Only her identity comes from @Image1, not her clothing, setting or lighting.",
+   "status": "ok",
+   "purpose": "use the reference solely for identity",
+   "when": "clean studio portrait",
+   "slots": [
+    "her identity",
+    "@Image1",
+    "her clothing",
+    "setting",
+    "lighting"
+   ],
+   "topics": [
+    "reference-roles",
+    "continuity-realism"
+   ],
+   "evidence": "IdentityCosine is the batch-high 0.8917 while the mustard coat and reference lighting are not copied.",
+   "gate": "gate2a",
+   "cells": [
+    "HK_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Straight-on, eye-level waist-up shot. She is centred, with her head in the upper third, the top edge just above her head and the bottom edge at her waist.",
+   "status": "fail",
+   "purpose": "produce a straight-on waist-up studio portrait",
+   "when": "single-subject studio shot",
+   "slots": [
+    "She",
+    "her head",
+    "the top edge",
+    "her waist"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "framing-headroom"
+   ],
+   "evidence": "Both V1 clips remain close portraits rather than waist-up shots; headHeightFrac is 0.69 and 0.59 and neither frame reaches the waist.",
+   "gate": "gate2b",
+   "cells": [
+    "FR_V1_1",
+    "FR_V1_2"
+   ],
+   "added": "2026-12-12T02:30:22.481Z"
+  },
+  {
+   "text": "The light stays flat and even as she smiles: both cheeks are equally bright, with no visible shadow beneath her chin or behind her.",
+   "status": "ok",
+   "purpose": "create flat bilateral studio illumination",
+   "when": "shadowless portrait",
+   "slots": [
+    "both cheeks",
+    "her chin",
+    "her"
+   ],
+   "topics": [
+    "face-modelling",
+    "key-direction"
+   ],
+   "evidence": "screenLeftOverRightEV is −0.058 EV and the visible face is evenly illuminated without directional cheek modelling.",
+   "gate": "gate2a",
+   "cells": [
+    "HK_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "The studio background is uniform neutral white from edge to edge, brighter than her skin.",
+   "status": "weak",
+   "purpose": "create a brighter seamless white field",
+   "when": "high-key studio portrait",
+   "slots": [
+    "The studio background",
+    "neutral white",
+    "her skin"
+   ],
+   "topics": [
+    "background-darkness",
+    "colour-grade",
+    "separation"
+   ],
+   "evidence": "The field is uniform and uninterrupted, but it reads as pale cool grey rather than neutral white and is not clearly brighter than the lightest skin.",
+   "gate": "gate2a",
+   "cells": [
+    "HK_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Her face stays sharp while the studio behind her falls so far out of focus that it reads as a soft, uninterrupted field of white.",
+   "status": "ok",
+   "purpose": "isolate a sharp face against a seamless background",
+   "when": "studio portrait",
+   "slots": [
+    "Her face",
+    "the studio",
+    "white"
+   ],
+   "topics": [
+    "optics-dof",
+    "composition-depth"
+   ],
+   "evidence": "The face and eyes are sharp against a completely featureless, soft background field.",
+   "gate": "gate2a",
+   "cells": [
+    "HK_1"
+   ],
+   "added": "2026-12-12T01:52:01.222Z"
+  },
+  {
+   "text": "Behind her, the shelf lines remain recognisable while the ceramics dissolve into soft shapes of their own colours with round bokeh.",
+   "status": "fail",
+   "purpose": "retain the café shelf structure while strongly defocusing individual background objects",
+   "when": "sharp café picture used as the place reference",
+   "slots": [
+    "the shelf lines",
+    "the ceramics",
+    "soft shapes",
+    "round bokeh"
+   ],
+   "topics": [
+    "optics-dof",
+    "place-copy-risk",
+    "composition-depth"
+   ],
+   "evidence": "V1 is inconsistent: bgLaplacianVar is 17.09 and 37.94, and the sharper clip leaves individual ceramics, books and shelf contents readily identifiable.",
+   "gate": "gate2b",
+   "cells": [
+    "DOF_V1_1",
+    "DOF_V1_2"
+   ],
+   "added": "2026-12-12T02:30:22.481Z"
+  },
+  {
+   "text": "Focus is critically sharp on her eyes at f/1.4. Every shelf and ceramic behind her is far beyond the focal plane: no individual cup, book title or plant leaf is readable; they merge into large soft colour shapes and round bokeh.",
+   "status": "weak",
+   "purpose": "force strong subject-background focus separation despite a sharp place reference",
+   "when": "sharp café picture used as the place reference",
+   "slots": [
+    "her eyes",
+    "every shelf and ceramic",
+    "cup",
+    "book title",
+    "plant leaf",
+    "round bokeh"
+   ],
+   "topics": [
+    "optics-dof",
+    "place-copy-risk",
+    "composition-depth"
+   ],
+   "evidence": "Mean bgLaplacianVar improves only slightly, from 27.52 to 24.10. V2_1 is softer but becomes an unintended close-up at headHeight 0.57; V2_2 still resolves numerous shelf objects and books.",
+   "gate": "gate2b",
+   "cells": [
+    "DOF_V2_1",
+    "DOF_V2_2"
+   ],
+   "added": "2026-12-12T02:30:22.481Z"
+  },
+  {
+   "text": "Deep blacks anchor the rear wall and frame edges: the darkest empty recesses reach true black, while her shadow-side eye retains faint detail. Her face sits five stops above those blacks and two stops above the shelves.",
+   "status": "weak",
+   "purpose": "create deep blacks with a readable shadow eye and strong face-background hierarchy",
+   "when": "low-key café portrait",
+   "slots": [
+    "the rear wall",
+    "frame edges",
+    "the darkest empty recesses",
+    "her shadow-side eye",
+    "her face",
+    "the shelves"
+   ],
+   "topics": [
+    "contrast-blacks",
+    "separation",
+    "shadow-detail"
+   ],
+   "evidence": "The black floor improves consistently to 8 and 9, but faceOverBlackEV is only 3.82 and 3.55 and faceOverBgEV is 1.49 and 0.45, missing both numeric targets. One clip also pulls a pendant into the top edge.",
+   "gate": "gate2b",
+   "cells": [
+    "BLK_V2_1",
+    "BLK_V2_2"
+   ],
+   "added": "2026-12-12T02:30:22.481Z"
+  },
+  {
+   "text": "Light from screen-left brightens the screen-left cheek, while the screen-right cheek stays softly darker and readable.",
+   "status": "ok",
+   "purpose": "produce readable left-to-right facial modelling",
+   "when": "daytime café portrait",
+   "slots": [
+    "screen-left",
+    "the screen-left cheek",
+    "the screen-right cheek"
+   ],
+   "topics": [
+    "key-direction",
+    "face-modelling",
+    "shadow-detail"
+   ],
+   "evidence": "Both V1 clips produce a clear, readable left-side advantage of 2.07 and 2.06 EV, although this is much stronger than the 0.49 EV produced by the same wording in Gate 2a.",
+   "gate": "gate2b",
+   "cells": [
+    "MOD_V1_1",
+    "MOD_V1_2"
+   ],
+   "added": "2026-12-12T02:30:22.481Z"
+  },
+  {
+   "text": "A large window immediately outside frame left is the only key light. It makes the screen-left half of her face clearly brighter than the screen-right half, with a smooth two-stop falloff across her nose; both eyes remain readable.",
+   "status": "ok",
+   "purpose": "produce a smooth two-stop facial falloff from screen-left while retaining both eyes",
+   "when": "daytime café portrait",
+   "slots": [
+    "A large window",
+    "frame left",
+    "the screen-left half of her face",
+    "the screen-right half",
+    "her nose",
+    "both eyes"
+   ],
+   "topics": [
+    "key-direction",
+    "face-modelling",
+    "source-logic",
+    "shadow-detail"
+   ],
+   "evidence": "V2 measures 2.06 and 2.07 EV, essentially exactly the requested falloff, but it is indistinguishable from V1 in this run and therefore has no demonstrated causal advantage.",
+   "gate": "gate2b",
+   "cells": [
+    "MOD_V2_1",
+    "MOD_V2_2"
+   ],
+   "added": "2026-12-12T02:30:22.481Z"
+  },
+  {
+   "text": "Medium shot, not a close-up: show her continuously from just above her head down through her belt line, with her full waist and both elbows visible. Her head occupies about one quarter of the frame height.",
+   "status": "weak",
+   "purpose": "prevent a close-up and show a complete waist-and-elbows medium portrait",
+   "when": "single-subject studio shot",
+   "slots": [
+    "her head",
+    "her belt line",
+    "her full waist",
+    "both elbows"
+   ],
+   "topics": [
+    "framing-shot-size",
+    "framing-headroom",
+    "body-landmarks"
+   ],
+   "evidence": "V2 reliably fixes the close-up, with headHeightFrac 0.33 and 0.35, but the head remains larger than one quarter of frame height and the full waist and both elbows are not consistently visible.",
+   "gate": "gate2b",
+   "cells": [
+    "FR_V2_1",
+    "FR_V2_2"
+   ],
+   "added": "2026-12-12T02:30:22.481Z"
+  },
+  {
+   "text": "with the bottle label always facing camera",
+   "status": "fail",
+   "purpose": "show the product's consumer-facing front label",
+   "when": "product close-up",
+   "slots": [
+    "the bottle label",
+    "camera"
+   ],
+   "topics": [
+    "product-orientation",
+    "product-legibility"
+   ],
+   "evidence": "The Gate 2a pilot baseline presents the rear information label and barcode, demonstrating that the unqualified word 'label' does not distinguish the front branding panel.",
+   "gate": "gate2b",
+   "cells": [
+    "PR_1"
+   ],
+   "added": "2026-12-12T02:30:22.481Z"
+  },
+  {
+   "text": "The bottle’s front presentation label—the side with the product name and logo, never the barcode, ingredients or nutrition panel—faces the camera square-on throughout.",
+   "status": "weak",
+   "purpose": "show the front branding panel rather than any rear information panel",
+   "when": "product close-up",
+   "slots": [
+    "The bottle",
+    "front presentation label",
+    "product name",
+    "logo",
+    "barcode",
+    "ingredients",
+    "nutrition panel"
+   ],
+   "topics": [
+    "product-orientation",
+    "product-legibility",
+    "continuity-realism"
+   ],
+   "evidence": "PR_V2_1 presents the likely front side but without a clearly legible name or logo; PR_V2_2 presents the rear label and barcode. Orientation is stable within each clip but correct in only one of two generations.",
+   "gate": "gate2b",
+   "cells": [
+    "PR_V2_1",
+    "PR_V2_2"
+   ],
+   "added": "2026-12-12T02:30:22.481Z"
+  },
+  {
+   "text": "At upper centre, the slightly soft lamp shade appears narrower than her face, with ceiling visible above its top rim and space on either side.",
+   "status": "fail",
+   "purpose": "keep a small complete hanging lamp inside the upper frame",
+   "when": "over-the-shoulder night kitchen shot",
+   "slots": [
+    "upper centre",
+    "the lamp shade",
+    "her face",
+    "ceiling",
+    "its top rim"
+   ],
+   "topics": [
+    "framing-object",
+    "practical-light",
+    "source-logic"
+   ],
+   "evidence": "The Gate 2a pilot lamp is cropped by the upper edge and substantially wider than the woman's face, with no usable ceiling clearance.",
+   "gate": "gate2b",
+   "cells": [
+    "EV_1"
+   ],
+   "added": "2026-12-12T02:30:22.481Z"
+  },
+  {
+   "text": "The entire hanging lamp is small and fully inside the image: its top cap, complete shade and lower rim are all visible, with a clear band of ceiling at least half the shade’s height above it. The shade spans no more than one-sixth of frame width and touches no image edge.",
+   "status": "weak",
+   "purpose": "show a small complete lamp with measurable top clearance",
+   "when": "over-the-shoulder night kitchen shot",
+   "slots": [
+    "The entire hanging lamp",
+    "its top cap",
+    "complete shade",
+    "lower rim",
+    "ceiling",
+    "frame width",
+    "image edge"
+   ],
+   "topics": [
+    "framing-object",
+    "practical-light",
+    "source-logic"
+   ],
+   "evidence": "EV_V2_1 remains oversized and cropped. EV_V2_2 is fully inside the frame, but the shade is still about 29% of frame width, wider than her face, and lacks the specified half-shade-height ceiling band.",
+   "gate": "gate2b",
+   "cells": [
+    "EV_V2_1",
+    "EV_V2_2"
+   ],
+   "added": "2026-12-12T02:30:22.481Z"
+  }
+ ]
+}

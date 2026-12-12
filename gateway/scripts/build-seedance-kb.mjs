@@ -143,6 +143,15 @@ if (RUNS && fs.existsSync(RUNS)) for (const r of JSON.parse(read(RUNS))) {
 const OFFICIAL_PHRASES = path.join(path.dirname(CURATION), 'official-phrases.json');
 if (fs.existsSync(OFFICIAL_PHRASES)) for (const m of JSON.parse(read(OFFICIAL_PHRASES)).records || []) add({ ns: 'bdphrase', kind: 'phrase', status: 'official', topics: m.topics, text: m.text,
   notes: `purpose: ${m.purpose}${m.slots?.length ? `; swap only: ${m.slots.join(', ')}` : ''}${m.orig ? `; original: ${m.orig}` : ''}`, source: { file: 'scripts/seedance-kb/official-phrases.json', locator: 'bdphrase', class: 'official' } });
+// Findings of the paid test batches since Gate 2a (live first in DATA_DIR/seedance-kb/test-findings.json, folded in here
+// so a rebuild keeps them and gives them vectors).
+const FINDINGS = path.join(path.dirname(CURATION), 'test-findings.json');
+if (fs.existsSync(FINDINGS)) for (const m of JSON.parse(read(FINDINGS)).records || []) {
+  const status = { ok: 'tested-ok', weak: 'tested-weak', fail: 'tested-fail' }[m.status];
+  if (!status) continue;
+  add({ ns: 'test', kind: m.status === 'fail' ? 'avoid' : 'phrase', status, topics: m.topics, text: m.text, conditions: m.when ? [m.when] : [], evidence: [{ gate: m.gate || null, cells: m.cells || null, verdict: m.evidence }],
+    notes: `purpose: ${m.purpose}${m.slots?.length ? `; swap only: ${m.slots.join(', ')}` : ''}`, source: { file: 'scripts/seedance-kb/test-findings.json', locator: 'gate', class: 'local-test' } });
+}
 const MINED = path.join(path.dirname(CURATION), 'mined-gates.json');
 if (fs.existsSync(MINED)) for (const m of JSON.parse(read(MINED)).records || []) {
   const status = { ok: 'tested-ok', weak: 'tested-weak', fail: 'tested-fail' }[m.status];

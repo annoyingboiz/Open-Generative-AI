@@ -25,9 +25,10 @@ test('KB live findings: read from the data file without a rebuild, ignored when 
   const f = path.join(dir, 'f.json');
   process.env.KB_FINDINGS = f;
   const { searchSeedanceKb } = await import('../src/seedance-kb/index.js');
-  fs.writeFileSync(f, JSON.stringify({ records: [{ text: 'The olive oil bottle stands square to the camera on the wooden counter.', status: 'ok', purpose: 'product facing camera', topics: ['framing-shot-size'], evidence: 'test' }] }));
-  const r = searchSeedanceKb({ text: 'olive oil bottle wooden counter camera', topics: ['framing-shot-size'] });
-  assert.ok(r.positive.some((x) => x.id.startsWith('sd25:test:')));
+  fs.writeFileSync(f, JSON.stringify({ records: [{ text: 'The zorblaxian olive oil bottle stands square to the camera on the wooden counter.', status: 'ok', purpose: 'product facing camera', topics: ['framing-shot-size'], evidence: 'test' }] }));
+  const r = searchSeedanceKb({ text: 'zorblaxian olive oil bottle wooden counter camera', qvec: new Float32Array(384).fill(0.05), topics: ['framing-shot-size'] });
+  assert.ok(r.positive.some((x) => x.id.startsWith('sd25:test:')), 'a word only the live findings have does not break the scores (Codex x252)');
+  assert.ok(r.positive.some((x) => !x.id.startsWith('sd25:test:')));
   fs.writeFileSync(f, '{broken'); const t = Date.now() + 5000; fs.utimesSync(f, t / 1000, t / 1000);
   const r2 = searchSeedanceKb({ text: 'olive oil bottle wooden counter camera', topics: ['framing-shot-size'] });
   assert.ok(!r2.positive.some((x) => x.id.startsWith('sd25:test:')));

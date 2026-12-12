@@ -86,7 +86,7 @@ function bm25(qt, d) {
   for (const w of qt) {
     const f = d.tf.get(w);
     if (!f) continue;
-    const idf = Math.log(1 + (INDEX.n - INDEX.df.get(w) + 0.5) / (INDEX.df.get(w) + 0.5));
+    const dfw = INDEX.df.get(w) ?? 0; const idf = Math.log(1 + (INDEX.n - dfw + 0.5) / (dfw + 0.5)); // a word only live findings have: df 0 (Codex x252)
     s += idf * (f * (k1 + 1)) / (f + k1 * (1 - b + b * d.len / INDEX.avg));
   }
   return s;
@@ -106,7 +106,7 @@ export function searchSeedanceKb({ text = '', qvec = null, topics = [], positive
   const qv = (Array.isArray(qvec) ? qvec : qvec ? [qvec] : []).filter(Boolean);
   const useVec = qv.length && INDEX.emb;
   const raw = pool.map((d) => ({ d, b: bm25(qt, d), c: useVec && d.ei != null ? Math.max(...qv.map((v) => INDEX.emb.vec.cos(v, d.ei))) : 0, m: qt.filter((w) => d.tt.has(w)).length }));
-  const maxB = Math.max(1e-9, ...raw.map((x) => x.b));
+  const maxB = Math.max(1e-9, ...raw.map((x) => (Number.isFinite(x.b) ? x.b : 0)));
   const scored = raw.map((x) => ({ ...x, s: (useVec ? 0.5 * x.b / maxB + 0.5 * Math.max(0, x.c - 0.2) / 0.6 : x.b) * (WEIGHT[x.d.r.status] || 1) * (x.d.r.kind === 'phrase' && x.d.r.status === 'official' ? 1.4 : 1) * (1 + 0.15 * x.d.r.topics.filter((t) => want.includes(t)).length) }))
     // Others' records must share at least three words of this shot with it, not one common word (Codex x244 #3) — or mean
     // nearly the same (cosine ≥ 0.55) and still be about the craft.

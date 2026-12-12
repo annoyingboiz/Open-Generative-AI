@@ -1700,6 +1700,49 @@
     "A_2",
     "A_3"
    ]
+  },
+  {
+   "text": "Aperture wide open, thin focus: the woman is sharp, especially the eyes; everything behind the woman lies beyond the focal plane and dissolves into large, unreadable soft shapes with round bokeh; the background blur stays the same through the whole shot.",
+   "status": "ok",
+   "topics": [
+    "depth-of-field"
+   ],
+   "when": "with the proven place line and no list of the place's small contents; café day and evening with a frontal place picture",
+   "purpose": "strong steady background blur with a place picture",
+   "slots": [
+    "Aperture wide open, thin focus",
+    "the woman",
+    "especially the eyes"
+   ],
+   "evidence": "Gate 2f 12.12: day bgLap 17.1/15.4 (shelves soft in 2/2) vs 22-56 in 19 clips that listed shelves; evening A_1 13.6 soft, A_2 39.8 with both pendants in frame and a tighter shot",
+   "gate": "gate2f",
+   "cells": [
+    "A_1",
+    "A_2",
+    "AD_1",
+    "AD_2"
+   ]
+  },
+  {
+   "text": "Behind her, the café lies beyond the focal plane and dissolves into large, unreadable soft shapes with round bokeh; the background blur stays the same through the whole shot.",
+   "status": "weak",
+   "topics": [
+    "depth-of-field"
+   ],
+   "when": "shortened form without the opening and 'everything behind'",
+   "purpose": "strong background blur",
+   "slots": [
+    "her",
+    "the café"
+   ],
+   "evidence": "Gate 2e 12.12: evening background sharp and pendants in frame 2/2 (bgLap 35.7/50.1); day 13.1/24.9 — not the tested December sentence",
+   "gate": "gate2e",
+   "cells": [
+    "A_1",
+    "A_2",
+    "AD_1",
+    "AD_2"
+   ]
   }
  ]
 }

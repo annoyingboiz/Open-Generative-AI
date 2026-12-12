@@ -10,7 +10,7 @@ import { queryVectors, warmEmbedder } from './seedance-kb/embed.js';
 const SEEDANCE_CAPS = (() => { try { return fs.readFileSync(new URL('./seedance-kb/capabilities.md', import.meta.url), 'utf8').replace(/<!--[\s\S]*?-->\s*/, '').trim(); } catch { return ''; } })();
 import { searchSeedanceKb } from './seedance-kb/index.js';
 import { topicsOf } from './seedance-kb/topics.js';
-import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, finishMapKb, objectiveCheck, validateCrew, isHardProblem, lightPlan, LIBRARY, libraryMismatch, checkModelling } from './crew.js';
+import { normalizeSurvey, picturesNeeded, crewTermsIn, normalizeDirector, productionBrief, archetypeSlice, auditOrThrow, normalizeAtmos, normalizeColour, mergeCrew, finishMap, finishMapKb, objectiveCheck, provenBlurCheck, validateCrew, isHardProblem, lightPlan, LIBRARY, libraryMismatch, checkModelling } from './crew.js';
 import { surveyPrompt, directorPrompt, lightPrompt, atmosPrompt, colourPrompt, portraitPrompt } from './crew-prompts.js';
 import { AuthorAmbiguity, normalizePortrait, applyPortrait, portraitForDirector, checkCoverage, internalLeak, withShotStates } from './scene-portrait.js';
 import { needsPlacement, placementCandidates, normalizePlacements, applyPlacements, checkPlacementView, geometryPortrait } from './light-placement.js';
@@ -800,6 +800,8 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
         if (unknown.length) r.soft.push(`cites records it was not given: ${unknown.slice(0, 3).join(', ')}`);
         const failedAsSupport = (out.kbMap || []).flatMap((m) => m.kb).filter((id) => knowledge.avoid.some((x) => x.id === id) || knowledge.caution.some((x) => x.id === id));
         if (failedAsSupport.length) r.soft.push(`cites a failed or weak record as support: ${[...new Set(failedAsSupport)].slice(0, 3).join(', ')}`);
+        // The proven blur set (Denis 12.12): a miss asks for the one rewrite, never refuses.
+        r.redo = provenBlurCheck(out.prompt, map);
         return r;
       };
       const parse = (text) => { const o = parseWriter(text); if (!o) return null; try { const j = strictJson(text); o.kbMap = Array.isArray(j.map) ? j.map.slice(0, 60).map((m) => ({ sentence: clean(m?.sentence, 600), kb: Array.isArray(m?.kb) ? m.kb.map((x) => clean(x, 60)).slice(0, 8) : [], from: Array.isArray(m?.from) ? m.from.map((x) => clean(x, 20)).slice(0, 6) : [], sources: Array.isArray(m?.sources) ? m.sources.map((x) => clean(x, 12)).slice(0, 6) : [], reuse: ['verbatim', 'slots', 'own'].includes(m?.reuse) ? m.reuse : null })) : []; o.kbGaps = Array.isArray(j.kbGaps) ? j.kbGaps.map((x) => clean(x, 200)).slice(0, 8) : []; } catch { /* parsed above */ } return o; };
@@ -808,14 +810,15 @@ export function createPromptAdapter({ llm, log, dir = DIR, familyName = () => nu
       let outW = parse(rw.text);
       let res = check(outW);
       mark('E', e0);
-      if (res.hard.length) {
+      if (res.hard.length || res.redo?.length) {
         const r0 = Date.now();
-        const rw2 = await write(res.hard.join('; '));
+        const rw2 = await write([...res.hard, ...(res.redo || [])].join('; '));
         const out2 = parse(rw2.text);
         const res2 = check(out2);
-        if (out2 && res2.hard.length < res.hard.length) { outW = out2; res = res2; rw = rw2; }
+        if (out2 && (res2.hard.length < res.hard.length || (res2.hard.length === res.hard.length && (res2.redo?.length || 0) < (res.redo?.length || 0)))) { outW = out2; res = res2; rw = rw2; }
         mark('rewrite', r0);
       }
+      if (res.redo?.length) res.soft.push(...res.redo);
       addPass(trace, 'K:citations', { output: { map: outW?.kbMap || [], kbGaps: outW?.kbGaps || [], advisories: advisories || [] } });
       return { outW, res, rw };
     };

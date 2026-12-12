@@ -7,7 +7,7 @@ import { pathsOf, pressureOf, accumulate, ATLAS } from './astra-light.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ShotMapError, BEARINGS, RADII, ELEVATIONS, LAYERS, REGIONS, frameDirection, EQUIPMENT, validateWritten } from './shot-map.js';
+import { ShotMapError, BEARINGS, RADII, ELEVATIONS, LAYERS, REGIONS, frameDirection, EQUIPMENT, validateWritten, WASH_FOCUS, NAMED_FOCUS } from './shot-map.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PRODUCTION = JSON.parse(fs.readFileSync(path.join(HERE, 'crew', 'production.json'), 'utf8'));
@@ -354,6 +354,27 @@ export function finishMapKb(map, merged, director, analysis, { exposure = null, 
   if (raw?.atmos && raw.atmos.medium !== 'none' && !merged.atmosphere && !(merged.dropped || []).some((d) => d.by === 'atmosphere' && /^the author said/.test(d.why))) v.atmosphereProposal = { medium: raw.atmos.medium, result: raw.atmos.result || null, zones: raw.atmos.zones || null };
   // Depth of field as facts, not a sentence (the old focus sentence followed another tool's guide).
   if (v.focus) { const s0 = String(v.focus.sentence || ''); v.focus = { target: v.focus.target, mode: v.focus.mode, depthOfField: /^deep focus/i.test(s0) ? 'deep: near and far sharp' : /^focus holds/i.test(s0) ? 'deep, the nearest and farthest things slightly soft' : /^aperture wide open/i.test(s0) ? 'very shallow (wide aperture)' : /^shallow/i.test(s0) ? 'shallow' : /^natural depth/i.test(s0) ? 'natural' : 'subject sharp' }; }
+  // Which proven blur case this shot is (Denis 12.12): the shot map's physics decides it, the specialist writes the
+  // proven wording from the KB/grammar word for word, the code writes no sentence. "wash": nothing the author named
+  // behind the subject; "named": the author named things there (never "dissolves", 12.45).
+  const focusRaw = String(map.check?.focusSentence || '');
+  const blurCase = focusRaw.includes(WASH_FOCUS) ? 'wash' : focusRaw.includes(NAMED_FOCUS) ? 'named' : null;
+  if (v.focus && blurCase) v.focus.background = blurCase;
+  const blurPics = [];
+  for (const r of v.references || []) {
+    if (!r.asBackground) continue;
+    r.outOfFocusBackground = true;
+    if (/Its light and time of day come from this shot/.test(r.asBackground)) r.lightFromThisShot = true;
+    if (r.role === 'place' && !/camera viewpoint, composition/.test(r.asBackground)) r.keepPictureView = true;
+    blurPics.push({ tag: r.tag, role: r.role });
+    delete r.asBackground;
+  }
+  if (map.check) {
+    // The place's own things behind the focus that the author did not name and the subject does not rest on: never
+    // listed under a strong blur (a list redraws the picture sharp: 12.44, Gates 2b-2d). Visible lamps are their own.
+    const lampNames = new Set((map.check.emitterNames || []).map((n) => String(n).toLowerCase()));
+    map.check.provenBlur = (blurCase || blurPics.length) ? { focus: blurCase, pictures: blurPics, quiet: blurCase ? (map.check.quietNames || []).filter((n) => !lampNames.has(n)) : [] } : null;
+  }
   if (map.check) map.check.focusSentence = null;
   if (merged.atmosphere) v.atmosphere = { medium: merged.atmosphere.medium, result: merged.atmosphere.result, zones: merged.atmosphere.zones, physics: merged.atmosphere.physics };
   if (merged.colour) { const c = merged.colour; v.colour = { palette: c.palette.slice(0, 5), contrast: c.curve || null, skin: c.skin || null, ...(c.blacks ? { shadows: c.blacks } : {}), ...(c.highlights ? { highlights: c.highlights } : {}), ...(c.finish ? { finish: c.finish } : {}) }; }
@@ -402,6 +423,38 @@ export function finishMapKb(map, merged, director, analysis, { exposure = null, 
   map.check.sourceList = (v.sources || []).map((x) => ({ id: x.id, state: x.state, text: `${x.name} ${x.kind}`.toLowerCase() }));
   map.crew = { archetypes: director.archetypes, school: director.lightingSchool, surfaces: merged.surfaces, atmosphere: merged.atmosphere, colour: merged.colour, dropped: merged.dropped, advisories };
   return map;
+}
+
+// The proven blur set (proven-rules 1-4; Denis 12.12): written word for word with only the slots changed, and no list
+// of the place's own things behind the subject. A miss asks for one rewrite; it never refuses a prompt.
+export const PROVEN_PLACE = { place: ['it keeps its layout, materials and colours, but in this shot it is the out-of-focus background.', 'depth of field or edge sharpness; re-render it behind the focal plane.'],
+  piece: ['it keeps its shape, materials and colours, but in this shot it is out of focus.', 'Do not take its depth of field or edge sharpness; re-render it behind the focal plane.'] };
+export function provenBlurCheck(prompt, map) {
+  const pb = map?.check?.provenBlur;
+  if (!pb) return [];
+  const out = [];
+  const flat = String(prompt || '').replace(/\s+/g, ' ').replace(/[’‘]/g, "'");
+  for (const p of pb.pictures || []) {
+    const parts = p.role === 'background-piece' ? PROVEN_PLACE.piece : PROVEN_PLACE.place;
+    const tagRe = new RegExp(`@${String(p.tag).replace(/^@/, '').replace(/[^\w]/g, '')}\\b`, 'i');
+    const at = flat.search(tagRe);
+    const near = at >= 0 ? flat.slice(at, at + 420) : '';
+    if (!parts.every((t) => near.includes(t))) out.push(`the proven place line for @${String(p.tag).replace(/^@/, '')} is not written word for word (grammar: Proven blur set; swap only the [bracketed] slots)`);
+  }
+  if (pb.focus === 'wash' && !flat.includes('lies beyond the focal plane and dissolves into large, unreadable soft shapes with round bokeh; the background blur stays the same through the whole shot')) out.push('the proven focus sentence for a background the author named nothing in ("… dissolves into large, unreadable soft shapes with round bokeh; the background blur stays the same through the whole shot") is not written word for word');
+  if (pb.focus === 'named') {
+    if (!flat.includes('lies beyond the focal plane, its details unreadable; the background blur stays the same through the whole shot')) out.push('the proven focus sentence for named things behind the subject ("… lies beyond the focal plane, its details unreadable; the background blur stays the same through the whole shot") is not written word for word');
+    if (/\bdissolv/i.test(flat)) out.push('"dissolves" with things the author named behind the subject: it erases them (12.45) — use the named form');
+  }
+  const lower = flat.toLowerCase();
+  const listed = (pb.quiet || []).filter((n) => {
+    const w = String(n).toLowerCase().replace(/^(?:the|a|an) /, '').split(/\s+/).pop();
+    if (!w || w.length < 3) return false;
+    const stems = [...new Set([w, w.replace(/(?<!s)s$/, ''), w.replace(/es$/, ''), w.replace(/ies$/, 'y'), w.replace(/ves$/, 'f')])].filter((x) => x.length > 2);
+    return stems.some((x) => new RegExp(`(?<![\\p{L}])${x}(?:s|es)?(?![\\p{L}])`, 'iu').test(lower));
+  });
+  if (listed.length) out.push(`the place's own things behind the subject are listed (${listed.slice(0, 4).join(', ')}): under the strong blur do not name them — describe that background by its light; name only what the subject rests on`);
+  return out;
 }
 
 // Only objective problems stop a prompt (Codex x237 §5): the author's facts and words, picture tags, equipment words,

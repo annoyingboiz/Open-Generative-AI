@@ -15,7 +15,7 @@
 
 - Choose perspective by its visible geometry: close camera with expanded depth, or distant camera with compressed depth. Focal-length numbers do not reliably produce different perspectives. [TEST: lexicon §2]
 
-- A sharp reference picture of the place carries its own sharpness into the clip: across 13 clips no focus wording (bokeh, f/1.4, "unreadable" details) made its background soft. Plan shallow focus with a place picture as a known risk; do not stack more blur words, which do not help. [TEST: gate2a] [TEST: gate2b] [TEST: gate2c]
+- A shallow focus with a place picture works only with the proven blur set (the place line, the focus sentence, no list of the place's own things behind the subject — the background said by its light). Listing the place's things makes Seedance redraw the picture whole and sharp: in 19 clips (Gates 2b–2d) whose prompts named shelves and their contents, no other blur wording softened it. [TEST: 12.44] [TEST: 12.47] [TEST: gate2c] [TEST: gate2d]
 
 - Choose focus as an explicit sharp-versus-soft relationship. Shallow, natural and deep focus are controllable; aperture numbers are not. For a focus change, choose definite starting and finishing subjects. [BP25] [TEST: lexicon §3]
 
